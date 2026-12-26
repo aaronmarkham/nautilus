@@ -39,7 +39,7 @@ print(shell.as_of("Harrow", "1850").text())  # the ford and 200: two reads
 ## See it
 
 **[How Nautilus remembers](https://aaronmarkham.github.io/nautilus/)** is the short
-version: a field by a river becomes a town, in six steps.
+version: a field by a river becomes a town, in seven steps.
 
 **[Nautilus Journeys](https://aaronmarkham.github.io/nautilus/journeys.html)** is the
 deep dive. It steps through ten how-to jobs traced
@@ -98,9 +98,14 @@ declare it with `quorum=1`, or nothing about it will ever sink.
 **Fresh enough.** `fresh_for` says how long a sighting stays good: a number of
 days (90 by default), or `"evergreen"`. When a new value is proposed, earlier
 sightings of the old one still count as votes for it while they are fresh.
-The rule asks whether the new value has enough votes, not which side has more, so two
-fresh reports do replace a fact that ten observers backed last month. Raise `quorum`
-where that is too easy. `shell.due(place)` lists facts nobody has confirmed within their window. They stay
+
+**Well-known facts are harder to bury.** A challenge must also outnumber `resistance`,
+a share of the observers who back the fact and are still fresh: half, by default. With
+ten recent backers it takes six, and with fifty it takes twenty-six. As sightings go
+stale it gets easier again, so a real change can always win. An `"evergreen"` fact never
+gets easier, so keep that for things that cannot change. `resistance=0` turns this off.
+
+`shell.due(place)` lists facts nobody has confirmed within their window. They stay
 on the surface, since unconfirmed is not the same as untrue.
 
 ```python

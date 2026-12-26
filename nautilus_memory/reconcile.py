@@ -41,7 +41,7 @@ from nautilus_memory.schema import Schema, text
 
 # Bump when the same claims would give different layers. Stores built under
 # older rules rebuild themselves when opened.
-RULES = 5
+RULES = 6
 
 
 class Kind(str, Enum):
@@ -235,6 +235,15 @@ class _Track:
         return sum(seen >= self.opened_at or attribute.fresh(seen, now)
                    for seen in self.backers[canonical].values())
 
+    def _needed(self, canonical: str, now: datetime) -> int:
+        """Votes it takes to sink a held value, given who still vouches for it.
+
+        Only fresh backing counts, so a fact nobody has seen lately gets easier
+        to replace, and a real change can always win in the end.
+        """
+        attribute = self.schema.attribute(self.key)
+        return attribute.needed(sum(attribute.fresh(seen, now) for seen in self.backers[canonical].values()))
+
     def _take_sides(self, asserted: _Side, ended: _Side, now: datetime) -> None:
         """Record where each observer stands. Only their latest word counts."""
         def leave(canonical: str, observer: str) -> None:
@@ -267,8 +276,8 @@ class _Track:
     def step(self, group: list[Claim]) -> None:
         """Advance to one instant.
 
-        A value sinks only when ``quorum`` distinct observers back its
-        replacement or its end. A sighting from before the question opened
+        A value sinks only when enough distinct observers back its replacement
+        or its end: the quorum, or more if the value is well supported. A sighting from before the question opened
         counts only while it is fresh, so a stale one cannot vote down a change.
         """
         now = instant(group[0].at)
@@ -297,7 +306,7 @@ class _Track:
                 kind = Kind.CONTESTED
             elif canonical not in self.held:
                 kind = Kind.UNMATCHED
-            elif len(self.enders[canonical]) >= quorum:
+            elif len(self.enders[canonical]) >= self._needed(canonical, now):
                 self._finish(canonical, when, "ended")
                 kind = Kind.EVENT
             elif canonical in withdrawn:
@@ -324,7 +333,8 @@ class _Track:
             sank = True
         if asserted and not disputed:
             (winner,) = asserted
-            decided = self._votes(winner, now) >= quorum
+            decided = self._votes(winner, now) >= max(
+                [quorum, *(self._needed(v, now) for v in self.held if v != winner)])
             if decided:
                 for other in [v for v in self.held if v != winner]:
                     self._finish(other, when, "replaced", winner)
@@ -393,8 +403,8 @@ def _learned(c: Claim) -> datetime:
 def _correct(claims: list[Claim], corrections: list[Claim], schema: Schema):
     """Decide which claims the corrections take back.
 
-    Anyone can take back their own word. Taking back other people's needs the
-    quorum. Either way only what was claimed before the correction is affected,
+    Anyone can take back their own word. Taking back other people's needs as
+    many votes as sinking the fact would. Either way only what was claimed before the correction is affected,
     so fresh evidence can put a struck fact back on record.
     """
     facts, _ = _fold(claims, schema)
@@ -424,8 +434,15 @@ def _correct(claims: list[Claim], corrections: list[Claim], schema: Schema):
             if who not in last_said or _learned(c) >= last_said[who]:
                 strikers[who] = c  # their latest word is that it was never true
         votes = sorted(strikers.values(), key=lambda c: (_learned(c), c.id))
-        quorum = schema.attribute(fact.key).quorum
-        settled = votes[quorum - 1] if len(votes) >= quorum else None
+        attribute = schema.attribute(fact.key)
+        settled = None
+        for i, vote in enumerate(votes, 1):
+            when = _learned(vote)
+            backers = {text(c.observer) for c in said if text(c.observer) not in strikers
+                       and _learned(c) <= when and attribute.fresh(_learned(c), when)}
+            if i >= attribute.needed(len(backers)):
+                settled = vote
+                break
 
         gone = {c.id for c in said if
                 (settled and _learned(c) <= _learned(settled))

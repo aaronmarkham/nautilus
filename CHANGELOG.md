@@ -15,6 +15,8 @@
   `as_of(given=...)` asks about one. `Nautilus.pattern` reads what they seem to depend on.
 - `Attribute.framings`: how many different framings a fact must hold in to be core.
 
+- `Attribute.resistance`: a well-supported fact takes more votes to sink, more than half
+  its fresh backers by default. It applies to replacing, ending and striking.
 - Sealed facts say what replaced them (`replaced_by`) and whose votes sank them
   (`closed_by_whom`).
 - `Claim(never=True)` corrects the record. What was never true leaves the layers, and

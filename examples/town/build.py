@@ -1,4 +1,4 @@
-"""The short version: a field by a river becomes a town, in six steps.
+"""The short version: a field by a river becomes a town, in seven steps.
 
     python examples/town/build.py
 
@@ -17,12 +17,12 @@ from nautilus_memory import Attribute, Claim, Look, Nautilus, Schema, survey
 HERE = Path(__file__).parent
 OUT = HERE.parents[1] / "docs" / "index.html"
 SCHEMA = Schema({
-    "has": Attribute("many"),                # two people must agree before the river can go
+    "has": Attribute("many"),                # at least two, and more for a well-known river
     "land": Attribute("one", quorum=1),      # one surveyor keeps this record
 })
 
 
-def picture(shell: Nautilus, year: str, asked: str | None = None) -> dict:
+def picture(shell: Nautilus, year: str, asked: str | None = None, votes: str = "") -> dict:
     layers = list(shell.dig("Harrow"))
     order = {"river": 0}
     shown = sorted(layers[0].facts, key=lambda f: order.get(f.value, 1))
@@ -30,6 +30,7 @@ def picture(shell: Nautilus, year: str, asked: str | None = None) -> dict:
         "year": f"{year}, looking back to {asked}" if asked else year,
         "open": [{"name": f.value, "flagged": f.contested} for f in shown],
         "sealed": [{"name": f.value} for layer in layers[1:] for f in layer.facts],
+        "votes": votes,
         "reads": shell.as_of("Harrow", asked).reads if asked else 0,
     }
 
@@ -58,6 +59,22 @@ def story(root: Path) -> list[dict]:
     say("has", "river", "1901", "visitor", ended=True)
     steps.append(picture(shell, "1901"))
     assert steps[-1]["open"][0] == {"name": "river", "flagged": True}
+
+    # Ten people have seen it lately, so two saying otherwise are not enough.
+    for i in range(10):
+        say("has", "river", "1902-05", f"neighbour {i}")
+    assert not shell.surface("Harrow").facts[0].contested
+    for i in range(2):
+        say("has", "river", "1902-06", f"visitor {i}", ended=True)
+    needed = SCHEMA.attribute("has").needed(10)
+    steps.append(picture(shell, "1902", votes=f"2 of {needed} votes"))
+    assert steps[-1]["open"][0] == {"name": "river", "flagged": True}
+
+    # Check the number on the page: one fewer leaves it, that many bury it.
+    for i in range(2, needed):
+        assert "river" in [f.value for f in shell.surface("Harrow").facts]
+        say("has", "river", "1902-07", f"visitor {i}", ended=True)
+    assert "river" not in [f.value for f in shell.surface("Harrow").facts]
     return steps
 
 

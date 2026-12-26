@@ -86,6 +86,13 @@ proposal whose backers have all changed their minds is closed as `withdrawn`.
 A fact sinks when the quorum is met, not when the change was first reported:
 between the two, both values were held and `as_of` says so.
 
+**Support makes a fact harder to sink, and it wears off.** Two people should not be able
+to erase a river that fifty have seen. So a challenge needs more votes than `resistance`
+(half, by default) times the fact's fresh backers, with the quorum as the floor. The
+danger is entrenchment: rivers do get dammed. Only fresh backing counts in a fact's
+defence, and an observer who changes their mind moves to the other side. Votes for a
+change are not aged the same way, so slow evidence can still add up.
+
 **A correction is not a change.** Something that ended belongs in the past. Something
 that was never true belongs nowhere in it. So a correction (`never=True`) sets the
 mistaken claims aside and folds the rest again, as if they had not been made. It aims at

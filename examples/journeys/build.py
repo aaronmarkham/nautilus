@@ -172,7 +172,8 @@ def decide(found: list[dict], root: Path) -> dict:
 
     ``fresh`` lets the first reading vote once a rival turns up, and ``stale``
     does not. All three readings were made within days of each other, so the
-    library's 90-day default treats them as fresh.
+    library's 90-day default treats them as fresh. ``resistance`` is off, so the
+    quorum is the only thing that varies.
     """
     disputed = [r for r in found if len(set(r["said"])) > 1]
     for r in disputed:
@@ -180,7 +181,7 @@ def decide(found: list[dict], root: Path) -> dict:
     for mode, fresh_for in (("fresh", "evergreen"), ("stale", 0)):
         for quorum in (1, 2, 3):
             shell = Nautilus(root / f"{mode}-{quorum}", Schema(
-                {"steps are": Attribute("one", quorum=quorum, fresh_for=fresh_for)}))
+                {"steps are": Attribute("one", quorum=quorum, fresh_for=fresh_for, resistance=0)}))
             shell.observe([
                 Claim(f"item {n}", "steps are", said, moment(t), f"reading {t}", observed_at=moment(t))
                 for n, r in enumerate(disputed) for t, said in enumerate(r["said"], 1)])
