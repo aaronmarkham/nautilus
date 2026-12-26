@@ -3,14 +3,14 @@
 from nautilus_memory.claims import Claim, instant
 from nautilus_memory.framings import Finding, Look, Standing, Survey, survey
 from nautilus_memory.reconcile import Fact, Kind, Struck, Timeline, reconcile
-from nautilus_memory.schema import Attribute, Schema, Substitution
+from nautilus_memory.schema import Attribute, Schema, Signer, Substitution
 from nautilus_memory.shell import AsOf, Layer, Leg, Report, SchemaMismatch, Nautilus, Verdict
 
 __version__ = "0.2.0"
 
 __all__ = [
     "AsOf", "Attribute", "Claim", "Fact", "Finding", "Kind", "Layer", "Leg", "Look", "Report",
-    "Schema", "SchemaMismatch", "Standing", "Struck", "Substitution", "Survey", "Nautilus", "Timeline",
+    "Schema", "SchemaMismatch", "Signer", "Standing", "Struck", "Substitution", "Survey", "Nautilus", "Timeline",
     "Verdict",
     "instant", "reconcile", "survey",
 ]

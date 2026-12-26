@@ -170,3 +170,19 @@ def test_cli(tmp_path):
     missing = run("surface", "Atlantis")
     assert missing.exit_code == 1 and "nothing is recorded" in missing.output
     assert run("demo").exit_code == 0
+
+
+def test_stores_that_never_met_compute_the_same_addresses(tmp_path):
+    """Nothing is assigned: the same claims, in any order and any number of times, are the same shards."""
+    import random
+    claims = [c("200", "1720"), c("5,000", "1890", observer="b"), c("5000.0", "1891", observer="d"),
+              c("A River.", "1600", "has"), c("river", "1601", "has", observer="b")]
+    tops = set()
+    for i in range(12):
+        said = claims + claims[:i % 4]
+        random.Random(i).shuffle(said)
+        shell = Nautilus(tmp_path / str(i), TWO)
+        for claim in said:
+            shell.observe(claim)
+        tops.add(tuple(layer.shard_id for layer in shell.dig("Harrow")))
+    assert len(tops) == 1

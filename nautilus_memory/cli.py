@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import json
+import os
+from dataclasses import replace
 from pathlib import Path
 
 import click
+from spiritwriter.fabric.shard import generate_signing_keypair
 
-from nautilus_memory import Claim, Schema, Nautilus, demo
+from nautilus_memory import Claim, Schema, Signer, Nautilus, demo
 from nautilus_memory.claims import shown
 
 DEFAULT_STORE = Path.home() / ".nautilus"
@@ -42,19 +45,88 @@ def demo_command():
 @click.argument("schema", type=click.File(encoding="utf-8"))
 @click.pass_obj
 def schema(store, schema):
-    """Set the schema from a JSON file and rebuild every layer under it."""
-    Nautilus(store).migrate(Schema.from_dict(json.load(schema)))
+    """Set the schema from a JSON file and rebuild every layer under it.
+
+    Trusted signers are kept unless the file lists its own.
+    """
+    shell, raw = Nautilus(store), json.load(schema)
+    new = Schema.from_dict(raw)
+    shell.migrate(new if "signers" in raw else replace(new, signers=shell.schema.signers))
+
+
+@main.command()
+@click.argument("path", type=click.Path(path_type=Path))
+def keygen(path):
+    """Make a signing key at PATH and print its public half."""
+    seed, public = generate_signing_keypair()
+    try:
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    except FileExistsError:
+        raise click.ClickException(f"{path} already exists") from None
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.write(seed.hex() + "\n")
+    click.echo(public.hex())
+
+
+@main.command()
+@click.argument("name")
+@click.argument("public_key")
+@click.option("--sessions", is_flag=True, help="This key runs sessions. Count each as a voice.")
+@click.pass_obj
+def trust(store, name, public_key, sessions):
+    """Give NAME a vote when they sign with PUBLIC_KEY.
+
+    From the first one on, claims without a trusted signature get no vote. Run it
+    again with a new key to add one. The old key keeps working.
+    """
+    shell = Nautilus(store)
+    signers = shell.schema.signers or {}
+    known = signers.get(name)
+    signer = Signer((public_key, *(known.keys if known else ())), sessions or bool(known and known.sessions))
+    _set_signers(shell, {**signers, name: signer})
+
+
+@main.command()
+@click.argument("name")
+@click.pass_obj
+def distrust(store, name):
+    """Take NAME off the list. Everything they signed loses its vote.
+
+    Signing stays on, even if nobody is left on the list.
+    """
+    shell = Nautilus(store)
+    signers = dict(shell.schema.signers or {})
+    if name not in signers:
+        raise click.ClickException(f"{name} is not trusted")
+    del signers[name]
+    _set_signers(shell, signers)
+
+
+def _set_signers(shell, signers):
+    """Changing who has a vote can undo what votes had settled, so say so."""
+    on_top = lambda: {(e, f.fact_id) for e in shell.entities() for f in shell.surface(e).facts}
+    before = on_top()
+    shell.migrate(replace(shell.schema, signers=signers))
+    after = on_top()
+    if after - before:
+        click.echo(f"note: {len(after - before)} buried or struck before, now back on the surface, "
+                   "because the votes that settled them no longer count")
+    if before - after:
+        click.echo(f"note: {len(before - after)} no longer on the surface")
 
 
 @main.command()
 @click.argument("claims", type=click.File(encoding="utf-8"))
+@click.option("--key", type=click.File(encoding="utf-8"), help="Sign them with this private key.")
 @click.pass_obj
-def observe(store, claims):
+def observe(store, claims, key):
     """Record claims from a JSONL file, or - for stdin."""
     batch = [Claim.from_dict(json.loads(line)) for line in claims if line.strip()]
-    report = Nautilus(store).observe(batch)
+    report = Nautilus(store).observe(batch, key.read().strip() if key else None)
     for kind, n in sorted(report.counts.items()):
         click.echo(f"{kind}: {n}")
+    if report.unverified:
+        click.echo(f"note: {len(report.unverified)} without a trusted signature, so recorded without a vote")
     for entity, key in report.undeclared:
         click.echo(shown(f"note: {entity} / {key}") + " holds several values and is not in the schema")
 
@@ -84,7 +156,7 @@ def due(store, entity, at):
     """What nobody has confirmed about ENTITY within its window."""
     facts = Nautilus(store).due(entity, at)
     for f in facts:
-        click.echo(shown(f"{f.key}: {f.value} (last seen {f.last_seen})"))
+        click.echo(shown(f"{f.key}: {f.value} (last seen {f.last_seen}{', unverified' if f.unverified and not f.agreement else ''})"))
     if not facts:
         click.echo("nothing is due a check")
 

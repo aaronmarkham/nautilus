@@ -1,6 +1,6 @@
 """What the caller declares in advance, so reconciliation never has to guess.
 
-Two declarations matter:
+What can be declared:
 
 * **Attributes.** ``one`` means a place holds a single value at a time
   (population), so a different value replaces the old one. ``many`` means
@@ -17,6 +17,10 @@ Two declarations matter:
   true is the worse mistake, so sinking has to be opted into.
 * **Substitutions.** Known swaps (a rename, a version bump). If a declared
   swap turns the old value into the new one exactly, nothing happened.
+* **Signers.** Whose signatures to trust. With none, observers are taken at their
+  word. With any, only claims signed by a listed key get a vote. The rest are
+  still recorded, and can add or question a fact, but never settle anything. An
+  empty list means nobody has a vote. Only ``signers=None`` turns signing off.
 """
 
 from __future__ import annotations
@@ -27,7 +31,10 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from fractions import Fraction
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from nautilus_memory.claims import Claim
 
 EVERGREEN = "evergreen"
 MAX_DAYS = 36_500
@@ -134,9 +141,32 @@ class Substitution:
 
 
 @dataclass(frozen=True)
+class Signer:
+    """Someone whose signature is trusted. One signer is one voice.
+
+    With ``sessions``, the key belongs to whatever runs the sessions, not to one
+    agent, and it is believed about which session a claim came from. Each session
+    is then a voice of its own. Several ``keys`` let one signer change keys
+    without losing what the old one signed.
+    """
+
+    keys: tuple[str, ...]    # public keys, 64 hex digits
+    sessions: bool = False
+
+    def __post_init__(self) -> None:
+        keys = (self.keys,) if isinstance(self.keys, str) else tuple(self.keys)
+        if not keys or not all(isinstance(k, str) and re.fullmatch(r"[0-9a-f]{64}", k) for k in keys):
+            raise ValueError("a signer needs public keys of 64 lowercase hex digits")
+        if not isinstance(self.sessions, bool):
+            raise ValueError(f"'sessions' must be true or false, got {self.sessions!r}")
+        object.__setattr__(self, "keys", tuple(sorted(set(keys))))
+
+
+@dataclass(frozen=True)
 class Schema:
     attributes: dict[str, Attribute] = field(default_factory=dict)
     substitutions: tuple[Substitution, ...] = ()
+    signers: dict[str, Signer] | None = None  # None is off, empty trusts nobody
 
     def __post_init__(self) -> None:
         folded: dict[str, Attribute] = {}
@@ -146,6 +176,34 @@ class Schema:
             folded[text(name)] = attribute
         object.__setattr__(self, "attributes", folded)
         object.__setattr__(self, "substitutions", tuple(self.substitutions))
+        owners: dict[str, tuple[str, Signer]] = {}
+        for name, signer in (self.signers or {}).items():
+            if not text(name) or name.endswith("]") or text(name).startswith("session "):
+                raise ValueError(f"a signer can't be called {name!r}: it could pass for another voice")
+            for key in signer.keys:
+                if key in owners:
+                    raise ValueError(f"{name!r} and {owners[key][0]!r} share a key, so they are one voice")
+                owners[key] = name, signer
+        if len({text(name) for name in self.signers or ()}) != len(self.signers or ()):
+            raise ValueError("a signer is declared twice")
+        object.__setattr__(self, "signers", None if self.signers is None else dict(self.signers))
+        object.__setattr__(self, "_owners", owners)
+
+    def voice(self, claim: Claim) -> tuple[str, bool]:
+        """Who a claim counts as, and whether it gets a vote.
+
+        The name in brackets is who vouches for a voice, or why nobody does.
+
+        An unverified claim is kept apart from the person it names, or anyone
+        could take back someone else's word by using their name.
+        """
+        if self.signers is None:
+            return claim.voice, True
+        if claim.signed_by not in self._owners:
+            why = f"unknown key {claim.signed_by[:12]}" if claim.signed_by else "unsigned"
+            return f"{claim.voice} [{why}]", False
+        name, signer = self._owners[claim.signed_by]
+        return (f"{claim.voice} [{name}]" if signer.sessions and claim.session else name), True
 
     def declared(self, key: str) -> bool:
         return text(key) in self.attributes
@@ -180,6 +238,8 @@ class Schema:
             "substitutions": [
                 {"old": s.old, "new": s.new, "key": s.key} for s in self.substitutions
             ],
+            "signers": None if self.signers is None else {
+                name: {"keys": list(s.keys), "sessions": s.sessions} for name, s in sorted(self.signers.items())},
         }
 
     @classmethod
@@ -187,4 +247,6 @@ class Schema:
         return cls(
             attributes={k: Attribute(**v) for k, v in d.get("attributes", {}).items()},
             substitutions=tuple(Substitution(**s) for s in d.get("substitutions", [])),
+            signers=None if d.get("signers") is None else {
+                name: Signer(**v) for name, v in d["signers"].items()},
         )

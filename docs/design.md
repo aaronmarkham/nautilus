@@ -114,6 +114,27 @@ share their parent's trace, so they share its voice. Two sessions on the same ta
 as two, because they can catch different things, but that agreement is marked
 (`shared_task`). Being strict later loses nothing, since the claims keep both.
 
+**A signature needs a list.** Anyone can make a hundred keys, so signing alone would only
+change what a fake looks like. What counts is `Schema.signers`, which is part of the rules,
+so `reconcile` stays a function of the claims and the schema. A claim checks its own signature
+when it is made, so a signed claim that exists is genuine.
+
+**No signature, no vote, but still a voice.** Refusing unsigned claims would lose evidence and
+empty every existing store the day signing is turned on. So they are kept, shown as
+unverified, and can raise a question. They can't answer one. Trusted claims are reconciled on
+their own first, as if nobody else had spoken, and strangers' claims are laid on top. So when
+a trusted fact began, whether it ended and why are the same with or without them, by
+construction. The cost is that a stranger can still flag a fact as disputed.
+
+**One key, one voice, unless it runs the sessions.** An agent that holds a key could name any
+number of sessions, so sessions count only when the key is trusted to vouch for them. Handing
+each session a key of its own, vouched for by the harness, would need no shared trust in the
+harness process. Spiritwriter's delegation chains can do that, and it is the natural next step.
+
+**The key is part of the address.** The store ignores a shard it already has, so signing a
+claim already on record would otherwise be dropped. The signature is Spiritwriter's own, so
+its tools can check it without us.
+
 **A later session invalidates, it doesn't take back.** A session's claims are its memory of
 that moment, fixed once written. Only the same session can withdraw its own word, and even
 that is a new claim beside the old one. Any later session is a separate witness. Letting it

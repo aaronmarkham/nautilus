@@ -243,15 +243,55 @@ it takes the usual votes.
 the same starting point. They still count as two, but if everyone behind a fact shares a
 `task`, the surface says so.
 
-A session is only as honest as whoever names it. Nothing is signed yet, so this stops
-accidental echoes, not someone inventing sessions
-([issue 11](https://github.com/aaronmarkham/nautilus/issues/11)).
+A session is only as honest as whoever names it. On its own this stops accidental echoes,
+not someone inventing sessions. For that, sign the claims.
+
+## Signing
+
+Names can be borrowed. Without signing, one script calling itself Ann and Bob is two voices.
+
+```bash
+nautilus keygen ann.key                      # keep this file private; it prints the public key
+nautilus trust ann 3f9c...                   # give that key a vote
+nautilus observe claims.jsonl --key ann.key  # sign what you record
+```
+
+From the first `trust` on, only claims signed by a trusted key get a vote. The rest are still
+recorded. They can add a fact, shown as `(unverified)`, or put one in dispute, but they can't
+bury, strike or defend anything, or take back anyone else's word.
+
+**One key, one voice,** whatever names or sessions it uses. The exception is a key that runs
+the sessions rather than speaking in one, such as an agent harness. Trust it with
+`--sessions` and each session it signs for is a voice. Don't give that key to the agents.
+
+In Python, pass the key to `observe`, or use `claim.signed(seed)` to sign without recording.
+Sign last, since any change after that is refused:
+
+```python
+seed, public = generate_signing_keypair()   # from spiritwriter.fabric
+shell = Nautilus("./store", Schema(signers={"harness": Signer(public.hex(), sessions=True)}))
+shell.observe(Claim("api", "retry limit", "3", at="2026-12-26", observer="builder",
+                    session="session-42"), key=seed)
+```
+
+- **New key, same person:** run `trust` again with the new one. The old one keeps working.
+- **Stolen key:** `nautilus distrust ann`, and everything it signed loses its vote. Signing
+  stays on even if nobody is left on the list. Only `Schema(signers=None)` turns it off.
+- **Turning it on later loses nothing, but it does reopen things.** Facts on record stay,
+  marked unverified until someone trusted confirms them. Whatever unsigned votes had buried
+  or struck comes back up too, since those votes no longer count. `trust` says how many.
+
+What it doesn't do: a signature proves who said something, not that it is true. And anyone who
+can write to the store's files can change who is trusted, so keep those as safe as the keys.
 
 ## Command line
 
 ```bash
 nautilus schema schema.json        # set the schema, rebuild all layers
-nautilus observe claims.jsonl      # one claim per line
+nautilus observe claims.jsonl      # one claim per line, add --key to sign them
+nautilus keygen ann.key            # make a signing key
+nautilus trust ann 3f9c...         # give a public key a vote
+nautilus distrust ann              # take it away again
 nautilus surface Harrow
 nautilus context Harrow            # the same, ready to give to an agent
 nautilus dig Harrow --depth 2
