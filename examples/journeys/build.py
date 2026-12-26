@@ -163,11 +163,15 @@ def decide(found: list[dict], root: Path) -> dict:
             Claim(f"item {n}", "steps are", said, moment(t), f"reading {t}", observed_at=moment(t))
             for n, r in enumerate(disputed) for t, said in enumerate(r["said"], 1)])
         for n, r in enumerate(disputed):
-            layers = list(shell.dig(f"item {n}"))
-            r["outcomes"][quorum] = {
-                "surface": [f.value for f in layers[0].facts],
-                "buried": [[f.value, int(f.end)] for x in layers[1:] for f in x.facts],
-            }
+            sunk = [f for x in shell.dig(f"item {n}") for f in x.facts if f.end]
+            r["outcomes"][quorum] = []
+            for t in (1, 2, 3):  # what memory held after each reading
+                now = shell.as_of(f"item {n}", moment(t)).facts
+                r["outcomes"][quorum].append({
+                    "surface": [f.value for f in now],
+                    "flagged": any(f.contested_at(moment(t)) for f in now),
+                    "buried": [[f.value, int(f.end)] for f in sunk if int(f.end) <= t],
+                })
     return {"found": len(found), "disputed": disputed}
 
 
@@ -193,11 +197,11 @@ def main() -> None:
           Counter("".join("ABC"[sorted(set(x["said"]), key=x["said"].index).index(s)] for s in x["said"])
                   for x in r["disputed"]))
     for q in (1, 2, 3):
-        o = [x["outcomes"][q] for x in r["disputed"]]
+        o = [x["outcomes"][q][-1] for x in r["disputed"]]
         print(q, "buried something:", sum(bool(x["buried"]) for x in o),
               "flagged:", sum(len(x["surface"]) > 1 for x in o),
-              "minority won:", sum(len(x["outcomes"][q]["surface"]) == 1 and
-                                   x["said"].count(x["outcomes"][q]["surface"][0]) == 1 for x in r["disputed"]))
+              "minority won:", sum(len(x["outcomes"][q][-1]["surface"]) == 1 and
+                                   x["said"].count(x["outcomes"][q][-1]["surface"][0]) == 1 for x in r["disputed"]))
     print(f"wrote {OUT} ({OUT.stat().st_size // 1024} KB)")
 
 
