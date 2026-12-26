@@ -8,7 +8,7 @@ Reads two result files from github.com/aaronmarkham/semantic-ruler (Apache 2.0):
   prerequisites lead to, up to three levels or twelve pages.
 * ``experiments/doc_ordering/``: three separate model readings of each page.
 
-Writes ``docs/journeys.json``, and ``docs/index.html`` from ``page.html``. The page only filters what is in that file by
+Writes ``docs/journeys.json``, and ``docs/journeys.html`` from ``page.html``. The page only filters what is in that file by
 step, so every fact on it, and when it sank, came out of the library.
 """
 
@@ -207,7 +207,7 @@ def main() -> None:
                 "readings": decide(readings(ruler / "experiments/doc_ordering"), Path(tmp))}
     check_links(data)
     OUT.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), "utf-8")
-    (DOCS / "index.html").write_text(site(), "utf-8")
+    (DOCS / "journeys.html").write_text(site(), "utf-8")
     for j in data["journeys"]:
         last = len(j["steps"])
         live = sum(b is None for *_, b in j["facts"])

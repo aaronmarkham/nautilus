@@ -2,206 +2,111 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Nautilus Journeys</title>
-<meta name="claude:search" content="An interactive explainer of layered memory. Pick one of ten how-to jobs traced through AWS documentation, step through it, and watch a nautilus shell grow a chamber each time something stops being true. Ask about an earlier step to see chambers light up as a counter shows the cost. Then change how many readings must agree, and whether an old sighting counts, before a fact is replaced. Pale grey page, serif title, violet and amber shell, disputed facts glowing on its wall.">
+<title>How Nautilus remembers</title>
+<meta name="claude:search" content="A short illustrated story explaining layered memory in six steps. A field by a river becomes a village and then a town, while a nautilus shell beside it seals off what stopped being true. Press Next to move through it. Simple picture-book landscape, violet shell.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
 <style>
 :root{color-scheme:light dark;
---bg:light-dark(#DCE0DC,#12181B);--card:light-dark(#EFF1EE,#1B2327);--ink:light-dark(#131C21,#EEF1EE);--body:light-dark(#2A363C,#CCD4D1);
---soft:light-dark(#4B5955,#9DABA6);--rule:light-dark(#B0B9B4,#39464A);--now:light-dark(#3B3190,#9C91F2);--on-now:light-dark(#fff,#12181B);
---pearl:light-dark(#F8F4EA,#2C363A);--dug:light-dark(#C9A54A,#C9A54A);--odd:light-dark(#8C2F1B,#E88468);--wall:light-dark(#6B5421,#8D7A4C)}
+--bg:light-dark(#DCE0DC,#12181B);--ink:light-dark(#131C21,#EEF1EE);--body:light-dark(#2A363C,#CCD4D1);--soft:light-dark(#4B5955,#9DABA6);
+--now:light-dark(#3B3190,#9C91F2);--on-now:light-dark(#fff,#12181B);--pearl:light-dark(#F8F4EA,#2C363A);--dug:#C9A54A;--wall:light-dark(#6B5421,#8D7A4C);
+--sky:light-dark(#F3E3C3,#1C2A3F);--sky2:light-dark(#E9C99A,#33415A);--sun:light-dark(#E58F4E,#E9E3CF);--far:light-dark(#A9B9A0,#2C3F45);--mid:light-dark(#8CA47C,#2B4742);--land:light-dark(#6F8F5E,#24403A);--land2:light-dark(#5C7B4E,#1D352F);
+--water:light-dark(#4F8FA8,#5FA3BC);--shine:light-dark(#A6CFDB,#A5D3E0);--wheat:light-dark(#D9B45B,#8F7A3F);--wheat2:light-dark(#B98F38,#6E5D2F);--house:light-dark(#F5EBDA,#C9C2B2);--shade:light-dark(#D6C6AC,#9A9486);--roof:light-dark(#B0503A,#8C4434);--roof2:light-dark(#8C3E2D,#6C3428);--stone:light-dark(#CFC8BA,#8E8B84)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--body);font:16.5px/1.55 "IBM Plex Sans",system-ui,sans-serif;overflow-x:clip}
-.band{padding-block:clamp(28px,4vw,56px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
-.in{max-width:1160px;margin:0 auto}
-h1,h2,.big{font-family:"Instrument Serif",Georgia,serif;font-weight:400;color:var(--ink);text-wrap:balance}
-h1{font-size:clamp(36px,5.4vw,52px);line-height:1.03;margin:0 0 12px;max-width:28ch}
-h2{font-size:clamp(28px,4vw,38px);line-height:1.08;margin:0 0 12px;max-width:24ch}
-h3{font-size:15px;font-weight:600;color:var(--ink);margin:16px 0 4px}
-p{margin:0 0 14px;max-width:66ch}a{color:var(--now)}
-.alt{background:var(--card)}
-.tool{display:grid;gap:clamp(18px,3vw,40px);margin-top:20px}
-@media(min-width:680px){.tool{grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);align-items:start}}
-#shell,#mini{display:block;width:100%;max-width:560px;margin:0 auto;height:auto;overflow:visible}#mini{max-width:340px;margin-block:14px 8px}#mini path{cursor:default!important}
-#shell path,#mini path{stroke:var(--wall);stroke-width:1.5;stroke-linejoin:round;vector-effect:non-scaling-stroke}
-svg .rest{fill:none;opacity:.35}svg .c{fill:var(--pearl);cursor:pointer}svg .body{fill:var(--now);cursor:pointer}
-#shell .read{fill:var(--dug)}#shell .at{stroke:var(--ink);stroke-width:3}
-.dot{fill:var(--pearl);stroke:var(--now);stroke-width:2.5;cursor:pointer}.dot.goal{stroke-width:4}.dot.later{opacity:.25}.dot.on{fill:var(--dug);stroke:var(--ink)}.dot.hot{fill:var(--dug);stroke:var(--wall)}
-.glow{fill:var(--dug);opacity:.45;transform-box:fill-box;transform-origin:center;animation:glow 1.6s ease-in-out infinite alternate}@keyframes glow{from{transform:scale(.7);opacity:.6}to{transform:scale(1.25);opacity:.2}}@media(prefers-reduced-motion:reduce){.glow{animation:none}}
-svg text{fill:var(--on-now);font-family:"Instrument Serif",Georgia,serif;text-anchor:middle;pointer-events:none}
-label{display:block;font-weight:500;color:var(--ink)}
-select,button{font:inherit;font-size:16px;min-height:44px;border-radius:6px;border:1px solid var(--ink);background:transparent;color:var(--ink);padding:8px 14px;cursor:pointer}
-select{width:100%;max-width:520px;margin-top:4px;background:var(--card);text-overflow:ellipsis}
-button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
-button:disabled{opacity:.4;cursor:default}
-:focus-visible{outline:3px solid var(--now);outline-offset:2px}
-input[type=range]{width:100%;height:44px;margin:0;accent-color:var(--now);cursor:pointer}
-#ask{accent-color:var(--dug)}
-.row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center}
-.event{min-height:4.7em;font-size:17px;color:var(--ink);margin:6px 0 0}
-.panel{border-top:3px solid var(--now);padding-top:12px}.panel.deep{border-color:var(--dug)}
-.panel .big{font-size:27px;line-height:1.15;margin:0 0 4px}
-.panel ul{list-style:none;margin:0;padding:0}.panel li{padding:6px 0;border-top:1px solid var(--rule);overflow-wrap:anywhere}
-.panel li small{display:block;font-size:14px;color:var(--soft)}
-.list{max-height:420px;overflow-y:auto;padding-right:8px}
-.goal{color:var(--ink);font-size:18px}
-.seg{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 18px}
-.cells{display:grid;grid-template-columns:repeat(auto-fill,minmax(44px,1fr));gap:5px}
-.cells button{padding:0;border:2px solid transparent;min-height:44px;background:var(--now);color:var(--on-now);font-size:15px}
-.cells .flag{background:transparent;border:2px dashed var(--soft);color:var(--ink)}.cells .odd{background:var(--odd);color:light-dark(#fff,#12181B)}
-.cells button[aria-pressed=true]{outline:3px solid var(--ink);outline-offset:1px}
-.split{display:grid;gap:clamp(20px,3vw,44px)}@media(min-width:760px){.split{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr)}}
-.reads{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}.reads button{padding:8px;text-align:left;border-color:var(--rule)}.reads button[aria-pressed=true]{background:transparent;color:var(--ink);border:2px solid var(--ink);padding:7px}
-.reads small,.soft{display:block;font-size:14px;color:var(--soft)}
-.notes{columns:2 320px;column-gap:44px}.notes p{break-inside:avoid}.notes b{color:var(--ink)}
+body{margin:0;background:var(--bg);color:var(--body);font:17px/1.5 "IBM Plex Sans",system-ui,sans-serif;overflow-x:clip}
+main{max-width:1120px;margin:0 auto;padding-block:clamp(20px,3vw,40px);padding-left:max(4vw,16px,env(safe-area-inset-left,0px));padding-right:max(4vw,16px,env(safe-area-inset-right,0px))}
+h1,h2{font-family:"Instrument Serif",Georgia,serif;font-weight:400;color:var(--ink);margin:0}
+h1{font-size:19px;font-family:inherit;font-weight:600}
+h2{font-size:clamp(32px,5vw,48px);line-height:1.05;margin:10px 0 8px;text-wrap:balance}
+#say{font-size:clamp(18px,2.2vw,21px);line-height:1.42;color:var(--ink);max-width:46ch;margin:0}
+#tale{min-height:11.6em}
+nav{display:flex;align-items:center;gap:12px;margin:14px 0 18px}
+button{font:inherit;font-weight:600;min-height:48px;border-radius:8px;border:1.5px solid var(--ink);background:transparent;color:var(--ink);padding:8px 20px;cursor:pointer}
+#next{background:var(--now);border-color:var(--now);color:var(--on-now)}button:disabled{opacity:.35;cursor:default}
+:focus-visible{outline:3px solid var(--now);outline-offset:3px}
+#pips{display:flex;gap:7px;margin-left:4px}#pips i{width:9px;height:9px;border-radius:50%;border:1.5px solid var(--ink)}#pips i.on{background:var(--ink)}
+.stage{display:grid;gap:18px}
+@media(min-width:760px){#tale{min-height:9.4em}.stage{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:32px;align-items:center}}
+svg{display:block;width:100%;height:auto}
+#town{border-radius:10px;overflow:hidden}
+#town g[data-in]{transition:opacity .6s}#town g[data-in].out{opacity:0;visibility:hidden;transition:opacity .6s,visibility 0s .6s}
+#shell{max-width:440px;margin:0 auto;overflow:visible}
+#shell path{stroke:var(--wall);stroke-width:2;stroke-linejoin:round}
+.rest{fill:none;opacity:.3}.c{fill:var(--pearl)}.c.read{fill:var(--dug)}.b{fill:var(--now)}
+#shell text{font-family:"Instrument Serif",Georgia,serif;text-anchor:middle;fill:var(--on-now)}#shell .in{fill:var(--ink)}#shell .in.lit{fill:#131C21}
+.dot{fill:var(--pearl);stroke:var(--now);stroke-width:4}.dot.hot{fill:var(--dug);stroke:var(--wall)}
+.glow{fill:var(--dug);opacity:.45;transform-box:fill-box;transform-origin:center;animation:glow 1.5s ease-in-out infinite alternate}@keyframes glow{from{transform:scale(.7)}to{transform:scale(1.3);opacity:.15}}
+.sight{stroke:var(--ink);stroke-width:2.5;stroke-dasharray:3 8;stroke-linecap:round;fill:none}
+#more{margin:26px 0 0;border-top:1px solid var(--soft);padding-top:14px;color:var(--soft);font-size:16px;max-width:70ch}a{color:var(--now)}
+@media(prefers-reduced-motion:reduce){.glow{animation:none}#town g[data-in],#town g[data-in].out{transition:none}}
 </style>
 <main>
-<div class="band"><div class="in">
-<h1>Deep in the docs, the goal is still on the surface</h1>
-<p>You set out to do one job. The page needs something first, so you open another, and that one needs something too. Step through a real one. Whatever is still true stays in the outer chamber, however old it is. Each time something stops being true, the shell seals off a new wall. Ask about an earlier step and watch what the answer costs.</p>
-<label for="job">The job</label><select id="job"></select>
-<div class="tool">
-<div>
-<svg id="shell" role="img" aria-labelledby="shell-d"></svg><p id="shell-d" class="soft" style="margin:8px auto 0;text-align:center"></p>
-<label for="step" id="step-l" style="margin-top:14px">Step</label>
-<div class="row"><button id="back" aria-label="Previous step">&larr;</button><input type="range" id="step" min="1" value="1"><button id="next" aria-label="Next step">&rarr;</button></div>
-<p class="event" id="event" aria-live="polite"></p>
+<h1>How Nautilus remembers</h1>
+<div id="tale" aria-live="polite"><h2 id="head"></h2><p id="say"></p></div>
+<nav aria-label="Story"><button id="back">Back</button><button id="next">Next</button><span id="pips" aria-hidden="true"></span></nav>
+<div class="stage">
+<svg id="town" viewBox="0 0 640 400" role="img" aria-labelledby="town-t"><title id="town-t">A river landscape</title>
+<defs><linearGradient id="s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--sky)"/><stop offset="1" stop-color="var(--sky2)"/></linearGradient><linearGradient id="w" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--shine)"/><stop offset=".5" stop-color="var(--water)"/></linearGradient>
+<g id="home"><path d="M0 0V-26H34V0Z" fill="var(--house)"/><path d="M34 0V-26H46V0Z" fill="var(--shade)"/><path d="M-4 -25 17 -46 38 -25Z" fill="var(--roof)"/><path d="M17 -46H36L50 -25H38Z" fill="var(--roof2)"/><path d="M13 0V-13H21V0Z" fill="var(--roof2)"/></g>
+<g id="tall"><path d="M0 0V-62H34V0Z" fill="var(--house)"/><path d="M34 0V-62H46V0Z" fill="var(--shade)"/><path d="M-3 -61H49L43 -73H5Z" fill="var(--roof2)"/><path d="M7 -52h7v10h-7zM20 -52h7v10h-7zM7 -34h7v10h-7zM20 -34h7v10h-7zM13 0V-14H21V0Z" fill="var(--roof2)" opacity=".75"/></g>
+<g id="who"><path d="M-8 0V-17Q-8 -26 0 -26T8 -17V0Z"/><circle cy="-33" r="7.5"/></g></defs>
+<path d="M0 0H640V400H0Z" fill="url(#s)"/><circle cx="478" cy="92" r="34" fill="var(--sun)"/>
+<path d="M0 176Q90 112 190 158T400 140T640 168V260H0Z" fill="var(--far)"/><path d="M0 206Q140 160 280 196T640 186V300H0Z" fill="var(--mid)"/>
+<path d="M0 236Q200 206 360 226T640 220V400H0Z" fill="var(--land)"/>
+<path d="M352 224C300 250 420 268 372 300S214 340 226 400H400C388 356 470 332 448 294S352 250 372 224Z" fill="url(#w)"/>
+<path d="M372 262q14 6 26 4M392 300q18 6 34 2M318 336q24 8 50 2M286 374q30 8 62 2" stroke="var(--shine)" stroke-width="3" stroke-linecap="round" fill="none"/>
+<g data-in="field"><path d="M20 268 250 246 300 262 210 330 34 344Z" fill="var(--wheat)"/><path d="M52 266 74 341M92 262 116 338M132 258 156 335M172 254 194 331M210 250 226 317M246 247 256 296" stroke="var(--wheat2)" stroke-width="5" stroke-linecap="round"/></g>
+<g data-in="village"><use href="#home" x="60" y="290"/><use href="#home" x="150" y="276"/><use href="#home" x="108" y="336"/><use href="#home" x="214" y="306"/></g>
+<g data-in="town"><use href="#tall" x="34" y="282"/><use href="#home" x="88" y="280"/><use href="#tall" x="142" y="276"/><use href="#home" x="198" y="280"/><use href="#tall" x="248" y="282"/><use href="#home" x="46" y="338"/><use href="#tall" x="106" y="344"/><use href="#home" x="164" y="330"/><path d="M474 292V236h22v56Z" fill="var(--house)"/><path d="M496 292V236h8v56Z" fill="var(--shade)"/><path d="M470 237 487 200 508 237Z" fill="var(--roof)"/><use href="#home" x="512" y="286"/><use href="#tall" x="566" y="284"/></g>
+<g data-in="town"><path d="M196 356Q318 282 456 332L456 350Q318 304 204 376Z" fill="var(--stone)"/></g>
+<g data-in="hill"><path d="M430 400Q470 296 556 300T640 356V400Z" fill="var(--land2)"/><g fill="var(--ink)"><use href="#who" x="300" y="322"/><use href="#who" x="196" y="396"/><use href="#who" x="612" y="396"/></g><path class="sight" d="M308 300Q340 300 356 330M212 366 250 372"/><path class="sight" d="M598 366 566 352"/><path d="M552 340l12 12m0 -12l-12 12" stroke="var(--roof)" stroke-width="5" stroke-linecap="round"/></g>
+<g data-in="doubt"><g fill="var(--ink)"><use href="#who" x="300" y="322"/></g><path d="M196 196h200a12 12 0 0 1 12 12v32a12 12 0 0 1 -12 12h-80l-14 22 -8 -22h-98a12 12 0 0 1 -12 -12v-32a12 12 0 0 1 12 -12Z" fill="var(--pearl)" stroke="var(--ink)" stroke-width="2"/><text x="296" y="231" text-anchor="middle" font-size="20" font-family="IBM Plex Sans,sans-serif" fill="var(--ink)">“The river’s gone.”</text></g>
+<g><path d="M16 16h118v40H16z" fill="var(--ink)"/><text id="year" x="75" y="44" text-anchor="middle" font-size="22" font-weight="600" font-family="IBM Plex Sans,sans-serif" fill="var(--bg)"></text></g>
+</svg>
+<svg id="shell" role="img" aria-labelledby="shell-t"></svg>
 </div>
-<div>
-<label for="ask" id="ask-l">Ask about an earlier step</label><input type="range" id="ask" min="1" value="1">
-<div class="panel" id="panel"></div>
-</div>
-</div>
-</div></div>
-<div class="band alt"><div class="in">
-<h2>When the readings disagree, what gets buried?</h2>
-<p id="r-intro"></p>
-<div class="split"><div>
-<label id="q-l">Observers who must agree before a fact sinks</label>
-<div class="seg" role="group" aria-labelledby="q-l" id="quorum"></div>
-<label id="f-l">Does the first sighting still count as a vote?</label>
-<div class="seg" role="group" aria-labelledby="f-l" id="fresh"><button data-f="fresh">Yes, it's fresh</button><button data-f="stale">No, it's stale</button></div>
-<p class="big" id="r-out" style="font-size:25px;line-height:1.2" aria-live="polite"></p>
-<div class="cells" id="cells"></div>
-<p class="soft" style="margin-top:10px">Each square is one disagreement. Solid: settled on what most readings said. Red: settled on the odd one out. Dashed: both answers kept, flagged.</p>
-</div><div class="panel" id="item"></div></div>
-</div></div>
-<div class="band"><div class="in">
-<h2>What this does and doesn't show</h2>
-<div class="notes">
-<p><b>The jobs are real, the walker isn't a person.</b> The pages and links come from AWS documentation as fetched in November 2026. A model listed what each page expects you to have, and the walk follows those links in reading order, up to three levels or twelve pages. Nobody's browsing was recorded.</p>
-<p><b>Everything on the shell came out of the library.</b> Each step was recorded as claims in Nautilus, and this page only filters the saved result by step.</p>
-<p><b>The three readings aren't independent.</b> The same model read each page three times. Two of them agreeing is weaker evidence than two different sources agreeing.</p>
-<p><b>Majority says is not the same as true.</b> Nobody has checked these 58 by hand. The squares show agreement, not accuracy.</p>
-<p id="aba"></p>
-<p><b>Fresh is a setting.</b> Each kind of fact says how long a sighting stays good: some days, or evergreen. The default is 90 days. These readings were made within days of each other, so the first one counts.</p>
-<p><b>The idea is older than it looks.</b> In 1986 Johan de Kleer built a <a href="https://www.dekleer.org/Publications/An%20Assumption-Based%20TMS.pdf">truth maintenance system</a> that labels each fact with the assumptions it depends on. A fact that depends on none holds in every context. Nautilus borrows those labels to compare what one observer finds from several starting points.</p>
-<p><b>Read more.</b> The code is at <a href="https://github.com/aaronmarkham/nautilus">aaronmarkham/nautilus</a>. The journeys come from <a href="https://aaronmarkham.github.io/semantic-ruler/detour-map.html">The Detour Map</a>.</p>
-</div></div></div>
+<p id="more">Every step here ran through the Nautilus library. For the deep dive, see it <a id="deep" href="journeys.html">follow ten real how-to jobs</a>, or <a href="https://github.com/aaronmarkham/nautilus">read the code</a>.</p>
 </main>
 <script>
-{(async()=>{
-const $=id=>document.getElementById(id),esc=s=>String(s).replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
-let D;try{const r=await fetch('journeys.json');if(!r.ok)throw 0;D=await r.json()}catch{$('event').textContent='The journey data did not load. Reload the page to try again.';return}
-const s1=(n,w)=>`${n} ${w}${n===1?'':'s'}`;
-
-/* shell: a logarithmic spiral, tripling in width each turn. Angle runs back from the opening. */
-const BODY=112,EACH=20,grow=Math.log(3)/360,R=a=>300*Math.exp(-grow*a);
-const at=(a,r=R(a))=>{const t=(a+20)*Math.PI/180;return[r*Math.cos(t),-r*Math.sin(t)]};
-const pt=p=>p.map(v=>v.toFixed(1)).join(' ');
-const arc=(a,b,off=0)=>{const o=[],n=Math.max(2,Math.ceil(Math.abs(b-a)/5));for(let i=0;i<=n;i++){const x=a+(b-a)*i/n;o.push(pt(at(x,R(x+off))))}return o.join('L')};
-const wall=(a,out)=>{const mid=at(a+11,(R(a)+R(a+360))/2);return`Q${pt(mid)} ${pt(at(a,out?R(a):R(a+360)))}`};
-const cell=(a,b)=>`M${arc(a,b)}${wall(b,false)}L${arc(b,a,360)}${a?wall(a,true):''}Z`;
-{const p=[];for(let a=0;a<=360;a+=4)p.push(at(a));const x=p.map(q=>q[0]),y=p.map(q=>q[1]),m=6;
-$('shell').setAttribute('viewBox',`${Math.min(...x)-m} ${Math.min(...y)-m} ${Math.max(...x)-Math.min(...x)+2*m} ${Math.max(...y)-Math.min(...y)+2*m}`)}
-
-const spot=(a,k)=>at(a,R(a+360)+(R(a)-R(a+360))*k);
-function shell(n,read,sel,inside,cls=''){
- const end=BODY+n*EACH;let h=`<path class="rest" d="M${arc(end,Math.max(end+30,1000))}"/>`;
- for(let i=0;i<n;i++)h+=`<path class="c${i<read?' read':''}${i+1===sel?' at':''}" data-d="${i+1}" d="${cell(BODY+i*EACH,BODY+(i+1)*EACH)}"/>`;
- return h+`<path class="body ${cls}" data-d="0" d="${cell(0,BODY)}"/>${inside}`;
+{const M=[{"year":"1600","open":[{"name":"river","flagged":false},{"name":"field","flagged":false}],"sealed":[],"reads":0},{"year":"1720","open":[{"name":"river","flagged":false},{"name":"village","flagged":false}],"sealed":[{"name":"field"}],"reads":0},{"year":"1890","open":[{"name":"river","flagged":false},{"name":"town","flagged":false}],"sealed":[{"name":"village"},{"name":"field"}],"reads":0},{"year":"1650","open":[{"name":"river","flagged":false},{"name":"town","flagged":false}],"sealed":[{"name":"village"},{"name":"field"}],"reads":3},{"year":"1900","open":[{"name":"river","flagged":false},{"name":"town","flagged":false}],"sealed":[{"name":"village"},{"name":"field"}],"reads":0},{"year":"1901","open":[{"name":"river","flagged":true},{"name":"town","flagged":false}],"sealed":[{"name":"village"},{"name":"field"}],"reads":0}];
+const T=[
+['Start with what’s true','A river runs past a field. Both are true, so both sit in the shell’s open chamber.',['field']],
+['Replaced things get sealed in','A village is built on the field. The field is history now, so the shell seals it behind a wall. The river is still there, so it stays in the open.',['village']],
+['Old isn’t the same as buried','The village grows into a town. The river is the oldest fact here, and still the easiest one to find.',['town']],
+['Looking back takes effort','What was here in 1650? You go in one wall at a time. The more that has changed since, the further you dig.',['field']],
+['Not seeing isn’t denying','Two people see the river. The third is behind a hill. She can’t see it from there, so her silence doesn’t count against it.',['town','hill']],
+['One voice can’t bury a fact','Someone looks straight at the river and says it’s gone. Nautilus keeps it, and flags it. It’s only sealed away if a second person agrees.',['town','doubt']]];
+const $=i=>document.getElementById(i),calm=matchMedia('(prefers-reduced-motion:reduce)');
+const B=130,E=62,k=Math.log(3)/360,R=a=>300*Math.exp(-k*a),at=(a,r=R(a))=>{const t=(a+20)*Math.PI/180;return[r*Math.cos(t),-r*Math.sin(t)]},p=q=>q.map(v=>v.toFixed(1)).join(' ');
+const arc=(a,b,o=0)=>{const n=Math.max(2,Math.ceil(Math.abs(b-a)/5)),l=[];for(let i=0;i<=n;i++){const x=a+(b-a)*i/n;l.push(p(at(x,R(x+o))))}return l.join('L')};
+const wall=(a,out)=>`Q${p(at(a+14,(R(a)+R(a+360))/2))} ${p(at(a,out?R(a):R(a+360)))}`;
+const cell=(a,b)=>`M${arc(a,b)}${wall(b)}L${arc(b,a,360)}${a?wall(a,1):''}Z`,spot=(a,f=.5)=>at(a,R(a+360)+(R(a)-R(a+360))*f);
+{const q=[];for(let a=0;a<=360;a+=4)q.push(at(a));const x=q.map(v=>v[0]),y=q.map(v=>v[1]);$('shell').setAttribute('viewBox',`${Math.min(...x)-26} ${Math.min(...y)-26} ${Math.max(...x)-Math.min(...x)+52} ${Math.max(...y)-Math.min(...y)+40}`)}
+const cap=s=>s[0].toUpperCase()+s.slice(1),esc=s=>String(s).replace(/[&<>"]/g,c=>`&#${c.charCodeAt(0)};`);
+let step=0,tick,raf;
+/* grow runs 0 to 1 as the newest wall slides into place */
+function shell(grow,lit){
+ const m=M[step],n=m.sealed.length,end=B+(n-1+grow)*E;let h=`<title id="shell-t">A nautilus shell. Open chamber: ${esc(m.open.map(f=>f.name).join(' and '))}. Sealed: ${esc(m.sealed.map(f=>f.name).join(', ')||'nothing')}.</title><path class="rest" d="M${arc(Math.max(B,end),1000)}"/>`;
+ m.sealed.forEach((f,i)=>{const a=i?B+(i-1+grow)*E:B,b=B+(i+grow)*E;if(b-a<2)return;h+=`<path class="c${i<lit?' read':''}" d="${cell(a,b)}"/>`;if(b-a>E*.7){const c=spot((a+b)/2+5);h+=`<text class="in${i<lit?' lit':''}" x="${c[0]}" y="${c[1]+4}" font-size="${i?21:27}">${esc(cap(f.name))}</text>`}});
+ h+=`<path class="b" d="${cell(0,B)}"/>`;
+ m.open.forEach((f,i)=>{const a=m.open.length>1?[102,42][i]:70,[x,y]=at(a),t=spot(a-(i?2:8),i?.52:.6);h+=`${f.flagged?`<circle class="glow" cx="${x}" cy="${y}" r="30"/>`:''}<circle class="dot${f.flagged?' hot':''}" cx="${x}" cy="${y}" r="13"/><text x="${t[0]}" y="${t[1]}" font-size="33">${esc(cap(f.name))}</text>`});
+ if(m.reads){const c=spot(66,.2);h+=`<text x="${c[0]}" y="${c[1]}" font-size="27">${lit+1} ${lit?'reads':'read'}</text>`}
+ $('shell').innerHTML=h;
 }
-const calm=matchMedia('(prefers-reduced-motion:reduce)');
-/* ask: the earlier step being asked about. sealed: a chamber tapped on its own. lit: chambers read so far, which counts up to the target. */
-let J,step,ask,sealed=0,lit=0,timer,tapped=null;
-const held=t=>J.facts.filter(f=>f[2]<=t&&(f[3]===null||f[3]>t));
-const chambers=()=>{const m=new Map;for(const f of J.facts)if(f[3]!==null&&f[3]<=step){if(!m.has(f[3]))m.set(f[3],[]);m.get(f[3]).push(f)}return[...m].sort((a,b)=>b[0]-a[0])};
-const say=()=>{const e=J.steps[step-1],p=esc(J.pages[e.page].title),w=esc(e.what);return{
-start:`You open <b>${p}</b>.`,need:`<b>${p}</b> needs something first: ${w}`,open:`You follow the link and open <b>${p}</b>.`,
-back:`You finish that page and go back to <b>${p}</b>. Sorted: ${w}`,done:`The steps are right here on <b>${p}</b>. Sorted: ${w}`}[e.kind]};
-const need=v=>{const i=v.lastIndexOf(' · ');return`<li>${esc(v.slice(0,i))}<small>needed by ${esc(v.slice(i+3))}</small></li>`};
-const group=(fs,k,h,f=x=>`<li>${esc(x)}</li>`)=>{const m=fs.filter(x=>x[0]===k);return m.length?`<h3>${h}${m.length>1?` (${m.length})`:''}</h3><ul>${m.map(x=>f(x[1])).join('')}</ul>`:''};
-const KIND={goal:'The goal',reading:'Reading','open page':'Page open',need:'Still needed'};
-
-function picture(){
- const open=held(step),L=chambers(),past=ask<step,rim=open.map((f,i)=>{
-  const a=open.length>1?BODY-7-i*(BODY-14)/(open.length-1):BODY-7,[x,y]=at(a),g=f[0]==='goal';
-  return`<circle class="dot${g?' goal':''}${past&&f[2]>ask?' later':''}${tapped===f?' on':''}" data-f="${J.facts.indexOf(f)}" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${g?11:6}"/>`}).join('');
- const c=spot(48,.47),big=past||sealed?lit+1:open.length,small=past||sealed?(lit?'reads':'read'):'still true';
- $('shell').innerHTML=shell(L.length,lit,sealed,`<text x="${c[0]}" y="${c[1]}" font-size="74">${big}</text><text x="${c[0]}" y="${c[1]+30}" font-size="27">${small}</text>${rim}`);
+function go(to){
+ const from=step;step=to;clearInterval(tick);cancelAnimationFrame(raf);
+ const m=M[step],[head,say,scene]=T[step];
+ $('head').textContent=head;$('say').textContent=say;$('year').textContent=m.year;$('town-t').textContent=`${m.year}: ${scene.join(', ')} beside the river`;
+ for(const g of document.querySelectorAll('#town [data-in]'))g.classList.toggle('out',!scene.includes(g.dataset.in));
+ $('back').disabled=!step;$('next').textContent=step===T.length-1?'Start again':'Next';
+ $('pips').innerHTML=T.map((_,i)=>`<i class="${i===step?'on':''}"></i>`).join('');
+ const deep=m.reads?m.reads-1:0,grew=to===from+1&&m.sealed.length>M[from].sealed.length;
+ if(calm.matches){shell(1,deep);return}
+ if(grew){const t0=performance.now();const f=t=>{const g=Math.min(1,Math.max(0,(t-t0)/800));shell(1-(1-g)**3,0);if(g<1)raf=requestAnimationFrame(f)};raf=requestAnimationFrame(f);shell(0,0)}
+ else{shell(1,0);let lit=0;if(deep)tick=setInterval(()=>{shell(1,++lit);if(lit===deep)clearInterval(tick)},650)}
 }
-function run(target){
- clearInterval(timer);if(calm.matches||Math.abs(target-lit)<1){lit=target;picture();return}
- picture();timer=setInterval(()=>{lit+=Math.sign(target-lit);picture();if(lit===target)clearInterval(timer)},Math.max(18,Math.min(70,700/Math.abs(target-lit))));
-}
-function draw(){
- const open=held(step),L=chambers(),past=ask<step,deep=L.filter(l=>l[0]>ask).length;
- $('step').value=step;$('ask').max=step;$('ask').value=ask;$('ask').disabled=step===1;
- $('back').disabled=step===1;$('next').disabled=step===J.steps.length;
- $('step-l').textContent=`Now: step ${step} of ${J.steps.length}`;$('event').innerHTML=say();
- $('ask-l').textContent=past?`What was true at step ${ask}?`:step===1?'Nothing to look back on yet':'Ask about an earlier step. Slide left.';
- const P=$('panel');P.className='panel'+(past||sealed?' deep':'');
- const list=fs=>`<div class="list" tabindex="0" role="region" aria-label="What was true">${group(fs,'reading',past?'You were reading':'Reading now')}${group(fs,'open page',past?'Pages open':'Pages still open')}${group(fs,'need',past?'Not sorted then':'Still not sorted',need)}</div>`;
- if(sealed){const[t,f]=L[sealed-1];
-  P.innerHTML=`<p class="big">Sealed off at step ${t}</p><p class="soft">${sealed===1?'The newest wall':`Behind ${s1(sealed-1,'newer chamber')}`}, so it takes ${sealed+1} reads to reach.</p><div class="list" tabindex="0" role="region" aria-label="What this chamber holds">${group(f,'reading','You were reading')}${group(f,'open page','Page closed')}${group(f,'need','Sorted',need)}</div>`}
- else{const fs=held(ask),still=fs.filter(f=>open.includes(f)).length,dug=fs.length-still;
-  P.innerHTML=`<p class="big">${past?`At step ${ask}, ${s1(fs.length,'thing')} ${fs.length===1?'was':'were'} true`:'Still true right now'}</p>${past?`<p class="goal">${still} ${still===1?'is':'are'} still true, so the first read found ${still===1?'it':'them'}. ${dug?`The other ${dug} took ${s1(deep,'more read')}.`:deep?`It took ${s1(deep,'more read')} to be sure nothing else was.`:'No digging needed.'}</p>`:`<p class="goal">${esc(open.find(f=>f[0]==='goal')[1])}</p><p class="soft">The goal, noted at step 1${step>1?`, ${s1(step-1,'step')} ago`:''}</p>`}${list(fs)}`}
- $('shell-d').textContent=tapped?`${KIND[tapped[0]]}, noted at step ${tapped[2]}: ${tapped[1].split(' · ')[0]}`:`${s1(J.claims_by_step[step-1],'note')} so far. Dots on the outer wall are still true, oldest first from the newest seal. The big one is the goal.`;
- run(sealed||(past?deep:0));
-}
-function go(t){step=t;ask=t;sealed=0;lit=0;tapped=null;draw()}
-function pick(i){J=D.journeys[i];$('step').max=J.steps.length;let best=0,t0=1;for(let t=1;t<=J.steps.length;t++){const n=held(t).filter(f=>f[0]==='open page').length;if(n>=best){best=n;t0=t}}go(t0)}
-$('job').innerHTML=D.journeys.map((j,i)=>`<option value="${i}">${esc(j.service)}: ${esc(j.goal)}</option>`).join('');
-$('job').onchange=e=>pick(+e.target.value);
-$('step').oninput=e=>go(+e.target.value);$('back').onclick=()=>go(step-1);$('next').onclick=()=>go(step+1);
-$('ask').oninput=e=>{ask=+e.target.value;sealed=0;tapped=null;draw()};
-$('shell').onclick=e=>{const d=e.target.dataset;if(d.f!==undefined){const f=J.facts[+d.f];tapped=tapped===f?null:f;draw()}else if(d.d!==undefined){sealed=+d.d;ask=step;tapped=null;draw()}};
-
-/* readings */
-const X=D.readings.disputed,most=r=>r.said.find((s,i)=>r.said.indexOf(s)!==i),shape=r=>r.said[0]===r.said[1]?0:r.said[1]===r.said[2]?1:2;
-X.sort((a,b)=>shape(a)-shape(b));let q=2,cur=0,mode='fresh';
-const fate=r=>{const o=r.outcomes[mode][q][2].surface;return o.length>1?'flag':o[0]===most(r)?'':'odd'};
-$('r-intro').textContent=`A model read each how-to page three times and noted where the steps for each thing you need are: on this page, on another page, or nowhere. All three readings found the same ${D.readings.found} things. On ${X.length} of them, one reading gave a different answer from the other two.`;
-{const n=X.filter(r=>shape(r)===0).length;$('aba').innerHTML=`<b>A lone new report is never dismissed.</b> In ${n} of the ${X.length}, the first two readings agree and the third differs. They stay flagged even with two votes against one, because the third could be the first to notice a real change.`}
-$('quorum').innerHTML=[1,2,3].map(n=>`<button data-q="${n}">${n===1?'1, newest wins':n}</button>`).join('');
-function drawR(){
- for(const b of $('quorum').children)b.setAttribute('aria-pressed',+b.dataset.q===q);
- for(const b of $('fresh').children)b.setAttribute('aria-pressed',b.dataset.f===mode);
- const n={'':0,odd:0,flag:0};X.forEach(r=>n[fate(r)]++);
- $('r-out').textContent=q===1?`The newest reading always wins. In ${n.odd} of ${X.length}, that's the odd one out.`:q===2?`${n['']} settled, each backed by two readings. The other ${n.flag} are kept and flagged. The odd one out never wins.`:`Nothing sinks. These split two to one, so three readings never agree.`;
- $('cells').innerHTML=X.map((r,i)=>{const f=fate(r);return`<button data-i="${i}" class="${f}" aria-pressed="${i===cur}" aria-label="Disagreement ${i+1}, ${f==='flag'?'flagged':f?'odd one out won':'settled with the majority'}">${i+1}</button>`}).join('');
-const r=X[cur];
- $('item').innerHTML=`<p class="big">Where are the steps for this?</p><p class="goal">${esc(r.what)}</p><p class="soft"><a href="${esc(r.url)}">The ${esc(r.service)} page</a></p><svg id="mini" role="img" aria-labelledby="mini-d"></svg><p id="mini-d" class="goal" aria-live="polite"></p><div class="reads" id="reads">${r.said.map((s,i)=>`<button data-t="${i+1}"><small>Reading ${i+1}</small>${esc(s)}</button>`).join('')}</div><button id="play">Play the three readings</button>`;
- $('mini').setAttribute('viewBox',$('shell').getAttribute('viewBox'));drawT();
-}
-let upto=3,player;
-function drawT(){
- const r=X[cur],o=r.outcomes[mode][q][upto-1],now=r.said[upto-1];
- for(const b of $('reads').children)b.setAttribute('aria-pressed',+b.dataset.t===upto);
- const facts=o.surface.map((v,i)=>{const[x,y]=at(o.surface.length>1?[82,34][i]:58),[tx,ty]=spot(o.surface.length>1?[72,32][i]:52,o.surface.length>1?[.66,.5][i]:.55);return`${o.flagged?`<circle class="glow" cx="${x}" cy="${y}" r="24"/>`:''}<circle class="dot${o.flagged?' hot':' goal'}" cx="${x}" cy="${y}" r="12"/><text x="${tx}" y="${ty}" font-size="27">${esc(v)}</text>`}).join('');
- const seals=[...new Set(o.buried.map(b=>b[1]))].sort((a,b)=>b-a);
- $('mini').innerHTML=shell(seals.length,0,0,facts);
- const gone=o.buried.filter(b=>b[1]===upto).map(b=>`"${b[0]}"`).join(' and ');
- $('mini-d').textContent=upto===1?`Reading 1 says "${now}". One observer is enough for something new.`:gone?`Reading ${upto} says "${now}", so ${gone} is sealed off.`:o.flagged?`Reading ${upto} says "${now}". Not enough agree yet, so both answers stay on the outer wall, flagged.`:`Reading ${upto} agrees. Nothing changes.`;
-}
-const stop=()=>clearInterval(player);
-$('item').onclick=e=>{const b=e.target.closest('button');if(!b)return;stop();
- if(b.dataset.t){upto=+b.dataset.t;drawT()}else{upto=1;drawT();player=setInterval(()=>{upto++;drawT();if(upto===3)stop()},1800)}};
-$('quorum').onclick=e=>{if(e.target.dataset.q){stop();q=+e.target.dataset.q;upto=3;drawR()}};
-$('fresh').onclick=e=>{if(e.target.dataset.f){stop();mode=e.target.dataset.f;upto=3;drawR()}};
-$('cells').onclick=e=>{if(e.target.dataset.i){stop();cur=+e.target.dataset.i;upto=3;drawR();$('cells').children[cur].focus()}};
-pick(0);drawR();
-})()}
+$('next').onclick=()=>go((step+1)%T.length);$('back').onclick=()=>go(step-1);
+document.addEventListener('keydown',e=>{if(e.key==='ArrowRight'&&step<T.length-1)go(step+1);if(e.key==='ArrowLeft'&&step)go(step-1)});
+go(0)}
 </script>

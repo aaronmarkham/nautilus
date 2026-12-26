@@ -1,0 +1,108 @@
+<title>How Nautilus remembers</title>
+<meta name="claude:search" content="A short illustrated story explaining layered memory in six steps. A field by a river becomes a village and then a town, while a nautilus shell beside it seals off what stopped being true. Press Next to move through it. Simple picture-book landscape, violet shell.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#DCE0DC,#12181B);--ink:light-dark(#131C21,#EEF1EE);--body:light-dark(#2A363C,#CCD4D1);--soft:light-dark(#4B5955,#9DABA6);
+--now:light-dark(#3B3190,#9C91F2);--on-now:light-dark(#fff,#12181B);--pearl:light-dark(#F8F4EA,#2C363A);--dug:#C9A54A;--wall:light-dark(#6B5421,#8D7A4C);
+--sky:light-dark(#F3E3C3,#1C2A3F);--sky2:light-dark(#E9C99A,#33415A);--sun:light-dark(#E58F4E,#E9E3CF);--far:light-dark(#A9B9A0,#2C3F45);--mid:light-dark(#8CA47C,#2B4742);--land:light-dark(#6F8F5E,#24403A);--land2:light-dark(#5C7B4E,#1D352F);
+--water:light-dark(#4F8FA8,#5FA3BC);--shine:light-dark(#A6CFDB,#A5D3E0);--wheat:light-dark(#D9B45B,#8F7A3F);--wheat2:light-dark(#B98F38,#6E5D2F);--house:light-dark(#F5EBDA,#C9C2B2);--shade:light-dark(#D6C6AC,#9A9486);--roof:light-dark(#B0503A,#8C4434);--roof2:light-dark(#8C3E2D,#6C3428);--stone:light-dark(#CFC8BA,#8E8B84)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--body);font:17px/1.5 "IBM Plex Sans",system-ui,sans-serif;overflow-x:clip}
+main{max-width:1120px;margin:0 auto;padding-block:clamp(20px,3vw,40px);padding-left:max(4vw,16px,env(safe-area-inset-left,0px));padding-right:max(4vw,16px,env(safe-area-inset-right,0px))}
+h1,h2{font-family:"Instrument Serif",Georgia,serif;font-weight:400;color:var(--ink);margin:0}
+h1{font-size:19px;font-family:inherit;font-weight:600}
+h2{font-size:clamp(32px,5vw,48px);line-height:1.05;margin:10px 0 8px;text-wrap:balance}
+#say{font-size:clamp(18px,2.2vw,21px);line-height:1.42;color:var(--ink);max-width:46ch;margin:0}
+#tale{min-height:11.6em}
+nav{display:flex;align-items:center;gap:12px;margin:14px 0 18px}
+button{font:inherit;font-weight:600;min-height:48px;border-radius:8px;border:1.5px solid var(--ink);background:transparent;color:var(--ink);padding:8px 20px;cursor:pointer}
+#next{background:var(--now);border-color:var(--now);color:var(--on-now)}button:disabled{opacity:.35;cursor:default}
+:focus-visible{outline:3px solid var(--now);outline-offset:3px}
+#pips{display:flex;gap:7px;margin-left:4px}#pips i{width:9px;height:9px;border-radius:50%;border:1.5px solid var(--ink)}#pips i.on{background:var(--ink)}
+.stage{display:grid;gap:18px}
+@media(min-width:760px){#tale{min-height:9.4em}.stage{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:32px;align-items:center}}
+svg{display:block;width:100%;height:auto}
+#town{border-radius:10px;overflow:hidden}
+#town g[data-in]{transition:opacity .6s}#town g[data-in].out{opacity:0;visibility:hidden;transition:opacity .6s,visibility 0s .6s}
+#shell{max-width:440px;margin:0 auto;overflow:visible}
+#shell path{stroke:var(--wall);stroke-width:2;stroke-linejoin:round}
+.rest{fill:none;opacity:.3}.c{fill:var(--pearl)}.c.read{fill:var(--dug)}.b{fill:var(--now)}
+#shell text{font-family:"Instrument Serif",Georgia,serif;text-anchor:middle;fill:var(--on-now)}#shell .in{fill:var(--ink)}#shell .in.lit{fill:#131C21}
+.dot{fill:var(--pearl);stroke:var(--now);stroke-width:4}.dot.hot{fill:var(--dug);stroke:var(--wall)}
+.glow{fill:var(--dug);opacity:.45;transform-box:fill-box;transform-origin:center;animation:glow 1.5s ease-in-out infinite alternate}@keyframes glow{from{transform:scale(.7)}to{transform:scale(1.3);opacity:.15}}
+.sight{stroke:var(--ink);stroke-width:2.5;stroke-dasharray:3 8;stroke-linecap:round;fill:none}
+#more{margin:26px 0 0;border-top:1px solid var(--soft);padding-top:14px;color:var(--soft);font-size:16px;max-width:70ch}a{color:var(--now)}
+@media(prefers-reduced-motion:reduce){.glow{animation:none}#town g[data-in],#town g[data-in].out{transition:none}}
+</style>
+<main>
+<h1>How Nautilus remembers</h1>
+<div id="tale" aria-live="polite"><h2 id="head"></h2><p id="say"></p></div>
+<nav aria-label="Story"><button id="back">Back</button><button id="next">Next</button><span id="pips" aria-hidden="true"></span></nav>
+<div class="stage">
+<svg id="town" viewBox="0 0 640 400" role="img" aria-labelledby="town-t"><title id="town-t">A river landscape</title>
+<defs><linearGradient id="s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--sky)"/><stop offset="1" stop-color="var(--sky2)"/></linearGradient><linearGradient id="w" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--shine)"/><stop offset=".5" stop-color="var(--water)"/></linearGradient>
+<g id="home"><path d="M0 0V-26H34V0Z" fill="var(--house)"/><path d="M34 0V-26H46V0Z" fill="var(--shade)"/><path d="M-4 -25 17 -46 38 -25Z" fill="var(--roof)"/><path d="M17 -46H36L50 -25H38Z" fill="var(--roof2)"/><path d="M13 0V-13H21V0Z" fill="var(--roof2)"/></g>
+<g id="tall"><path d="M0 0V-62H34V0Z" fill="var(--house)"/><path d="M34 0V-62H46V0Z" fill="var(--shade)"/><path d="M-3 -61H49L43 -73H5Z" fill="var(--roof2)"/><path d="M7 -52h7v10h-7zM20 -52h7v10h-7zM7 -34h7v10h-7zM20 -34h7v10h-7zM13 0V-14H21V0Z" fill="var(--roof2)" opacity=".75"/></g>
+<g id="who"><path d="M-8 0V-17Q-8 -26 0 -26T8 -17V0Z"/><circle cy="-33" r="7.5"/></g></defs>
+<path d="M0 0H640V400H0Z" fill="url(#s)"/><circle cx="478" cy="92" r="34" fill="var(--sun)"/>
+<path d="M0 176Q90 112 190 158T400 140T640 168V260H0Z" fill="var(--far)"/><path d="M0 206Q140 160 280 196T640 186V300H0Z" fill="var(--mid)"/>
+<path d="M0 236Q200 206 360 226T640 220V400H0Z" fill="var(--land)"/>
+<path d="M352 224C300 250 420 268 372 300S214 340 226 400H400C388 356 470 332 448 294S352 250 372 224Z" fill="url(#w)"/>
+<path d="M372 262q14 6 26 4M392 300q18 6 34 2M318 336q24 8 50 2M286 374q30 8 62 2" stroke="var(--shine)" stroke-width="3" stroke-linecap="round" fill="none"/>
+<g data-in="field"><path d="M20 268 250 246 300 262 210 330 34 344Z" fill="var(--wheat)"/><path d="M52 266 74 341M92 262 116 338M132 258 156 335M172 254 194 331M210 250 226 317M246 247 256 296" stroke="var(--wheat2)" stroke-width="5" stroke-linecap="round"/></g>
+<g data-in="village"><use href="#home" x="60" y="290"/><use href="#home" x="150" y="276"/><use href="#home" x="108" y="336"/><use href="#home" x="214" y="306"/></g>
+<g data-in="town"><use href="#tall" x="34" y="282"/><use href="#home" x="88" y="280"/><use href="#tall" x="142" y="276"/><use href="#home" x="198" y="280"/><use href="#tall" x="248" y="282"/><use href="#home" x="46" y="338"/><use href="#tall" x="106" y="344"/><use href="#home" x="164" y="330"/><path d="M474 292V236h22v56Z" fill="var(--house)"/><path d="M496 292V236h8v56Z" fill="var(--shade)"/><path d="M470 237 487 200 508 237Z" fill="var(--roof)"/><use href="#home" x="512" y="286"/><use href="#tall" x="566" y="284"/></g>
+<g data-in="town"><path d="M196 356Q318 282 456 332L456 350Q318 304 204 376Z" fill="var(--stone)"/></g>
+<g data-in="hill"><path d="M430 400Q470 296 556 300T640 356V400Z" fill="var(--land2)"/><g fill="var(--ink)"><use href="#who" x="300" y="322"/><use href="#who" x="196" y="396"/><use href="#who" x="612" y="396"/></g><path class="sight" d="M308 300Q340 300 356 330M212 366 250 372"/><path class="sight" d="M598 366 566 352"/><path d="M552 340l12 12m0 -12l-12 12" stroke="var(--roof)" stroke-width="5" stroke-linecap="round"/></g>
+<g data-in="doubt"><g fill="var(--ink)"><use href="#who" x="300" y="322"/></g><path d="M196 196h200a12 12 0 0 1 12 12v32a12 12 0 0 1 -12 12h-80l-14 22 -8 -22h-98a12 12 0 0 1 -12 -12v-32a12 12 0 0 1 12 -12Z" fill="var(--pearl)" stroke="var(--ink)" stroke-width="2"/><text x="296" y="231" text-anchor="middle" font-size="20" font-family="IBM Plex Sans,sans-serif" fill="var(--ink)">“The river’s gone.”</text></g>
+<g><path d="M16 16h118v40H16z" fill="var(--ink)"/><text id="year" x="75" y="44" text-anchor="middle" font-size="22" font-weight="600" font-family="IBM Plex Sans,sans-serif" fill="var(--bg)"></text></g>
+</svg>
+<svg id="shell" role="img" aria-labelledby="shell-t"></svg>
+</div>
+<p id="more">Every step here ran through the Nautilus library. For the deep dive, see it <a id="deep" href="journeys.html">follow ten real how-to jobs</a>, or <a href="https://github.com/aaronmarkham/nautilus">read the code</a>.</p>
+</main>
+<script>
+{const M=/*DATA*/null/*END*/;
+const T=[
+['Start with what’s true','A river runs past a field. Both are true, so both sit in the shell’s open chamber.',['field']],
+['Replaced things get sealed in','A village is built on the field. The field is history now, so the shell seals it behind a wall. The river is still there, so it stays in the open.',['village']],
+['Old isn’t the same as buried','The village grows into a town. The river is the oldest fact here, and still the easiest one to find.',['town']],
+['Looking back takes effort','What was here in 1650? You go in one wall at a time. The more that has changed since, the further you dig.',['field']],
+['Not seeing isn’t denying','Two people see the river. The third is behind a hill. She can’t see it from there, so her silence doesn’t count against it.',['town','hill']],
+['One voice can’t bury a fact','Someone looks straight at the river and says it’s gone. Nautilus keeps it, and flags it. It’s only sealed away if a second person agrees.',['town','doubt']]];
+const $=i=>document.getElementById(i),calm=matchMedia('(prefers-reduced-motion:reduce)');
+const B=130,E=62,k=Math.log(3)/360,R=a=>300*Math.exp(-k*a),at=(a,r=R(a))=>{const t=(a+20)*Math.PI/180;return[r*Math.cos(t),-r*Math.sin(t)]},p=q=>q.map(v=>v.toFixed(1)).join(' ');
+const arc=(a,b,o=0)=>{const n=Math.max(2,Math.ceil(Math.abs(b-a)/5)),l=[];for(let i=0;i<=n;i++){const x=a+(b-a)*i/n;l.push(p(at(x,R(x+o))))}return l.join('L')};
+const wall=(a,out)=>`Q${p(at(a+14,(R(a)+R(a+360))/2))} ${p(at(a,out?R(a):R(a+360)))}`;
+const cell=(a,b)=>`M${arc(a,b)}${wall(b)}L${arc(b,a,360)}${a?wall(a,1):''}Z`,spot=(a,f=.5)=>at(a,R(a+360)+(R(a)-R(a+360))*f);
+{const q=[];for(let a=0;a<=360;a+=4)q.push(at(a));const x=q.map(v=>v[0]),y=q.map(v=>v[1]);$('shell').setAttribute('viewBox',`${Math.min(...x)-26} ${Math.min(...y)-26} ${Math.max(...x)-Math.min(...x)+52} ${Math.max(...y)-Math.min(...y)+40}`)}
+const cap=s=>s[0].toUpperCase()+s.slice(1),esc=s=>String(s).replace(/[&<>"]/g,c=>`&#${c.charCodeAt(0)};`);
+let step=0,tick,raf;
+/* grow runs 0 to 1 as the newest wall slides into place */
+function shell(grow,lit){
+ const m=M[step],n=m.sealed.length,end=B+(n-1+grow)*E;let h=`<title id="shell-t">A nautilus shell. Open chamber: ${esc(m.open.map(f=>f.name).join(' and '))}. Sealed: ${esc(m.sealed.map(f=>f.name).join(', ')||'nothing')}.</title><path class="rest" d="M${arc(Math.max(B,end),1000)}"/>`;
+ m.sealed.forEach((f,i)=>{const a=i?B+(i-1+grow)*E:B,b=B+(i+grow)*E;if(b-a<2)return;h+=`<path class="c${i<lit?' read':''}" d="${cell(a,b)}"/>`;if(b-a>E*.7){const c=spot((a+b)/2+5);h+=`<text class="in${i<lit?' lit':''}" x="${c[0]}" y="${c[1]+4}" font-size="${i?21:27}">${esc(cap(f.name))}</text>`}});
+ h+=`<path class="b" d="${cell(0,B)}"/>`;
+ m.open.forEach((f,i)=>{const a=m.open.length>1?[102,42][i]:70,[x,y]=at(a),t=spot(a-(i?2:8),i?.52:.6);h+=`${f.flagged?`<circle class="glow" cx="${x}" cy="${y}" r="30"/>`:''}<circle class="dot${f.flagged?' hot':''}" cx="${x}" cy="${y}" r="13"/><text x="${t[0]}" y="${t[1]}" font-size="33">${esc(cap(f.name))}</text>`});
+ if(m.reads){const c=spot(66,.2);h+=`<text x="${c[0]}" y="${c[1]}" font-size="27">${lit+1} ${lit?'reads':'read'}</text>`}
+ $('shell').innerHTML=h;
+}
+function go(to){
+ const from=step;step=to;clearInterval(tick);cancelAnimationFrame(raf);
+ const m=M[step],[head,say,scene]=T[step];
+ $('head').textContent=head;$('say').textContent=say;$('year').textContent=m.year;$('town-t').textContent=`${m.year}: ${scene.join(', ')} beside the river`;
+ for(const g of document.querySelectorAll('#town [data-in]'))g.classList.toggle('out',!scene.includes(g.dataset.in));
+ $('back').disabled=!step;$('next').textContent=step===T.length-1?'Start again':'Next';
+ $('pips').innerHTML=T.map((_,i)=>`<i class="${i===step?'on':''}"></i>`).join('');
+ const deep=m.reads?m.reads-1:0,grew=to===from+1&&m.sealed.length>M[from].sealed.length;
+ if(calm.matches){shell(1,deep);return}
+ if(grew){const t0=performance.now();const f=t=>{const g=Math.min(1,Math.max(0,(t-t0)/800));shell(1-(1-g)**3,0);if(g<1)raf=requestAnimationFrame(f)};raf=requestAnimationFrame(f);shell(0,0)}
+ else{shell(1,0);let lit=0;if(deep)tick=setInterval(()=>{shell(1,++lit);if(lit===deep)clearInterval(tick)},650)}
+}
+$('next').onclick=()=>go((step+1)%T.length);$('back').onclick=()=>go(step-1);
+document.addEventListener('keydown',e=>{if(e.key==='ArrowRight'&&step<T.length-1)go(step+1);if(e.key==='ArrowLeft'&&step)go(step-1)});
+go(0)}
+</script>

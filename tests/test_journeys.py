@@ -12,7 +12,7 @@ DATA = json.loads((ROOT / "docs/journeys.json").read_text("utf-8"))
 
 
 def test_the_published_page_matches_its_source():
-    assert (ROOT / "docs/index.html").read_text("utf-8") == BUILD["site"]()
+    assert (ROOT / "docs/journeys.html").read_text("utf-8") == BUILD["site"]()
 
 
 def test_the_published_outcomes_match_the_library(tmp_path):
