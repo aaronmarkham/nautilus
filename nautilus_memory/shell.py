@@ -22,15 +22,16 @@ import time
 from collections import Counter, defaultdict
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Iterable, Iterator, Mapping
+from typing import TYPE_CHECKING, Any, Callable, Iterable, Iterator, Mapping
 
 from spiritwriter.fabric.shard import AtomKind, AtomStatus, DecayClass, MemoryShard, ShardAtom
 from spiritwriter.fabric.store import ShardStore
 
 from nautilus_memory.claims import Claim, assuming, claims_scope, instant, now, shown, worded
 from nautilus_memory.log import Log, Recall, changes
-from nautilus_memory.reconcile import RULES, Fact, Kind, Struck, Timeline, reconcile
+from nautilus_memory.reconcile import RULES, Fact, Kind, Struck, Timeline, linked, reconcile
 from nautilus_memory.schema import Schema, text
+from nautilus_memory.wording import Similar, likeness, similar
 from nautilus_memory.trust import REMEMBERS, Credibility, credibility
 
 if TYPE_CHECKING:
@@ -134,6 +135,8 @@ def _notes(f: Fact) -> list[str]:
         notes.append(f"held {f.start} to {f.end}")
     elif f.contested:
         notes.append("disputed")
+    if f.kind != "fact" and f.end is None and f.agreement == 1:
+        notes.append("one voice so far")
     notes += ["unverified"] if f.unverified and not f.agreement else []
     notes += ["may never have been true"] if f.doubted_by else []
     return [shown(n) for n in notes]
@@ -150,7 +153,9 @@ def _layer_shard(record: dict[str, Any], facts: Iterable[Fact]) -> MemoryShard:
     # source_ref is part of the address but is never shown to an agent.
     ref, entity = f"nautilus:record:{_digest(record)}", shown(record["entity"])
     over = lambda f: AtomStatus.ENDED if f.end is not None and f.closed_by != "withdrawn" else None
-    atoms = [ShardAtom(text=f"{entity} / {_describe(f)}", kind=AtomKind.FACT, entity=entity, key=shown(f.key),
+    # Spiritwriter shows an instruction by its text, and everything else by its value.
+    words = lambda f: shown(f.value) if f.kind == "instruction" else f"{entity} / {_describe(f)}"
+    atoms = [ShardAtom(text=words(f), kind=AtomKind(f.kind), entity=entity, key=shown(f.key),
                        value=shown(f.value), qualifiers=_notes(f), status=over(f), source_ref=ref) for f in facts]
     atoms = atoms or [ShardAtom(text=f"Nothing is known to be true of {entity} now.",
                                 kind=AtomKind.CONTEXT, source_ref=ref)]
@@ -339,17 +344,41 @@ class Nautilus:
             raise KeyError(entity)
         return self._read(top)
 
-    def context(self, entity: str, compact: bool = False) -> str:
+    def context(self, entity: str, compact: bool = False, settled: bool = False) -> str:
         """What is current, rendered by spiritwriter to put in front of an agent.
 
         Conditions and disputes are spelled out. Use this and not
         ``store.by_entity``, which returns the claims, today's layers and every
-        layer they replaced, with nothing to say which are current.
+        layer they replaced, with nothing to say which are current. ``settled``
+        leaves out whatever is disputed or still short of its quorum.
         """
         # Built again from what was just checked, since tags on disk aren't.
         layer = self.surface(entity)
-        top = _layer_shard(self.store.get(layer.shard_id).meta["record"], layer.facts)
+        facts = [f for f in layer.facts if not settled or self._agreed(f)]
+        top = _layer_shard(self.store.get(layer.shard_id).meta["record"], facts)
+        if not facts and layer.facts:
+            return "Nothing is settled yet."
         return top.hydrate_compact() if compact else top.hydrate_context()
+
+    def _agreed(self, f: Fact) -> bool:
+        return not f.contested and not f.doubted_by and f.agreement >= self.schema.attribute(f.key).quorum
+
+    def parked(self, entity: str) -> tuple[Fact, ...]:
+        """What too few voices have backed so far. Kept, because one of them may be onto something."""
+        return tuple(f for f in self.surface(entity).facts
+                     if f.agreement < self.schema.attribute(f.key).quorum)
+
+    def similar(self, entity: str, least: float = 0.6,
+                score: Callable[[str, str], float] = likeness) -> tuple[Similar, ...]:
+        """Pairs on the surface that may be one thing in different words.
+
+        Suggestions only. To join a pair, say so: ``Claim(..., value=one,
+        same_as=other)``. A pair that somebody has already ruled on is left out.
+        """
+        ruled = {(text(c.key), frozenset((self.schema.canonical(c.key, c.value), self.schema.canonical(c.key, c.same_as))))
+                 for c in self.claims(entity) if c.same_as and (c.ended or c.never)}
+        return tuple(s for s in similar(self.surface(entity).facts, least, score)
+                     if (text(s.a.key), frozenset((s.a.canonical, s.b.canonical))) not in ruled)
 
     def due(self, entity: str, at: str | None = None) -> tuple[Fact, ...]:
         """Facts on the surface nobody has confirmed within their window.
@@ -424,8 +453,10 @@ class Nautilus:
         missed: dict[Any, list] = defaultdict(list)
         held, unsure = set(), set()
         claims = [c for c in self.claims(entity) if self.schema.voice(c)[1]]
+        schema, _ = linked(claims, self.schema)
+        claims, everything = [c for c in claims if not c.same_as], claims
         facts = self.as_of(entity, when).facts if self.schema.signers is None else [
-            f for f in reconcile(claims, self.schema).facts if f.held_at(when)]
+            f for f in reconcile(everything, self.schema).facts if f.held_at(when)]
         for f in facts:
             where = (f.given, text(f.key), f.canonical)
             held.add(where)
@@ -434,7 +465,7 @@ class Nautilus:
             elif f.given:
                 saw[f.given].append((f.key, f.value_at(when)))
         for c in claims:
-            where = (c.given, text(c.key), self.schema.canonical(c.key, c.value))
+            where = (c.given, text(c.key), schema.canonical(c.key, c.value))
             if c.given and c.ended and where not in held and where[:2] not in unsure \
                     and instant(c.at) <= instant(when):
                 missed[c.given].append((c.key, c.value))

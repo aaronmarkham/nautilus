@@ -42,7 +42,8 @@ from dataclasses import dataclass
 from functools import cached_property
 from typing import Iterable
 
-from nautilus_memory.claims import Claim, Given, instant, same_voice, shown, worded
+from nautilus_memory.claims import Claim, Given, instant, same_voice, shown
+from nautilus_memory.reconcile import linked
 from nautilus_memory.schema import EVERGREEN, Schema, text
 
 RIGHT, WRONG = 4.0, 1.0    # what we assume of a stranger: right four times in five, loosely held
@@ -147,13 +148,17 @@ def credibility(claims: Iterable[Claim], schema: Schema, remembers: int | str = 
     if remembers != EVERGREEN and (type(remembers) is not int or remembers < 1):
         raise ValueError(f"remembers must be a number of days or {EVERGREEN!r}, got {remembers!r}")
     unique = {c.id: c for c in claims if schema.voice(c)[1]}
-    ordered = [unique[i] for i in sorted(unique)]
+    places: dict[str, list[Claim]] = defaultdict(list)
+    for c in unique.values():
+        places[text(c.entity)].append(c)
+    schemas = {place: linked(said, schema)[0] for place, said in places.items()}
+    ordered = [unique[i] for i in sorted(unique) if not unique[i].same_as]
     names: dict[str, str] = {}
     for c in ordered:
         who = _author(c, schema)
         names[text(who)] = min(names.get(text(who), who), who)
     records, slots = _records(ordered, schema, remembers)
-    chains = _chains(ordered, schema, slots)
+    chains = _chains(ordered, schemas, slots)
 
     recipe = json.dumps([sorted(unique), schema.to_dict(), RIGHT, WRONG, SLOW, STILL, remembers, CHAINS, WARM, KEEP],
                         sort_keys=True)
@@ -211,14 +216,16 @@ def _records(ordered: list[Claim], schema: Schema, remembers: int | str):
     return records, slots
 
 
-def _chains(ordered: list[Claim], schema: Schema, slots: dict) -> list[_Chain]:
+def _chains(ordered: list[Claim], schemas: dict[str, Schema], slots: dict) -> list[_Chain]:
     subjects: dict[tuple, list[Claim]] = defaultdict(list)
     for c in ordered:
+        schema = schemas[text(c.entity)]
         rival = "" if schema.attribute(c.key).holds == "one" else schema.canonical(c.key, c.value)
         subjects[text(c.entity), text(c.key), rival, c.given].append(c)
 
     out = []
-    for (_, _, rival, given), members in sorted(subjects.items(), key=lambda kv: kv[0]):
+    for (place, _, rival, given), members in sorted(subjects.items(), key=lambda kv: kv[0]):
+        schema = schemas[place]
         attribute = schema.attribute(members[0].key)
         # Each voice's latest word on each moment. A correction is a later word.
         word: dict[tuple, dict[str, list[Claim]]] = defaultdict(dict)

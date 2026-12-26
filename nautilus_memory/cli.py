@@ -144,10 +144,37 @@ def surface(store, entity):
 @main.command()
 @click.argument("entity")
 @click.option("--compact", is_flag=True, help="Fewer tokens.")
+@click.option("--settled", is_flag=True, help="Leave out what is disputed or has too few voices.")
 @click.pass_obj
-def context(store, entity, compact):
+def context(store, entity, compact, settled):
     """What is current about ENTITY, ready to give to an agent."""
-    click.echo(Nautilus(store).context(entity, compact))
+    click.echo(Nautilus(store).context(entity, compact, settled))
+
+
+@main.command()
+@click.argument("entity")
+@click.pass_obj
+def parked(store, entity):
+    """What too few voices have backed so far about ENTITY."""
+    facts = Nautilus(store).parked(entity)
+    for f in facts:
+        click.echo(shown(f"{f.key}: {f.value} (says {' and '.join(f.observers)})"))
+    if not facts:
+        click.echo("nothing is parked")
+
+
+@main.command()
+@click.argument("entity")
+@click.option("--least", type=click.FloatRange(0, 1), default=0.6, show_default=True, help="How alike, at least.")
+@click.pass_obj
+def similar(store, entity, least):
+    """Pairs about ENTITY that may be one thing in different words. Joins nothing."""
+    pairs = Nautilus(store).similar(entity, least)
+    for s in pairs:
+        click.echo(shown(f"{s.score:.2f}  {s.a.key}: {s.a.value}  |  {s.b.value}"
+                         + (f"  (careful: {' and '.join(s.doubts)})" if s.doubts else "")))
+    if not pairs:
+        click.echo("nothing looks alike")
 
 
 @main.command()

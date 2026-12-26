@@ -107,6 +107,17 @@ one source are one voice on either side, because ten readers of one paper are on
 Someone with several sources can speak for any one of them, so the count is the most people
 who can each be paired with a source of their own.
 
+**Meaning the same is a claim.** Matching by likeness can't be part of `reconcile`. A score has
+a cutoff, so A can match B and B match C while A doesn't match C, and what merges would depend
+on what came first. It also can't tell a change of words from a change of meaning. So likeness
+only suggests. Whether two wordings are one is put to the vote with `same_as`, and what is
+agreed becomes part of the schema that the rest is folded under. It carries: if A is B and B is
+C, then A is C. That is the risk to watch, since one bad link joins two groups. `wording`, the
+one automatic rule, is a function of the value alone, like every normalizer.
+
+**A lone find is parked, not promoted.** Nothing marks a learning as promoted. It is a matter of
+how many voices it has, which is worked out each time, so there is no status to go stale.
+
 **The log explains, it doesn't decide.** Each decision is one event in a hash-chained
 Spiritwriter trace beside the store: what changed, and which claims did it. Layers never read
 it, so losing it loses the story and not the memory, and a log that can't be written only

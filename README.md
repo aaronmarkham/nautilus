@@ -281,6 +281,38 @@ store logs it with the claims that did it. `nautilus log Harrow` shows the story
 log --check` says whether the log has been tampered with. It is a Spiritwriter trace, so its
 tools can read it too.
 
+## Learnings
+
+What a session learns is a claim too. Declare what sort of thing it is, and agents are shown it
+as that:
+
+```python
+shell = Nautilus("./store", Schema({
+    "learning": Attribute("many", "wording", kind="convention"),
+    "how to":   Attribute("many", "wording", kind="instruction"),
+}))
+shell.observe(Claim("build", "learning", "Pin the numpy version", at="2026-12-26",
+                    observer="claude", session="s1"))
+```
+
+**One session's find is kept, and marked** `(one voice so far)`. `shell.parked("build")` lists
+them, and `shell.context("build", settled=True)` leaves them out. When another session finds the
+same thing, even months later, it has its second voice.
+
+**The same thing in other words.** `"wording"` ignores only what can't change the meaning, such
+as punctuation, "the", and "don't" for "do not". Beyond that, nothing is merged on how alike it
+looks: "retry limit is 3" and "retry limit is 5" are 94% the same text. `shell.similar("build")`
+suggests pairs and says what makes them doubtful. If two do mean the same, say so:
+
+```python
+Claim("build", "learning", "Lock numpy to one version", same_as="Pin the numpy version",
+      at="2026-12-27", observer="claude", session="s2")
+```
+
+That is a claim like any other, so it takes a quorum, it can be disputed or taken back, and it
+is on record who said it. To compare by meaning instead of spelling, pass your own `score`, for
+example with embeddings.
+
 ## Signing
 
 Names can be borrowed. Without signing, one script calling itself Ann and Bob is two voices.
@@ -329,6 +361,8 @@ nautilus trust ann 3f9c...         # give a public key a vote
 nautilus distrust ann              # take it away again
 nautilus surface Harrow
 nautilus context Harrow            # the same, ready to give to an agent
+nautilus parked build              # what too few voices have backed so far
+nautilus similar build             # pairs that may be one thing in other words
 nautilus dig Harrow --depth 2
 nautilus due Harrow                # facts that need confirming again
 nautilus struck Harrow             # what turned out never to have been true
