@@ -29,6 +29,7 @@ shell.observe([
     Claim("Harrow", "has", "a river ford", at="1600", observer="survey"),
     Claim("Harrow", "population", "200", at="1720", observer="survey"),
     Claim("Harrow", "population", "5000", at="1890", observer="survey"),
+    Claim("Harrow", "population", "5,000", at="1890", observer="census"),
 ])
 
 print(shell.surface("Harrow").text())      # the ford and 5000: one read
@@ -47,6 +48,7 @@ gives each claim a verdict:
 | `event` | something opened, sank, or both | changes the layers |
 | `substitution` | the same fact after a declared swap, such as a rename | updates the wording |
 | `restatement` | the same fact again | adds an observer |
+| `pending` | would sink something, but too few observers agree yet | everything stays on the surface, flagged |
 | `contested` | observers disagree about the same moment | everything stays on the surface, flagged |
 | `unmatched` | something ended that was never recorded | none |
 
@@ -56,12 +58,20 @@ reading the past means walking the chain.
 
 ## When does a new fact push an old one down?
 
-Only when you have declared that it can. An attribute holds `one` value at a
+When you have declared that it can, and enough observers agree.
+
+**Declared.** An attribute holds `one` value at a
 time (population) or `many` (has a market, has a mill). A different value
 replaces the old one under `one`. Under `many`, things sink only when a claim
 says they `ended`. Undeclared attributes are `many`, because burying something
 true is the worse mistake, and `observe` reports the ones that hold several
 values so you can declare them.
+
+**Enough observers.** Each attribute has a `quorum`, two by default: that many
+distinct observers must back a replacement, or an ending, before anything sinks.
+A brand-new fact needs only one, since adding buries nothing. Until the quorum is
+met, both values sit on the surface, flagged. If an attribute has only one source,
+declare it with `quorum=1`, or nothing about it will ever sink.
 
 ## Command line
 
@@ -79,8 +89,9 @@ The store is `~/.nautilus`, or set `NAUTILUS_STORE`.
 
 - **Extraction.** Claims arrive structured. Getting them out of prose is the
   error-prone step, and it belongs upstream.
-- **Weighing observers.** Each fact records who backs it (`Fact.agreement`), but
-  nothing acts on it yet. One later claim is enough to settle a dispute.
+- **Checking independence.** Observers are told apart by name only. Three copies of
+  one model under three names count as three, and will make the same mistake
+  together, so name observers by what makes them differ.
 - **Entity resolution.** Names match after case and spacing are folded. Use
   spiritwriter's `CanonicalRegistry` first if yours need more.
 

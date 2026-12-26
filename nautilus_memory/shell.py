@@ -27,7 +27,7 @@ from spiritwriter.fabric.shard import AtomKind, DecayClass, MemoryShard, ShardAt
 from spiritwriter.fabric.store import ShardStore
 
 from nautilus_memory.claims import Claim, claims_scope, instant
-from nautilus_memory.reconcile import Fact, Kind, Timeline, reconcile
+from nautilus_memory.reconcile import RULES, Fact, Kind, Timeline, reconcile
 from nautilus_memory.schema import Schema, text
 
 _REF = "surface/"
@@ -96,7 +96,7 @@ class Leg:
 
 def _describe(f: Fact) -> str:
     span = f"since {f.start}" if f.end is None else f"{f.start} to {f.end}, {f.closed_by}"
-    return f"{f.key}: {f.value} ({span})" + ("  [contested]" if f.contested else "")
+    return f"{f.key}: {f.value} ({span})" + ("  [contested]" if f.end is None and f.contested else "")
 
 
 def _digest(record: dict[str, Any]) -> str:
@@ -124,7 +124,11 @@ class Nautilus:
         self.store = ShardStore(self.root)
         self._schema_path = self.root / "nautilus-schema.json"
         if self._schema_path.exists():
-            saved = Schema.from_dict(json.loads(self._schema_path.read_text("utf-8")))
+            raw = json.loads(self._schema_path.read_text("utf-8"))
+            saved = Schema.from_dict(raw)
+            if raw.get("rules") != RULES:
+                self.migrate(schema or saved)
+                return
             if schema is not None and schema.to_dict() != saved.to_dict():
                 raise SchemaMismatch(
                     f"{self.root} was built with a different schema; open it without "
@@ -137,7 +141,7 @@ class Nautilus:
     def _save_schema(self) -> None:
         fd, tmp = tempfile.mkstemp(dir=self.root, prefix="nautilus-schema.", suffix=".tmp")
         with os.fdopen(fd, "w", encoding="utf-8") as f:
-            json.dump(self.schema.to_dict(), f, indent=2, ensure_ascii=False)
+            json.dump({"rules": RULES, **self.schema.to_dict()}, f, indent=2, ensure_ascii=False)
         os.replace(tmp, self._schema_path)
 
     # ── writing ──────────────────────────────────────────────────────

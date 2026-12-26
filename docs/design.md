@@ -32,9 +32,19 @@ learned it. `as_of(at)` answers from the layers. `as_of(at, known_at)` replays
 only the claims known by then, which needs the ledger and so costs more.
 
 **Disagreement holds everything up.** If observers give different values for the
-same moment, nothing sinks until a later, undisputed claim settles it. When it
-does, the losing values close at the time of settlement. The timeline does not
+same moment, nothing sinks until later claims meet the quorum. When they do, the losing values close at the time of settlement. The timeline does not
 pretend it knew sooner.
+
+**Sinking takes a quorum.** Burying something true is the worse mistake, so it
+takes `quorum` distinct observers, two by default, to replace or end a fact.
+Sides are counted from when the question opened, so a sighting from long ago
+cannot vote on a new change, and only an observer's latest word counts. A
+proposal whose backers have all changed their minds is closed as `withdrawn`.
+A fact sinks when the quorum is met, not when the change was first reported:
+between the two, both values were held and `as_of` says so.
+
+**Rules are versioned.** The store remembers which reconciliation rules built its
+layers, and rebuilds them when opened under newer ones.
 
 **Layers are content-addressed and chained.** Each shard's atoms carry a digest
 of its record, and the record names the layer below. An edited layer fails its
@@ -53,9 +63,8 @@ own address when read.
 
 ## Open questions
 
-1. **Multiple observers.** How many independent observers should it take to sink
-   something? Independence is the hard part: copies of one model make the same
-   mistake together.
+1. **Independence.** The quorum counts names. Could shared lineage (same model, same
+   prompt, same source document) be recorded and counted once?
 2. **Cost beyond depth.** Some buried facts explain a lot of what sits above
    them. Should those be cheaper to reach?
 3. **Declaring attributes.** Could `one` or `many` be proposed from the data for

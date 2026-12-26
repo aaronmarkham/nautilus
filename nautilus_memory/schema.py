@@ -4,8 +4,9 @@ Two declarations matter:
 
 * **Attributes.** ``one`` means a place holds a single value at a time
   (population), so a different value replaces the old one. ``many`` means
-  values accumulate (has a market, has a mill), so nothing sinks unless a
-  claim says it ended. Undeclared attributes are ``many``: burying something
+  values accumulate (has a market, has a mill), so nothing sinks unless
+  observers say it ended. ``quorum`` is how many distinct observers must agree
+  before anything sinks; set it to 1 when there is only one source. Undeclared attributes are ``many``: burying something
   true is the worse mistake, so sinking has to be opted into.
 * **Substitutions.** Known swaps (a rename, a version bump). If a declared
   swap turns the old value into the new one exactly, nothing happened.
@@ -51,6 +52,7 @@ NORMALIZERS = {"text": text, "number": number}
 class Attribute:
     holds: str = "many"      # "one" value at a time, or "many"
     normalize: str = "text"  # a key of NORMALIZERS
+    quorum: int = 2          # distinct observers needed before a value sinks
 
     def __post_init__(self) -> None:
         if self.holds not in ("one", "many"):
@@ -59,6 +61,8 @@ class Attribute:
             raise ValueError(
                 f"unknown normalizer {self.normalize!r}; use one of {sorted(NORMALIZERS)}"
             )
+        if type(self.quorum) is not int or self.quorum < 1:
+            raise ValueError(f"quorum must be a whole number from 1, got {self.quorum!r}")
 
 
 @dataclass(frozen=True)
@@ -118,7 +122,7 @@ class Schema:
     def to_dict(self) -> dict[str, Any]:
         return {
             "attributes": {
-                name: {"holds": a.holds, "normalize": a.normalize}
+                name: {"holds": a.holds, "normalize": a.normalize, "quorum": a.quorum}
                 for name, a in sorted(self.attributes.items())
             },
             "substitutions": [

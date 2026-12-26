@@ -11,8 +11,9 @@ from nautilus_memory import Attribute, Claim, Schema, Substitution, Nautilus
 SCHEMA = Schema(
     attributes={
         "population": Attribute(holds="one", normalize="number"),
-        "land use": Attribute(holds="one"),
-        "has": Attribute(holds="many"),
+        # Only the survey reports these, so one observer has to be enough.
+        "land use": Attribute(holds="one", quorum=1),
+        "has": Attribute(holds="many", quorum=1),
     },
     substitutions=(Substitution("Mill Lane", "Station Road"),),
 )
@@ -33,8 +34,9 @@ CLAIMS = [
     _c("has", "a market on Mill Lane", "1815"),
     _c("land use", "town", "1890"),
     _c("population", "5000", "1890"),
-    # None of these should add a layer.
+    # A second observer agrees, so 200 can finally sink.
     _c("population", "5,000", "1895", "census"),
+    # Neither of these should add a layer.
     _c("has", "a market on Station Road", "1901", "gazetteer"),
     _c("has", "A river ford.", "1901", "gazetteer"),
     # Two observers, same moment, different answers.
@@ -54,6 +56,6 @@ def run() -> None:
         click.echo("\nDigging down")
         for layer in shell.dig("Harrow"):
             click.echo(f"\n[layer {layer.depth}] {layer.text()}")
-        for year in ("1905", "1850", "1650"):
+        for year in ("1905", "1892", "1850", "1650"):
             answer = shell.as_of("Harrow", year)
             click.echo(f"\n{answer.text()}\n  ({answer.reads} shards read)")

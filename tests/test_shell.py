@@ -3,14 +3,14 @@ import multiprocessing as mp
 
 import pytest
 from click.testing import CliRunner
-from hypothesis import given, settings
+from hypothesis import given, settings, strategies as st
 
 from nautilus_memory import (Attribute, Claim, Kind, Nautilus, Schema, SchemaMismatch,
                              instant, reconcile)
 from nautilus_memory.cli import main
 from nautilus_memory.demo import CLAIMS
 from nautilus_memory.demo import SCHEMA as DEMO
-from tests.test_reconcile import SCHEMA, c, claim_lists
+from tests.test_reconcile import SCHEMA, TWO, c, claim_lists
 
 
 @pytest.fixture
@@ -81,11 +81,24 @@ def test_schema_mismatch_and_migration(tmp_path):
     shell = Nautilus(tmp_path)
     report = shell.observe([c("Ann", "1800", "mayor"), c("Bob", "1810", "mayor")])
     assert report.undeclared == (("Harrow", "mayor"),)
-    better = Schema({"mayor": Attribute("one")})
+    better = Schema({"mayor": Attribute("one", quorum=1)})
     with pytest.raises(SchemaMismatch):
         Nautilus(tmp_path, better)
     shell.migrate(better)
     assert [f.value for f in Nautilus(tmp_path, better).surface("Harrow").facts] == ["Bob"]
+
+
+def test_a_store_built_under_older_rules_rebuilds_itself(tmp_path):
+    shell = Nautilus(tmp_path, SCHEMA)
+    shell.observe([c("200", "1720"), c("5000", "1890")])
+    path = tmp_path / "nautilus-schema.json"
+    old = json.loads(path.read_text())
+    del old["rules"]
+    for attribute in old["attributes"].values():
+        del attribute["quorum"]
+    path.write_text(json.dumps(old))
+    assert len(Nautilus(tmp_path).surface("Harrow").facts) == 2  # now needs two observers
+    assert "rules" in json.loads(path.read_text())
 
 
 def test_an_edited_layer_is_refused(shell):
@@ -118,15 +131,15 @@ def test_concurrent_observers_lose_nothing(tmp_path):
 
 
 @settings(max_examples=60, deadline=None)
-@given(claim_lists)
-def test_digging_agrees_with_replaying_the_claims(tmp_path_factory, claims):
+@given(claim_lists, st.sampled_from([SCHEMA, TWO]))
+def test_digging_agrees_with_replaying_the_claims(tmp_path_factory, claims, rules):
     """The cheap path through the layers must match the full record."""
     if not claims:
         return
-    shell = Nautilus(tmp_path_factory.mktemp("s"), SCHEMA)
+    shell = Nautilus(tmp_path_factory.mktemp("s"), rules)
     shell.observe(claims)
     for when in ("1650", "1700", "1760", "1800", "1900"):
-        past = reconcile([x for x in claims if instant(x.at) <= instant(when)], SCHEMA)
+        past = reconcile([x for x in claims if instant(x.at) <= instant(when)], rules)
         expected = [f for f in past.facts if f.end is None]
         assert seen(shell.as_of("Harrow", when).facts, when) == seen(expected, when)
 

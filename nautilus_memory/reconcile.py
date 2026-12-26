@@ -11,6 +11,7 @@ Each claim gets one verdict:
 * ``event``         something opened, sank, or both
 * ``substitution``  the same fact after a declared swap
 * ``restatement``   the same fact again
+* ``pending``       would sink something, but too few observers agree so far
 * ``contested``     observers disagree about the same moment, so nothing sinks
 * ``unmatched``     says something ended that was never recorded as true
 """
@@ -30,10 +31,16 @@ from nautilus_memory.claims import Claim, instant
 from nautilus_memory.schema import Schema, text
 
 
+# Bump when the same claims would give different layers. Stores built under
+# older rules rebuild themselves when opened.
+RULES = 2
+
+
 class Kind(str, Enum):
     EVENT = "event"
     SUBSTITUTION = "substitution"
     RESTATEMENT = "restatement"
+    PENDING = "pending"
     CONTESTED = "contested"
     UNMATCHED = "unmatched"
 
@@ -48,7 +55,7 @@ class Fact:
     renderings: tuple[tuple[str, str], ...]   # (since, wording), oldest first
     start: str
     end: str | None = None
-    closed_by: str | None = None              # "replaced" or "ended"
+    closed_by: str | None = None              # "replaced", "ended" or "withdrawn"
     observers: tuple[str, ...] = ()
     disputes: tuple[tuple[str, str | None], ...] = ()
 
@@ -58,8 +65,8 @@ class Fact:
 
     @property
     def agreement(self) -> int:
-        """How many distinct observers back this. Recorded, not yet acted on."""
-        return len(self.observers)
+        """How many distinct observers have ever backed this."""
+        return len({text(o) for o in self.observers})
 
     @property
     def contested(self) -> bool:
@@ -122,6 +129,9 @@ class _Held:
     disputes: list[tuple[str, str | None]] = field(default_factory=list)
 
 
+_Side = dict[str, list[Claim]]  # canonical value -> claims
+
+
 class _Track:
     """Folds one attribute's claims, oldest first."""
 
@@ -130,6 +140,12 @@ class _Track:
         self.held: dict[str, _Held] = {}
         self.done: list[Fact] = []
         self.verdicts: dict[str, Kind] = {}
+        # While a question is open: who backs each value, who says it ended,
+        # and which values were already there when it opened.
+        self.unsettled = False
+        self.backers: dict[str, set[str]] = defaultdict(set)
+        self.enders: dict[str, set[str]] = defaultdict(set)
+        self.incumbents: set[str] = set()
 
     def _finish(self, canonical: str, end: str | None = None, why: str | None = None):
         h = self.held.pop(canonical)
@@ -149,52 +165,104 @@ class _Track:
                    if self._plain(c.value) == canonical]
         return min(current or [c.value for c in claims])
 
+    def _flag(self, when: str) -> None:
+        for h in self.held.values():
+            if not h.disputes or h.disputes[-1][1] is not None:
+                h.disputes.append((when, None))
+
     def _settle(self, when: str) -> None:
         for h in self.held.values():
             if h.disputes and h.disputes[-1][1] is None:
                 h.disputes[-1] = (h.disputes[-1][0], when)
 
+    def _take_sides(self, asserted: _Side, ended: _Side) -> None:
+        """Record where each observer stands. Only their latest word counts."""
+        for canonical, claims in ended.items():
+            for c in claims:
+                self.backers[canonical].discard(text(c.observer))
+                self.enders[canonical].add(text(c.observer))
+        choices: dict[str, set[str]] = defaultdict(set)
+        for canonical, claims in asserted.items():
+            for c in claims:
+                choices[text(c.observer)].add(canonical)
+        for observer, chosen in choices.items():
+            for others in self.backers.values():
+                others.discard(observer)
+            if len(chosen) == 1:  # naming two values at once backs neither
+                (canonical,) = chosen
+                self.backers[canonical].add(observer)
+                self.enders[canonical].discard(observer)
+
     def step(self, group: list[Claim]) -> None:
+        """Advance to one instant.
+
+        A value sinks only when ``quorum`` distinct observers back its
+        replacement or its end. Sides are counted from when the question
+        opened, so an old sighting cannot vote on a new change.
+        """
         when = min(c.at for c in group)  # same instant, maybe written differently
-        asserted: dict[str, list[Claim]] = defaultdict(list)
-        ended: dict[str, list[Claim]] = defaultdict(list)
+        asserted: _Side = defaultdict(list)
+        ended: _Side = defaultdict(list)
         for c in group:
             side = ended if c.ended else asserted
             side[self.schema.canonical(self.key, c.value)].append(c)
 
+        if not self.unsettled:
+            self.backers, self.enders = defaultdict(set), defaultdict(set)
+            self.incumbents = set(self.held)
+        self._take_sides(asserted, ended)
+        disputed = len(asserted) > 1 or bool(asserted.keys() & ended.keys())
+        quorum = self.schema.attribute(self.key).quorum
+
         for canonical, claims in ended.items():
             if canonical in asserted:
                 kind = Kind.CONTESTED
-            elif canonical in self.held:
+            elif canonical not in self.held:
+                kind = Kind.UNMATCHED
+            elif len(self.enders[canonical]) >= quorum:
                 self._finish(canonical, when, "ended")
                 kind = Kind.EVENT
             else:
-                kind = Kind.UNMATCHED
+                kind = Kind.PENDING
             for i, c in enumerate(claims):
                 self.verdicts[c.id] = (
                     Kind.RESTATEMENT if kind is Kind.EVENT and i else kind)
 
-        disputed = len(asserted) > 1 or bool(asserted.keys() & ended.keys())
-        sank = False
-        if asserted and not disputed:
-            for other in [v for v in self.held if v not in asserted]:
-                self._finish(other, when, "replaced")
-                sank = True
-
+        opened = set(asserted) - set(self.held)
         for canonical, claims in asserted.items():
-            h = self.held.get(canonical)
-            opened = h is None
             wording = self._wording(canonical, claims)
+            h = self.held.get(canonical)
             if h is None:
-                h = self.held[canonical] = _Held(when, [(when, wording)], set(), set())
+                self.held[canonical] = _Held(when, [(when, wording)], set(), set())
             elif self._plain(h.renderings[-1][1]) != self._plain(wording):
                 h.renderings.append((when, wording))
+
+        sank = decided = False
+        if asserted and not disputed:
+            (winner,) = asserted
+            decided = len(self.backers[winner]) >= quorum
+            for other in [v for v in self.held if v != winner]:
+                if decided:
+                    self._finish(other, when, "replaced")
+                    sank = True
+                elif other not in self.incumbents and not self.backers[other]:
+                    # Everyone who proposed it has since changed their mind.
+                    self._finish(other, when, "withdrawn")
+                    sank = True
+
+        self.unsettled = not decided and (
+            disputed or len(self.held) > 1 or any(self.enders[v] for v in self.held))
+
+        for canonical, claims in asserted.items():
+            h = self.held[canonical]
             for i, c in enumerate(claims):
                 plain = self._plain(c.value)
                 if disputed:
                     kind = Kind.CONTESTED
-                elif i == 0 and (opened or sank):
+                elif i == 0 and sank:
                     kind = Kind.EVENT
+                elif i == 0 and canonical in opened:
+                    kind = Kind.PENDING if self.unsettled else Kind.EVENT
                 elif plain in h.wordings:
                     kind = Kind.RESTATEMENT
                 else:
@@ -203,11 +271,9 @@ class _Track:
                 h.observers.add(c.observer)
                 self.verdicts[c.id] = kind
 
-        if disputed:
-            for h in self.held.values():
-                if not h.disputes or h.disputes[-1][1] is not None:
-                    h.disputes.append((when, None))
-        elif asserted or len(self.held) <= 1:
+        if self.unsettled:
+            self._flag(when)
+        else:
             self._settle(when)
 
     def close(self) -> None:
