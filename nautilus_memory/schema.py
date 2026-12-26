@@ -6,7 +6,9 @@ Two declarations matter:
   (population), so a different value replaces the old one. ``many`` means
   values accumulate (has a market, has a mill), so nothing sinks unless
   observers say it ended. ``quorum`` is how many distinct observers must agree
-  before anything sinks; set it to 1 when there is only one source. Undeclared attributes are ``many``: burying something
+  before anything sinks; set it to 1 when there is only one source.
+  ``fresh_for`` is how long a sighting stays good: some days, or ``evergreen``.
+  After that it no longer counts as a vote, and the fact is due a check. Undeclared attributes are ``many``: burying something
   true is the worse mistake, so sinking has to be opted into.
 * **Substitutions.** Known swaps (a rename, a version bump). If a declared
   swap turns the old value into the new one exactly, nothing happened.
@@ -17,9 +19,11 @@ from __future__ import annotations
 import re
 import unicodedata
 from dataclasses import dataclass, field
+from datetime import datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
+EVERGREEN = "evergreen"
 _GROUPED = re.compile(r"[+-]?\d{1,3}(,\d{3})+(\.\d+)?")
 
 
@@ -53,6 +57,7 @@ class Attribute:
     holds: str = "many"      # "one" value at a time, or "many"
     normalize: str = "text"  # a key of NORMALIZERS
     quorum: int = 2          # distinct observers needed before a value sinks
+    fresh_for: int | str = 90  # days a sighting stays good, or "evergreen"
 
     def __post_init__(self) -> None:
         if self.holds not in ("one", "many"):
@@ -63,6 +68,13 @@ class Attribute:
             )
         if type(self.quorum) is not int or self.quorum < 1:
             raise ValueError(f"quorum must be a whole number from 1, got {self.quorum!r}")
+        if self.fresh_for != EVERGREEN and (type(self.fresh_for) is not int or self.fresh_for < 0):
+            raise ValueError(
+                f"fresh_for must be a number of days or {EVERGREEN!r}, got {self.fresh_for!r}")
+
+    def fresh(self, seen: datetime, when: datetime) -> bool:
+        """Is something seen then still good now, or does it need checking?"""
+        return self.fresh_for == EVERGREEN or when - seen <= timedelta(days=self.fresh_for)
 
 
 @dataclass(frozen=True)
@@ -122,7 +134,8 @@ class Schema:
     def to_dict(self) -> dict[str, Any]:
         return {
             "attributes": {
-                name: {"holds": a.holds, "normalize": a.normalize, "quorum": a.quorum}
+                name: {"holds": a.holds, "normalize": a.normalize, "quorum": a.quorum,
+                       "fresh_for": a.fresh_for}
                 for name, a in sorted(self.attributes.items())
             },
             "substitutions": [

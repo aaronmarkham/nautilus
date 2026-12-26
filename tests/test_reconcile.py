@@ -1,3 +1,4 @@
+from dataclasses import replace
 from itertools import permutations
 
 import pytest
@@ -16,6 +17,8 @@ def schema(quorum):
 
 SCHEMA = schema(1)
 TWO = schema(2)
+EVERGREEN = Schema({k: replace(a, fresh_for="evergreen") for k, a in TWO.attributes.items()},
+                   TWO.substitutions)
 
 
 def c(value, at, key="population", observer="a", **kw):
@@ -135,7 +138,7 @@ claim_lists = st.lists(st.builds(
 
 
 @settings(max_examples=300, deadline=None)
-@given(claim_lists, st.randoms(), st.sampled_from([SCHEMA, TWO]))
+@given(claim_lists, st.randoms(), st.sampled_from([SCHEMA, TWO, EVERGREEN]))
 def test_reconcile_is_a_function_of_the_set_of_claims(claims, rng, rules):
     shuffled = claims + claims[:2]
     rng.shuffle(shuffled)
@@ -143,7 +146,7 @@ def test_reconcile_is_a_function_of_the_set_of_claims(claims, rng, rules):
 
 
 @settings(max_examples=300, deadline=None)
-@given(claim_lists, st.sampled_from([SCHEMA, TWO]))
+@given(claim_lists, st.sampled_from([SCHEMA, TWO, EVERGREEN]))
 def test_one_value_at_a_time_unless_contested(claims, rules):
     for when in ("1700", "1750", "1800", "1850"):
         held = [f for f in reconcile(claims, rules).facts
@@ -207,6 +210,39 @@ def test_old_sightings_do_not_vote_on_a_new_change():
     assert [f.value for f in timeline.facts if f.end is None] == ["200"]
 
 
+def timed(fresh_for):
+    return Schema({"population": Attribute("one", "number", fresh_for=fresh_for)})
+
+
+@pytest.mark.parametrize("fresh_for, settled", [
+    (0, False), (30, False), (31, True), (90, True), ("evergreen", True)])
+def test_an_earlier_sighting_votes_only_while_fresh(fresh_for, settled):
+    timeline, _ = run(c("200", "2026-01-01"), c("5000", "2026-01-20", observer="b"),
+                      c("200", "2026-02-01", observer="x"), schema=timed(fresh_for))
+    held = [f.value for f in timeline.facts if f.end is None]
+    assert held == (["200"] if settled else ["200", "5000"])
+
+
+def test_a_lone_report_is_flagged_even_against_a_well_supported_fact():
+    timeline, kinds = run(c("200", "2026-01-01"), c("200", "2026-01-02", observer="b"),
+                          c("5000", "2026-01-03", observer="x"), schema=timed("evergreen"))
+    assert kinds[-1] is Kind.PENDING and all(f.end is None for f in timeline.facts)
+
+
+def test_votes_for_a_sunk_value_are_spent():
+    timeline, _ = run(
+        c("200", "2026-01-01"), c("200", "2026-01-02", observer="b"),
+        c("5000", "2026-01-03", observer="x"), c("5000", "2026-01-04", observer="y"),
+        c("200", "2026-01-05", observer="z"), schema=timed("evergreen"))
+    assert {f.value for f in timeline.facts if f.end is None} == {"200", "5000"}
+
+
+@pytest.mark.parametrize("bad", [-1, 1.5, True, "forever", None])
+def test_bad_freshness_is_refused(bad):
+    with pytest.raises(ValueError):
+        Attribute("one", fresh_for=bad)
+
+
 def test_changing_your_mind_withdraws_your_proposal():
     timeline, _ = run(c("200", "1720"), c("5000", "1890", observer="b"),
                       c("200", "1891", observer="b"), schema=TWO)
@@ -228,10 +264,10 @@ def test_ending_needs_the_quorum_too():
 
 
 @settings(max_examples=300, deadline=None)
-@given(claim_lists)
-def test_two_observers_are_behind_everything_that_sinks(claims):
+@given(claim_lists, st.sampled_from([TWO, EVERGREEN]))
+def test_two_observers_are_behind_everything_that_sinks(claims, rules):
     """Checked from the claims alone, without trusting the fold."""
-    for f in reconcile(claims, TWO).facts:
+    for f in reconcile(claims, rules).facts:
         if f.end is None or f.closed_by == "withdrawn":
             continue
         said = {x.observer for x in claims if x.key == f.key and instant(x.at) <= instant(f.end)

@@ -5,6 +5,9 @@
 ### Added
 - `Attribute.quorum`: how many distinct observers must agree before a value is
   replaced or ended. New verdict `pending`, new `closed_by` value `withdrawn`.
+- `Attribute.fresh_for`: how many days a sighting stays good, or `"evergreen"`.
+  Fresh sightings of an existing fact count as votes for it. `Nautilus.due` and
+  `nautilus due` list facts that need confirming again.
 
 ### Changed
 - **Behaviour change:** the quorum defaults to 2, where one claim used to be
