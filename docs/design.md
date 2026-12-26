@@ -158,6 +158,33 @@ Then, for the parts closest to ours:
   (Berti-Equille, 2026) counts agents built on one base model as about one vote. It helped on
   some pools and hurt on others, and nothing they tried told them in advance which.
 
+**Closest to a blueprint.** Our case needs three things at once: facts that change, sources
+that copy each other, and trust learned over time.
+
+- [Truth Discovery and Copying Detection in a Dynamic World](https://lunadong.com/publication/lifespan_vldb.pdf)
+  (Dong, Berti-Equille and Srivastava, VLDB 2009) works out when each fact changed and who
+  was copying whom, together. It scores a source on coverage (how many changes it catches),
+  exactness (how often it is right) and freshness (how soon it notices). The ledger already
+  holds who said what and when, which is what those scores start from. It was tested on
+  restaurant listings, not agents.
+- [Truth Discovery of Source Dependency Perception in Dynamic Scenarios](https://link.springer.com/chapter/10.1007/978-981-97-2387-4_4)
+  (APWeb-WAIM 2023) looks like a newer take on the same problem. Listed from its title only:
+  we have not read it.
+
+**Recent work on agent memory**, each covering part of it:
+
+- [Epistemic Admission in Shared Agent Memory](https://arxiv.org/abs/2609.30813) (Li et al.,
+  2026) tests which claims should get into a memory several agents share. Merging copies kept
+  false claims out, but many true ones too, which is a warning for "one source, one voice".
+- [More Agents, More Echo](https://arxiv.org/abs/2612.24280) (Huang et al., 2026) finds that
+  adding agents mostly repeats what they all know and drowns out what only one of them knows.
+- [TOKI](https://arxiv.org/abs/2606.06240) (Wang, 2026) keeps when something was true apart
+  from when it was recorded, as we do, and is careful about concurrent writes. It does not
+  estimate how reliable sources are or whether they copy.
+
+In a search in December 2026 we found nothing that does all three for agent memory. It was
+not exhaustive, so check again before claiming that as new.
+
 Two things to keep whatever replaces this. The answer has to depend only on the set of
 claims, never their order. And learned reliability would let a claim about one place change
 the layers of another, which today can't happen, so that needs designing first. The code to
