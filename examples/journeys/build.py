@@ -152,6 +152,21 @@ def readings(folder: Path) -> list[dict]:
     return out
 
 
+def votes(said: list[str], quorum: int, fresh: bool) -> list[dict]:
+    """Which readings stand behind each answer, and which of them count."""
+    backing: dict[str, list[int]] = {}
+    opened, out = 0, []
+    for t, answer in enumerate(said, 1):
+        if len(backing) < 2:
+            opened = t
+        backing.setdefault(answer, []).append(t)
+        counted = {v: [i for i in seen if fresh or i >= opened] for v, seen in backing.items()}
+        if len(counted[answer]) >= quorum:
+            backing, counted = {answer: backing[answer]}, {answer: counted[answer]}
+        out.append({"backing": {v: list(i) for v, i in backing.items()}, "counted": counted})
+    return out
+
+
 def decide(found: list[dict], root: Path) -> dict:
     """Feed the readings in, first to third, under each quorum.
 
@@ -172,13 +187,17 @@ def decide(found: list[dict], root: Path) -> dict:
             for n, r in enumerate(disputed):
                 sunk = [f for x in shell.dig(f"item {n}") for f in x.facts if f.end]
                 after = r["outcomes"][mode][quorum] = []
+                tally = votes(r["said"], quorum, mode == "fresh")
                 for t in (1, 2, 3):  # what memory held after each reading
                     now = shell.as_of(f"item {n}", moment(t)).facts
                     after.append({
                         "surface": [f.value for f in now],
                         "flagged": any(f.contested_at(moment(t)) for f in now),
                         "buried": [[f.value, int(f.end)] for f in sunk if int(f.end) <= t],
+                        "backing": tally[t - 1]["backing"], "counted": tally[t - 1]["counted"],
                     })
+                    # The tally only explains the outcome. The library decides it.
+                    assert sorted(tally[t - 1]["backing"]) == sorted(after[-1]["surface"])
     return {"found": len(found), "disputed": disputed}
 
 
