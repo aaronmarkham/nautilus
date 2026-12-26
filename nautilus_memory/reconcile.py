@@ -49,7 +49,7 @@ from nautilus_memory.schema import Attribute, Schema, text
 
 # Bump when the same claims would give different layers. Stores built under
 # older rules rebuild themselves when opened.
-RULES = 7
+RULES = 8
 
 
 class Kind(str, Enum):
@@ -81,6 +81,7 @@ class Fact:
     replaced_by: str | None = None            # the value that took its place
     closed_by_whom: tuple[str, ...] = ()      # observers whose votes sank it
     doubted_by: tuple[str, ...] = ()          # say it was never true, too few to strike it
+    shared_task: str | None = None            # set if every voice behind it was on this one task
 
     @property
     def value(self) -> str:
@@ -117,6 +118,7 @@ class Fact:
             **({"given": [list(g) for g in self.given]} if self.given else {}),
             "replaced_by": self.replaced_by, "closed_by_whom": list(self.closed_by_whom),
             "doubted_by": list(self.doubted_by),
+            **({"shared_task": self.shared_task} if self.shared_task else {}),
         }
 
     @classmethod
@@ -174,6 +176,12 @@ class _Held:
     observers: set[str]
     last_seen: str
     disputes: list[tuple[str, str | None]] = field(default_factory=list)
+    tasks: dict[str, set[str]] = field(default_factory=lambda: defaultdict(set))  # voice -> tasks
+
+    def shared_task(self) -> str | None:
+        """The task every voice was on, if there are several and they share one."""
+        shared = set.intersection(*self.tasks.values()) if len(self.tasks) > 1 else set()
+        return min(shared, default=None)
 
 
 _Side = dict[str, list[Claim]]  # canonical value -> claims
@@ -184,7 +192,7 @@ class _Vote(NamedTuple):
     source: str = ""  # folded, or empty if none was given
 
 
-_Votes = dict[str, _Vote]  # folded observer name -> where they stand
+_Votes = dict[str, _Vote]  # folded voice (a session, or an observer) -> where they stand
 
 
 def _cast(votes: _Votes, who: str, c: Claim, seen: datetime, before: _Vote | None = None) -> None:
@@ -256,6 +264,7 @@ class _Track:
             end=end, closed_by=why, observers=tuple(sorted(h.observers)),
             disputes=tuple(h.disputes), last_seen=h.last_seen, given=self.given,
             replaced_by=self.held[by].renderings[-1][1] if by else None, closed_by_whom=whom,
+            shared_task=h.shared_task(),
         ))
 
     def _plain(self, value: str) -> str:
@@ -323,24 +332,24 @@ class _Track:
 
         for canonical, claims in ended.items():
             for c in claims:
-                leave(canonical, text(c.observer))
+                leave(canonical, text(c.voice))
                 if canonical in self.held or canonical in asserted:
-                    _cast(self.enders[canonical], text(c.observer), c, now)
+                    _cast(self.enders[canonical], text(c.voice), c, now)
         choices: dict[str, set[str]] = defaultdict(set)
         for canonical, claims in asserted.items():
             for c in claims:
-                choices[text(c.observer)].add(canonical)
+                choices[text(c.voice)].add(canonical)
         for observer, chosen in choices.items():
             for other in list(self.backers):
                 leave(other, observer)
-            unsaid = {v for v in chosen if any(text(c.observer) == observer for c in ended.get(v, ()))}
+            unsaid = {v for v in chosen if any(text(c.voice) == observer for c in ended.get(v, ()))}
             for canonical in chosen:
                 self.enders[canonical].pop(observer, None)
             # Naming two values at once, or saying and unsaying one, backs nothing.
             if len(chosen) == 1 and not unsaid:
                 (canonical,) = chosen
                 for c in asserted[canonical]:
-                    if text(c.observer) == observer:
+                    if text(c.voice) == observer:
                         _cast(self.backers[canonical], observer, c, now, stood.get(canonical, {}).get(observer))
                 self.abandoned.discard(canonical)
 
@@ -359,7 +368,7 @@ class _Track:
         asserted: _Side = defaultdict(list)
         ended: _Side = defaultdict(list)
         for c in group:
-            self.names[text(c.observer)] = min(self.names.get(text(c.observer), c.observer), c.observer)
+            self.names[text(c.voice)] = min(self.names.get(text(c.voice), c.voice), c.voice)
             side = ended if c.ended else asserted
             side[self.schema.canonical(self.key, c.value)].append(c)
 
@@ -433,7 +442,8 @@ class _Track:
                 else:
                     kind = Kind.SUBSTITUTION
                 h.wordings.add(plain)
-                h.observers.add(c.observer)
+                h.observers.add(c.voice)
+                h.tasks[text(c.voice)] |= {text(c.task)} if c.task else set()
                 self.verdicts[c.id] = kind
 
         if self.unsettled:
@@ -489,7 +499,7 @@ def _weigh(fact: Fact, said: list[Claim], against: list[Claim], attribute: Attri
     verdicts: dict[str, Kind] = {}
     last: tuple[tuple[str, ...], str] | None = None
     for when, never, _, c in events:
-        who = text(c.observer)
+        who = text(c.voice)
         if not never:
             standing[c.id] = c
             _cast(backing, who, c, when)
@@ -498,7 +508,7 @@ def _weigh(fact: Fact, said: list[Claim], against: list[Claim], attribute: Attri
         if not standing:
             verdicts[c.id] = Kind.UNMATCHED  # nothing had been claimed yet, or it is already struck
             continue
-        own = {i for i, x in standing.items() if text(x.observer) == who}
+        own = {i for i, x in standing.items() if text(x.voice) == who}
         backing.pop(who, None)
         doubting[who] = c
         _cast(doubts, who, c, when)
@@ -514,7 +524,7 @@ def _weigh(fact: Fact, said: list[Claim], against: list[Claim], attribute: Attri
         verdicts[c.id] = Kind.CORRECTION if taken else Kind.PENDING
         if not standing:
             verdicts |= {x.id: Kind.CORRECTION for x in doubting.values()}
-            last = tuple(sorted({x.observer for x in doubting.values()})), c.observed_at or c.at
+            last = tuple(sorted({x.voice for x in doubting.values()})), c.observed_at or c.at
             backing, doubting, doubts = {}, {}, {}  # spent: striking new evidence takes new votes
     return gone, verdicts, list(doubting.values()), last if not standing else None
 
@@ -584,7 +594,7 @@ def reconcile(claims: Iterable[Claim], schema: Schema) -> Timeline:
     verdicts |= outcome
     if doubts:
         facts = [replace(f, doubted_by=tuple(sorted({
-            c.observer for c, canonical in doubts if text(c.key) == text(f.key)
+            c.voice for c, canonical in doubts if text(c.key) == text(f.key)
             and c.given == f.given and canonical == f.canonical and f.held_at(c.at)}))) for f in facts]
 
     current: dict[tuple[str, Given], int] = defaultdict(int)

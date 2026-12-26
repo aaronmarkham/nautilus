@@ -31,7 +31,7 @@ stands. Independent evidence is what the quorum is for.
 from __future__ import annotations
 
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import Enum
 from itertools import combinations, islice, product
 from typing import Iterable, Mapping
@@ -132,7 +132,8 @@ class Survey:
         return list(islice((g for g in every if g not in tried and not _ruled_out(g, self.nogoods)), limit))
 
     def claims(self, entity: str, at: str, observer: str,
-               known: Iterable[Fact] = (), source: str | None = None) -> list[Claim]:
+               known: Iterable[Fact] = (), source: str | None = None,
+               session: str | None = None, task: str | None = None) -> list[Claim]:
         """What to put on record, as one observer.
 
         A core fact is stated without conditions. Anything else is stated once
@@ -145,7 +146,8 @@ class Survey:
         out of view reports nothing.
 
         ``source`` names what the looks were taken at. Without it, anything the
-        survey reports as gone is a bare denial.
+        survey reports as gone is a bare denial. ``session`` and ``task`` go on
+        every claim, as in :class:`Claim`.
         """
         stated: dict[tuple[str, str, Given], str] = {}
         absent: dict[tuple[str, str, Given], str] = {}
@@ -179,7 +181,7 @@ class Survey:
                     and _shared(judges) <= set(f.given)):
                 out.append(Claim(entity, f.key, f.value, at, observer, ended=True, given=f.given,
                                  source=source))
-        return out
+        return [replace(c, session=session, task=task) for c in out]
 
     def _live(self) -> list[Look]:
         return [x for x in self.looks if not x.impossible and not _ruled_out(x.given, self.nogoods)]

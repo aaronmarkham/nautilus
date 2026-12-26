@@ -105,6 +105,22 @@ sources. The same goes for "it never was". When a rival value has a quorum behin
 denials of the old value add to its total, but they never choose the winner. People citing
 one source are one voice on either side, because ten readers of one paper are one report.
 
+**A session is the voice, not the agent.** An agent has one memory per session, so what it says
+ten times in one is one observation, and what it finds again in a fresh one is a second. The
+claim points at the session's trace, and the trace's run id is who gets counted. Sub-agents
+share their parent's trace, so they share its voice. Two sessions on the same task still count
+as two, because they can catch different things, but that agreement is marked
+(`shared_task`). Being strict later loses nothing, since the claims keep both.
+
+**An atom has to make sense by itself.** Spiritwriter builds an agent's context from an atom's
+entity, key and value. So a condition, a dispute or a "no longer" goes in the value, where it
+can't be left behind. The layer's digest is in each atom's `source_ref`, which is part of the
+address but never shown. Denials and conditional claims written before this still open.
+
+**Metadata on a stored shard is fixed.** `ShardStore.put` ignores a shard it already has, and
+the address doesn't cover metadata, so a changed status is silently dropped. Anything that can
+change needs its own shard pointing at the original.
+
 **A correction is not a change.** Something that ended belongs in the past. Something
 that was never true belongs nowhere in it. So a correction (`never=True`) sets the
 mistaken claims aside and folds the rest again, as if they had not been made. It aims at
@@ -206,8 +222,8 @@ replace is `_votes` and `_against` in `reconcile.py`.
 1. **Assumptions that interact over time.** Conditional facts under different
    assumptions never compete. Should a specific one override a general one when
    both apply?
-2. **Independence.** People citing one source are counted once. Could other shared lineage
-   (same model, same prompt) be recorded and counted once too?
+2. **Independence.** People citing one source, or in one session, are counted once. Sharing a
+   task is only marked. Should it, or a shared model or prompt, count for less?
 3. **Cost beyond depth.** Some buried facts explain a lot of what sits above
    them. Should those be cheaper to reach?
 4. **Declaring attributes.** Could `one` or `many` be proposed from the data for
