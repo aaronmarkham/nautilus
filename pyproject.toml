@@ -17,7 +17,7 @@ dependencies = [
 ]
 
 [project.urls]
-Repository = "https://github.com/aaronmarkham/nautilus-memory"
+Repository = "https://github.com/aaronmarkham/nautilus"
 
 [project.optional-dependencies]
 dev = ["pytest>=8.0", "hypothesis>=6.100"]
