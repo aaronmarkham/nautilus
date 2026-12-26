@@ -36,18 +36,20 @@ print(shell.surface("Harrow").text())      # the ford and 5000: one read
 print(shell.as_of("Harrow", "1850").text())  # the ford and 200: two reads
 ```
 
-## See it on real journeys
+## See it
 
-`docs/index.html` is an interactive page. It steps through ten how-to jobs traced
+`docs/index.html` is the short version: a field by a river becomes a town, in six
+steps. `docs/journeys.html` is the deep dive. It steps through ten how-to jobs traced
 across AWS documentation while a shell grows a chamber each time something stops
 being true, and shows what gets buried when three readings of a page disagree.
 
 ```bash
 python -m http.server -d docs                              # then open localhost:8000
-python examples/journeys/build.py ../semantic-ruler       # rebuild from the data
+python examples/town/build.py                              # rebuild the short one
+python examples/journeys/build.py ../semantic-ruler       # rebuild the deep dive
 ```
 
-The data comes from [semantic-ruler](https://github.com/aaronmarkham/semantic-ruler).
+The deep dive's data comes from [semantic-ruler](https://github.com/aaronmarkham/semantic-ruler).
 The jobs and links are real, but the walk is a model's reading order, not recorded
 user behaviour.
 
