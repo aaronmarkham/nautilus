@@ -8,7 +8,9 @@ Two declarations matter:
   observers say it ended. ``quorum`` is how many distinct observers must agree
   before anything sinks; set it to 1 when there is only one source.
   ``fresh_for`` is how long a sighting stays good: some days, or ``evergreen``.
-  After that it no longer counts as a vote, and the fact is due a check. Undeclared attributes are ``many``: burying something
+  After that the fact is due a check, and the sighting no longer counts as a
+  vote when a rival turns up later. Votes cast since the rival appeared always
+  count, however slowly they come in. Undeclared attributes are ``many``: burying something
   true is the worse mistake, so sinking has to be opted into.
 * **Substitutions.** Known swaps (a rename, a version bump). If a declared
   swap turns the old value into the new one exactly, nothing happened.
@@ -24,13 +26,19 @@ from decimal import Decimal, InvalidOperation
 from typing import Any
 
 EVERGREEN = "evergreen"
+MAX_DAYS = 36_500
 _GROUPED = re.compile(r"[+-]?\d{1,3}(,\d{3})+(\.\d+)?")
 
 
 def text(value: str) -> str:
     """Fold case, Unicode form, whitespace and a trailing full stop."""
-    folded = unicodedata.normalize("NFKC", value).casefold()
-    return " ".join(folded.split()).rstrip(".").rstrip()
+    # Each step can expose work for the others ("noon. ." ends in a full stop
+    # again), so repeat until nothing changes. Addresses depend on it.
+    while True:
+        folded = " ".join(unicodedata.normalize("NFKC", value).casefold().split()).rstrip(". ")
+        if folded == value:
+            return folded
+        value = folded
 
 
 def number(value: str) -> str:
@@ -68,9 +76,10 @@ class Attribute:
             )
         if type(self.quorum) is not int or self.quorum < 1:
             raise ValueError(f"quorum must be a whole number from 1, got {self.quorum!r}")
-        if self.fresh_for != EVERGREEN and (type(self.fresh_for) is not int or self.fresh_for < 0):
+        if self.fresh_for != EVERGREEN and (
+                type(self.fresh_for) is not int or not 0 <= self.fresh_for <= MAX_DAYS):
             raise ValueError(
-                f"fresh_for must be a number of days or {EVERGREEN!r}, got {self.fresh_for!r}")
+                f"fresh_for must be 0 to {MAX_DAYS} days or {EVERGREEN!r}, got {self.fresh_for!r}")
 
     def fresh(self, seen: datetime, when: datetime) -> bool:
         """Is something seen then still good now, or does it need checking?"""

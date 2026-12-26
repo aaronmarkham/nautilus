@@ -8,7 +8,7 @@ A nautilus builds a new chamber as it grows and seals the old ones behind it.
 They are still there, just behind a wall.
 
 Built on [spiritwriter](https://pypi.org/project/spiritwriter/). No LLM, no
-embeddings and no thresholds: the same claims always give the same layers.
+embeddings and no similarity scores: the same claims always give the same layers.
 
 ## Try it
 
@@ -76,7 +76,9 @@ declare it with `quorum=1`, or nothing about it will ever sink.
 **Fresh enough.** `fresh_for` says how long a sighting stays good: a number of
 days (90 by default), or `"evergreen"`. When a new value is proposed, earlier
 sightings of the old one still count as votes for it while they are fresh.
-`shell.due(place)` lists facts nobody has confirmed within their window. They stay
+The rule asks whether the new value has enough votes, not which side has more, so two
+fresh reports do replace a fact that ten observers backed last month. Raise `quorum`
+where that is too easy. `shell.due(place)` lists facts nobody has confirmed within their window. They stay
 on the surface, since unconfirmed is not the same as untrue.
 
 ```python
