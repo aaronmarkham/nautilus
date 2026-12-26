@@ -104,6 +104,8 @@ claims, would let a crowd bury a true fact with nothing to show. So a bare denia
 sources. The same goes for "it never was". When a rival value has a quorum behind it by name,
 denials of the old value add to its total, but they never choose the winner. People citing
 one source are one voice on either side, because ten readers of one paper are one report.
+Someone with several sources can speak for any one of them, so the count is the most people
+who can each be paired with a source of their own.
 
 **A session is the voice, not the agent.** An agent has one memory per session, so what it says
 ten times in one is one observation, and what it finds again in a fresh one is a second. The
