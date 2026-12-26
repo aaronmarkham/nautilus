@@ -73,24 +73,27 @@ def number(value: str) -> str:
     return format(parsed.normalize(Context(prec=100)), "f")
 
 
-_SHORT = [(r"\bwon't\b", "will not"), (r"\bcan't\b", "can not"), (r"\bcannot\b", "can not"), (r"n't\b", " not")]
+_SHORT = [(r"\bwon't\b", "will not"), (r"\bcan't\b", "can not"), (r"\bcannot\b", "can not"), 
+          (r"(?<![^\s(])([^\W\d_]+)n't\b", r"\1 not")]
 
 
 def wording(value: str) -> str:
-    """For statements: ignore "the", commas, quotes and short forms like "don't".
+    """For statements: ignore "the", commas, closing punctuation and short forms like "don't".
 
-    Only what cannot change the meaning is dropped, so this is safe to merge on.
-    Punctuation goes where prose has it, after a word, and not in "!= 200" or "1:2".
+    This merges without a vote, so it drops only what hardly ever matters, and
+    leaves anything that could be code alone: quotes, "!= 200", ":q!", "git add .".
     """
     while True:
-        out = text(value).replace("\u2019", "'").replace("\u2018", "'")
+        # Not `text`, which would take the dot off "git add .".
+        out = " ".join(unicodedata.normalize("NFKC", value).casefold().split())
+        out = out.replace("\u2019", "'").replace("\u2018", "'").replace("\u201c", '"').replace("\u201d", '"')
         for short, full in _SHORT:
             out = re.sub(short, full, out)
-        out = out.replace("\u201c", '"').replace("\u201d", '"')
-        out = re.sub(r"(?<![^\s(])([\"'`])(?=\S)([^\"'`]*[^\s\"'`])\1(?!\w)", r"\2", out)  # around words, in pairs
-        out = re.sub(r"(?<=[^\W\d_])[,;:!](?=\s|$)", " ", out)                       # after a word
+        out = re.sub(r"(?<!\S)([^\W\d_]+),(?!\S)", r"\1", out)         # a comma after a plain word
+        out = re.sub(r"(?<!\S)([^\W\d_]+)[;:!]$", r"\1", out)          # and these after the last one
+        out = re.sub(r"(?<=[\w)\"'])\.$", "", out)
         out = re.sub(r"\bthe\b", " ", out)
-        out = " ".join(out.split()).rstrip(". ") or text(value)
+        out = " ".join(out.split()) or value
         if out == value:
             return out
         value = out

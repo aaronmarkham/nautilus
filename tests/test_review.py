@@ -1,8 +1,10 @@
 """What the review of pull requests 15 to 18 found, kept from coming back."""
 
 import json
+import os
 import subprocess
 import sys
+import time
 from dataclasses import replace
 
 import pytest
@@ -191,14 +193,17 @@ def test_what_people_call_it_does_not_depend_on_who_spoke_last():
 @pytest.mark.parametrize("a, b", [
     ("Retry if status != 200", "Retry if status = 200"), ("ignore !dist", "ignore dist"), ("use 5' cable", 'use 5" cable'),
     ("scale 1:2", "scale 1 2"), ("use a::b", "use a b"), ("f(a,b)", "f(a b)"), ("5' by 6' board", "5 by 6 board"),
-    ("set x='' first", "set x= first"), ("5!", "5"), ("don't", "do"), ("a;b", "a b"), ("say `!x`", "say x")])
+    ("set x='' first", "set x= first"), ("5!", "5"), ("don't", "do"), ("a;b", "a b"), ("say `!x`", "say x"),
+    ("use :q! to leave vim", "use :q to leave vim"), ("leave with :q!", "leave with :q"), ("git add .", "git add"),
+    ('version: "3.10"', "version: 3.10"), ("== '200'", "== 200"), ("run cd build; make", "run cd build make"),
+    ("cd ..", "cd"), ("a.b, c", "a.b c")])
 def test_punctuation_that_means_something_is_kept(a, b):
     assert wording(a) != wording(b)
 
 
 @pytest.mark.parametrize("a, b", [
-    ("Note: run 'make' first!", "note run make first"), ("Run \u201cmake\u201d; then push.", "run make then push"),
-    ("(see `docs`)", "(see docs)"), ("Pin numpy, always", "pin numpy always"), ('Say "hello world", twice', "say hello world twice")])
+    ("Always run make first!", "always run make first"), ("Say \u201chi\u201d.", 'say "hi"'),
+    ("Pin numpy, always", "pin numpy always"), ("Pin the numpy version.", "pin numpy version")])
 def test_punctuation_that_does_not_is_dropped(a, b):
     assert wording(a) == wording(b)
 
@@ -250,3 +255,134 @@ def test_early_backers_who_share_a_source_are_still_one_voice():
             say("blue", "z", 7, source="post")]
     fact = next(f for f in reconcile(said, COLOR).facts if f.canonical == "blue" and f.start == "2026-01-07")
     assert (fact.agreement, fact.voices) == (3, 1)
+
+
+# ── what the review of those fixes found ─────────────────────────────
+
+RIVER = [c("h", "has", "a river", f"p{i}") for i in range(50)]
+links = lambda a, b, who="xy", **kw: [c("h", "has", a, w, L, same_as=b, **kw) for w in who]
+
+
+def test_there_is_no_way_round_a_join_through_a_third_value():
+    parks = [c("h", "has", "a car park", f"q{i}") for i in range(49)]
+    round_about = [x for v in ("a river", "a car park") for x in links(v, "zzz")]
+    assert len(now(*RIVER, *parks, *round_about)) == 2
+    chain = [*links("a river", "z1"), *links("z1", "z2"), *links("z2", "z3"), *links("z3", "a car park")]
+    assert len(now(*RIVER, *parks, *chain)) == 2
+
+
+@pytest.mark.parametrize("how", ["ended", "never"])
+def test_a_join_cannot_bring_denials_along(how):
+    gone = [c("h", "has", "a castle", f"d{i}", L, source=f"photo {i}", **{how: True}) for i in range(26)]
+    assert now(*RIVER, *gone, *links("a castle", "a river")) == [("a river", 50)]
+
+
+def test_backing_it_in_one_state_is_still_backing():
+    wet = [c("h", "has", "a river", f"p{i}", given={"season": "wet"}) for i in range(50)]
+    dry = [c("h", "has", "a river", f"p{i}", given={"season": "dry"}, ended=True) for i in range(50)]
+    for some in (1, 10):
+        parks = [c("h", "has", "a car park", f"q{i}", given={"season": "wet"}) for i in range(some)]
+        assert len(now(*wet, *dry, *parks, *links("a river", "a car park"))) == 2
+
+
+def test_hostile_wording_takes_no_time():
+    began = time.perf_counter()
+    for v in ("x", "the ", "n't", "a, ", "x!. ", "' "):
+        nested = v
+        while len(nested) < 40000:
+            nested = f"'({nested})'" if v == "x" else nested * 2
+        assert wording(wording(nested)) == wording(nested)
+    assert time.perf_counter() - began < 3
+
+
+def test_a_write_during_a_migration_is_not_left_under_the_old_schema(tmp_path):
+    shell = Nautilus(tmp_path, PEOPLE)
+    shell.observe([c("Harrow", "people", v, "ann", at) for v, at in (("200", "1720"), ("900", "1890"))])
+    code = ("import sys;from nautilus_memory import *;n=Nautilus(sys.argv[1]);print('up',flush=True)\n"
+            "n.observe(Claim('Harrow','people','900','1890','bob',observed_at='1890'))")
+    move, runs = shell._move, []
+
+    def then_write(*a):
+        move(*a)
+        runs.append(subprocess.Popen([sys.executable, "-c", code, str(tmp_path)], stdout=subprocess.PIPE))
+        runs[0].stdout.readline()
+        time.sleep(0.3)
+    shell._move = then_write
+    shell.migrate(replace(PEOPLE, signers={}))
+    assert runs[0].wait() == 0
+    again = Nautilus(tmp_path)
+    assert again.surface("Harrow").facts == reconcile(again.claims("Harrow"), again.schema).facts
+    assert all(f.agreement == 0 for f in again.surface("Harrow").facts)
+
+
+@pytest.mark.parametrize("how", ["ended", "never"])
+def test_a_join_that_was_taken_back_can_be_made_again(tmp_path, how):
+    shell = Nautilus(tmp_path)
+    say = lambda v, who, **kw: Claim("b", "has", v, D, who, **kw)
+    shell.observe([say("A", "ann"), say("B", "bob")])
+    seen = []
+    for more in ({}, {how: True}, {}):
+        shell.observe([say("A", w, same_as="B", **more) for w in ("ann", "bob")])
+        seen.append(len(shell.surface("b").facts))
+    assert seen == [1, 2, 1]
+
+
+def test_ones_own_sessions_do_not_decide_what_was_true():
+    base = [c(f"h{n}", "color", v, w) for n in range(12)
+            for w, v in (("ann", "red"), ("bob", "red"), ("cat", "red"), ("solo", "blue"))]
+    def solo(k):
+        own = [c(f"own{n}", "color", "red", "solo", session=f"s{i}") for n in range(20) for i in range(k)]
+        return credibility(base + own + [c(f"own{n}", "color", "green", "eve") for n in range(20)], COLOR).of("solo").right
+    assert abs(solo(1) - solo(10)) < 0.05
+
+
+def test_naming_ones_sessions_costs_nothing_over_the_years():
+    def credit(named):
+        said = [c("h", "color", "red", "ann", f"{2010 + y}-01-01", session=f"s{y}" if named else None) for y in range(10)]
+        _, slots = trust._records(said, COLOR, 730)
+        chain, = trust._chains(said, {"h": COLOR}, slots)
+        return sum(s.credit for moment in chain.said for s in moment)
+    assert credit(True) == credit(False) == 10
+
+
+def test_nobody_is_their_own_witness_under_another_name_for_it(tmp_path):
+    shell = Nautilus(tmp_path)
+    shell.observe([c("h", "has", "roof of metal", "builder"), c("h", "has", "a metal roof", "dan"), c("h", "has", "a metal roof", "eve"),
+                   *(c("h", "has", "a metal roof", w, same_as="roof of metal") for w in ("ann", "bob"))])
+    shell.outcome(shell.recall("h", by="builder"), helped=True, by="builder")
+    assert list(shell._outcomes()) == []
+
+
+def test_nobody_is_their_own_witness_once_it_goes_by_another_name(tmp_path):
+    shell = Nautilus(tmp_path)
+    shell.observe(c("h", "has", "roof of metal", "builder"))
+    shell.outcome(shell.recall("h", by="builder"), helped=True, by="builder")
+    shell.observe([*(c("h", "has", "a metal roof", w) for w in ("dan", "eve")),
+                   *(c("h", "has", "a metal roof", w, same_as="roof of metal") for w in ("ann", "bob"))])
+    assert list(shell._outcomes()) == []
+
+
+def test_sessions_still_speak_for_a_fact_one_by_one():
+    said = lambda k: [c("h", "color", "red", "solo", session=f"s{i}") for i in range(k)] + [c("h", "color", "blue", "eve")]
+    odds = [credibility(said(k), COLOR).belief("h", "color", "red") for k in (1, 6)]
+    assert odds[1] > odds[0] + 0.2
+
+
+def test_since_says_what_it_cannot_vouch_for(tmp_path):
+    shell = Nautilus(tmp_path)
+    for v in ("1", "2", "3"):
+        shell.observe(c("a", "has", v, "ann"))
+    e = shell.log.events()[0]
+    out = CliRunner().invoke(main, ["--store", str(tmp_path), "log", "--check", "--since", f"chain:{e['run_id']}#{e['hash']}"]).output
+    assert "2 came after it" in out
+
+
+@pytest.mark.skipif(os.name == "nt", reason="unix permissions")
+def test_the_broken_line_stays_as_private_as_the_log(tmp_path):
+    shell = Nautilus(tmp_path)
+    shell.observe(c("a", "has", "x", "ann"))
+    shell.log.path.chmod(0o600)
+    with open(shell.log.path, "ab") as f:
+        f.write(b'{"half": ')
+    shell.observe(c("a", "has", "y", "ann"))
+    assert shell.log.path.with_suffix(".torn").stat().st_mode & 0o777 == 0o600

@@ -279,7 +279,8 @@ of several facts, is logged but blames nobody.
 **What was decided, and why.** Every time something is sealed, struck, disputed or settled, the
 store logs it with the claims that did it. `nautilus log Harrow` shows the story, and `nautilus
 log --check` finds damage and careless edits. Someone who redoes the hashes can still rewrite it,
-so keep the latest ref somewhere else and pass it with `--since` to rule that out. It is a Spiritwriter trace, so its
+so keep the latest ref somewhere else and pass it with `--since`, which checks everything up to
+that ref. It is a Spiritwriter trace, so its
 tools can read it too.
 
 ## Learnings
@@ -302,8 +303,8 @@ same thing, even months later, it has its second voice.
 
 Three agents who read the same post are one voice too, if they cite it.
 
-**The same thing in other words.** `"wording"` ignores only what can't change the meaning, such
-as a comma or colon after a word, "the", and "don't" for "do not". Beyond that, nothing is merged on how alike it
+**The same thing in other words.** `"wording"` ignores what hardly ever matters: capitals, commas,
+closing punctuation, "the", and "don't" for "do not". Quotes and anything that looks like code count. Beyond that, nothing is merged on how alike it
 looks: "retry limit is 3" and "retry limit is 5" are 94% the same text. `shell.similar("build")`
 suggests pairs and says what makes them doubtful. If two do mean the same, say so:
 

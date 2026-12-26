@@ -125,6 +125,7 @@ class _Chain:
     said: list[list[_Said]]         # per moment
     moved: list[float]              # chance it changed since the moment before
     learns: bool                    # did more than one author speak?
+    echoes: bool                    # did one author speak in several sessions?
 
 
 @dataclass
@@ -271,10 +272,19 @@ def _chains(ordered: list[Claim], schemas: dict[str, Schema], slots: dict) -> li
                 if row[3]:
                     cited[row[1:4]].add(voice)
         authors = {voices[c.id]: text(_author(c, schema)) for c in members}
-        same: dict[tuple, set[str]] = defaultdict(set)
+        # One author's sessions share the credit, if they spoke around the same time.
+        said_by: dict[tuple, list[tuple]] = defaultdict(list)
         for voice, rows in heard.items():
-            for row in rows:
-                same[authors[voice], row[1], row[2]].add(voice)
+            for n, row in enumerate(rows):
+                said_by[authors[voice], row[1], row[2]].append((row[0], voice, n))
+        share: dict[tuple, set[str]] = {}
+        for rows in said_by.values():
+            began, together = None, set()
+            for when, voice, n in sorted(rows):
+                if began is None or not attribute.fresh(began, when):
+                    began, together = when, set()
+                together.add(voice)
+                share[voice, n] = together
         moments = sorted({row[0] for rows in heard.values() for row in rows})
         spelled = {m: min(c.at for c in members if instant(c.at) == m) for m in moments}
         values = sorted({row[1] for rows in heard.values() for row in rows}) if one else [rival]
@@ -283,13 +293,14 @@ def _chains(ordered: list[Claim], schemas: dict[str, Schema], slots: dict) -> li
         for voice in sorted(heard):
             for n, (moment, value, denied, source, spot) in enumerate(heard[voice]):
                 weight = weights[voice, n] / (len(cited[value, denied, source]) if source else 1)
-                own = len(same[authors[voice], value, denied])
+                own = len(share[voice, n])
                 said_at[slot[moment]].append(_Said(spot, values.index(value), denied, weight, weight / own))
         moved = [0.0] + [_moved((b - a).total_seconds() / 86400, attribute.fresh_for)
                          for a, b in zip(moments, moments[1:])]
         # The extra state is "something nobody has named", or "absent".
         out.append(_Chain(min(c.entity for c in members), min(c.key for c in members), given, values,
-                          len(values) + 1, [spelled[m] for m in moments], said_at, moved, len({authors[v] for v in heard}) > 1))
+                          len(values) + 1, [spelled[m] for m in moments], said_at, moved, len({authors[v] for v in heard}) > 1,
+                          any(s.credit != s.weight for said in said_at for s in said)))
     return out
 
 
@@ -317,8 +328,11 @@ def _run(chains: list[_Chain], records: list[_Record], rng: random.Random):
         for n, chain in enumerate(chains):
             if not chain.learns and not keep:
                 continue
-            states, end = _history(chain, yes, no, rng)
+            # People are judged against a truth that their own sessions don't get to outvote.
+            states, end = _history(chain, yes, no, rng, "credit")
             if keep:
+                if chain.echoes:
+                    _, end = _history(chain, yes, no, rng, "weight")
                 for z, p in enumerate(end):
                     last[n][z] += p / KEEP
             if chain.learns:
@@ -339,7 +353,8 @@ def _run(chains: list[_Chain], records: list[_Record], rng: random.Random):
     return now, past, last
 
 
-def _history(chain: _Chain, yes: list[float], no: list[float], rng: random.Random) -> tuple[list[int], list[float]]:
+def _history(chain: _Chain, yes: list[float], no: list[float], rng: random.Random,
+             counted: str) -> tuple[list[int], list[float]]:
     size, others = chain.size, math.log(chain.size - 1)
     scores = []
     for said in chain.said:
@@ -349,7 +364,7 @@ def _history(chain: _Chain, yes: list[float], no: list[float], rng: random.Rando
             # says more the more there are. A denial is right or wrong and no more.
             here = no[s.slot] if s.denied else yes[s.slot]
             elsewhere = yes[s.slot] if s.denied else no[s.slot] - others
-            score[s.state] += s.weight * (here - elsewhere)
+            score[s.state] += getattr(s, counted) * (here - elsewhere)
         scores.append(score)
     return _sample([1 / size] * size, chain.moved, scores, rng)
 

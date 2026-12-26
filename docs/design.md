@@ -116,7 +116,9 @@ C, then A is C. That is the risk to watch, since one bad link joins two groups. 
 one automatic rule, is a function of the value alone, like every normalizer.
 
 A join puts the lesser of two values out of view, so it takes as many voices as sinking that one
-would, and the value goes by what most people call it. That can undo itself: if many more come to
+would, and the value goes by what most people call it. If either is said to be over or wrong, it
+takes as many as sinking the better one, since that denial would then be about both. Each side
+is everything already joined to it, so there is no way around through a third value. That can undo itself: if many more come to
 back the lesser one, the join needs more votes, and until it has them they are two again.
 
 **A lone find is parked, not promoted.** Nothing marks a learning as promoted. It is a matter of

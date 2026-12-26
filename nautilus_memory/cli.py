@@ -262,13 +262,16 @@ def log(store, entity, check, since):
     if check:
         if not book.intact(since):
             raise click.ClickException("the log has been changed or cut short")
-        click.echo("the log is intact")
         events = book.events()
+        click.echo("the log is intact")
+        if since is not None:
+            after = len(events) - 1 - events.index(book.find(since))
+            click.echo(f"Everything up to that ref is as it was. {after} came after it, and those it can't vouch for.")
         if events:
             click.echo(f"latest: chain:{events[-1]['run_id']}#{events[-1]['hash']}")
         if since is None:
-            click.echo("Someone who rewrote it with care wouldn't show. To rule that out, keep the latest ref "
-                       "somewhere else and pass it next time with --since.")
+            click.echo("Someone who rewrote it with care wouldn't show. Keep the latest ref somewhere else and pass "
+                       "it next time with --since, to check everything up to it.")
         return
     for e in book.events():
         if entity and text(e.get("entity", "")) != text(entity):

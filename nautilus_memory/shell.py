@@ -241,11 +241,14 @@ class Nautilus:
         # Held from reading the ledger to writing the log, so that what the log
         # puts down to these claims isn't the work of another process.
         with self.store._index_lock():
+            self._reload_schema()   # it may have changed while we waited
             earliest: dict[tuple, str] = {}
             ledger = self.claims(entity)
             known = {c.id for c in ledger}
             schema, _ = linked(ledger + batch, self.schema)
             corrected = {(text(c.key), schema.canonical(c.key, c.value)) for c in ledger + batch if c.never and not c.same_as}
+            pair = lambda c: (text(c.key), frozenset(self.schema.canonical(c.key, v) for v in (c.value, c.same_as)))
+            unlinked = {pair(c) for c in ledger + batch if c.same_as and (c.never or c.ended)}
             for c in ledger:
                 seen = earliest.get(c.said())
                 if seen is None or instant(c.observed_at) < instant(seen):
@@ -255,7 +258,8 @@ class Nautilus:
                 # The same observer repeating itself is already on record. But a
                 # new sighting, dated by the caller or following a correction, is
                 # new evidence even when the words are the same.
-                evidence = id(c) in dated or (text(c.key), schema.canonical(c.key, c.value)) in corrected
+                evidence = id(c) in dated or (
+                    pair(c) in unlinked if c.same_as else (text(c.key), schema.canonical(c.key, c.value)) in corrected)
                 if c.id in known or (
                         not evidence and seen is not None and instant(seen) <= instant(c.observed_at)):
                     kinds[id(c)] = Kind.RESTATEMENT
@@ -352,6 +356,7 @@ class Nautilus:
             places.setdefault(text(c.entity), []).append(c)
         for entity, batch in places.items():
             with self.store._index_lock():
+                self._reload_schema()
                 ledger = self.claims(entity)
                 for c in batch:
                     self.store.put(c.to_shard())
@@ -378,14 +383,16 @@ class Nautilus:
 
     def migrate(self, schema: Schema) -> None:
         """Adopt a schema and rebuild every place under it."""
-        old, self.schema = self.schema, schema
-        self.store.delete_ref(_REF)  # older versions could leave one with no name
-        # Go by the claims, so that a place whose surface was never written gets one.
-        for scope in self.store.list_scopes():
-            if scope.startswith(claims_scope("")) and _fits(entity := scope[len(claims_scope("")):]):
-                self._move(entity, old)
-        self._save_schema()  # last, so an interrupted migration can be rerun
-        self.log.add("rules_changed", rules=RULES, schema=self.schema.to_dict())
+        # Held to the end, so nobody can write under the old schema in between.
+        with self.store._index_lock():
+            old, self.schema = self.schema, schema
+            self.store.delete_ref(_REF)  # older versions could leave one with no name
+            # Go by the claims, so that a place whose surface was never written gets one.
+            for scope in self.store.list_scopes():
+                if scope.startswith(claims_scope("")) and _fits(entity := scope[len(claims_scope("")):]):
+                    self._move(entity, old)
+            self._save_schema()  # last, so an interrupted migration can be rerun
+            self.log.add("rules_changed", rules=RULES, schema=self.schema.to_dict())
 
     def _move(self, entity: str, old: Schema) -> None:
         """Rebuild one place under a new schema, and log what that changed there."""
@@ -639,13 +646,16 @@ class Nautilus:
         except ValueError as e:
             logger.warning("left out what was reported to help, as %s can't be read: %s", self.log.path, e)
             return
-        said = {place: {(text(c.key), self.schema.canonical(c.key, c.value), text(c.observer))
-                        for c in self.claims(place)} for place in {text(e["entity"]) for e in events}}
+        schemas, said = {}, {}
+        for place in {text(e["entity"]) for e in events}:
+            claims = self.claims(place)
+            schemas[place], _ = linked(claims, self.schema)
+            said[place] = {(text(c.key), schemas[place].canonical(c.key, c.value), text(c.observer)) for c in claims if not c.same_as}
         for e in events:
+            place = text(e["entity"])
             for f in e["facts"]:
                 # Nobody gets to be their own witness.
-                if (text(f["key"]), self.schema.canonical(f["key"], f["value"]), text(e["agent_id"])) \
-                        not in said[text(e["entity"])]:
+                if (text(f["key"]), schemas[place].canonical(f["key"], f["value"]), text(e["agent_id"])) not in said[place]:
                     yield Claim(e["entity"], f["key"], f["value"], e["ts"], f"{e['agent_id']}, from use",
                                 ended=not e["helped"], observed_at=e["ts"], given=f["given"])
 

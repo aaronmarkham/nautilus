@@ -14,6 +14,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import os
 from contextlib import nullcontext
 from dataclasses import dataclass
 from pathlib import Path
@@ -84,7 +85,8 @@ class Log:
             if keep == len(raw):
                 return None
             aside = self.path.with_suffix(".torn")
-            with open(aside, "ab") as g:
+            mode = os.fstat(f.fileno()).st_mode & 0o777   # as private as the log itself
+            with os.fdopen(os.open(aside, os.O_WRONLY | os.O_CREAT | os.O_APPEND, mode), "ab") as g:
                 g.write(raw[keep:] + b"\n")
             f.truncate(keep)
             return aside
