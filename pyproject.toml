@@ -17,6 +17,7 @@ dependencies = [
 ]
 
 [project.urls]
+Homepage = "https://aaronmarkham.github.io/nautilus/"
 Repository = "https://github.com/aaronmarkham/nautilus"
 
 [project.optional-dependencies]
