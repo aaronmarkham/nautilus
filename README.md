@@ -351,6 +351,32 @@ shell.observe(Claim("api", "retry limit", "3", at="2026-12-26", observer="builde
 What it doesn't do: a signature proves who said something, not that it is true. And anyone who
 can write to the store's files can change who is trusted, so keep those as safe as the keys.
 
+## Sharing between machines
+
+Each machine keeps its own store and passes on its claims:
+
+```bash
+nautilus share /mnt/team                 # put this store's claims in a folder you all can reach
+nautilus --store ./mine fetch /mnt/team  # add everything that was shared there
+nautilus share s3://bucket/nautilus api  # or S3, and only about "api". Prints a ref to fetch by
+```
+
+Layers are never sent, because each store works out its own. Two stores with the same schema and
+the same claims end up with the same layers, down to the address, whatever order things came in.
+In Python, `shell.share` and `shell.fetch` take a `Folder`, or any of spiritwriter's network
+backends, such as S3 (`pip install "spiritwriter[s3]"`) or IPFS.
+
+- **Trust stays with whoever said it.** Only claims signed by someone on your own list get a
+  vote, whoever passed them on. With no signers in the schema, `fetch` refuses, unless you say
+  `--unsigned`, which gives everyone in there a vote.
+- **Trust can be limited to some places:** `nautilus trust ops 3f9c... --about "deploy*"`.
+  Anywhere else, that key is a stranger.
+- **Each claim is checked** against its address, and tried out before it is recorded. One that
+  was damaged, changed or can't be worked with is refused and the rest still arrive. One that
+  hasn't turned up yet is reported, so fetch again later.
+- **Nothing is encrypted.** Whoever can read the folder or bucket can read the claims, and there
+  is no taking them back, so be choosy about what you share.
+
 ## Command line
 
 ```bash

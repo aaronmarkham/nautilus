@@ -9,6 +9,7 @@ Layered memory on top of the open-source `spiritwriter` package.
 - `trust.py`: pure function, claims to scores. Advice only: no layer may depend on it
 - `wording.py`: suggests pairs that may mean the same. Never merges on a score
 - `log.py`: decisions, recalls and outcomes, as a spiritwriter trace. No layer may depend on it
+- `share.py`: passing claims between stores. Never layers, and never who to trust
 - `shell.py`: the store, layers, and reads
 - `cli.py`, `demo.py`
 
@@ -22,6 +23,8 @@ Rules that must keep holding, each with a test:
   others bury or strike.
 - An atom's value never leaves out a condition, a dispute or a "no longer".
 - The vote weighing (`_votes`, `_against`) is a placeholder. Keep saying so in the docs.
+- Stores with the same schema and claims have identical layers. Anything fetched is checked
+  against its address, and only counts if this store trusts who signed it.
 - Bump `RULES` in `reconcile.py` if the same claims would give different layers.
 
 Run `python -m pytest tests/`. Work in feature branches with PRs, not on main.

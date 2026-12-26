@@ -27,9 +27,10 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from fnmatch import fnmatchcase
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
-from decimal import Decimal, InvalidOperation
+from decimal import Context, Decimal, InvalidOperation
 from fractions import Fraction
 from typing import TYPE_CHECKING, Any
 
@@ -63,7 +64,13 @@ def number(value: str) -> str:
         return raw
     if not parsed.is_finite():
         return raw
-    return "0" if parsed == 0 else format(parsed.normalize(), "f")
+    if parsed == 0:
+        return "0"
+    # Past this it is not a number anyone means, and writing out the zeros of
+    # "1e9999999" would take all day. Compare it as it was written.
+    if abs(parsed.adjusted()) > 100 or len(parsed.as_tuple().digits) > 100:
+        return raw
+    return format(parsed.normalize(Context(prec=100)), "f")
 
 
 _SHORT = [(r"\bwon't\b", "will not"), (r"\bcan't\b", "can not"), (r"\bcannot\b", "can not"), (r"n't\b", " not")]
@@ -175,11 +182,13 @@ class Signer:
     With ``sessions``, the key belongs to whatever runs the sessions, not to one
     agent, and it is believed about which session a claim came from. Each session
     is then a voice of its own. Several ``keys`` let one signer change keys
-    without losing what the old one signed.
+    without losing what the old one signed. ``about`` limits them to some places,
+    as patterns such as ``"build*"``. Elsewhere they are a stranger.
     """
 
     keys: tuple[str, ...]    # public keys, 64 hex digits
     sessions: bool = False
+    about: tuple[str, ...] = ("*",)
 
     def __post_init__(self) -> None:
         keys = (self.keys,) if isinstance(self.keys, str) else tuple(self.keys)
@@ -187,7 +196,14 @@ class Signer:
             raise ValueError("a signer needs public keys of 64 lowercase hex digits")
         if not isinstance(self.sessions, bool):
             raise ValueError(f"'sessions' must be true or false, got {self.sessions!r}")
+        about = (self.about,) if isinstance(self.about, str) else tuple(self.about)
+        if not about or not all(isinstance(p, str) and text(p) for p in about):
+            raise ValueError("'about' needs at least one pattern, such as \"build*\"")
         object.__setattr__(self, "keys", tuple(sorted(set(keys))))
+        object.__setattr__(self, "about", tuple(sorted({text(p) for p in about})))
+
+    def covers(self, entity: str) -> bool:
+        return any(fnmatchcase(text(entity), p) for p in self.about)
 
 
 @dataclass(frozen=True)
@@ -242,6 +258,8 @@ class Schema:
             why = f"unknown key {claim.signed_by[:12]}" if claim.signed_by else "unsigned"
             return f"{claim.voice} [{why}]", False
         name, signer = self._owners[claim.signed_by]
+        if not signer.covers(claim.entity):
+            return f"{claim.voice} [{name}, not trusted about this]", False
         return (f"{claim.voice} [{name}]" if signer.sessions and claim.session else name), True
 
     def declared(self, key: str) -> bool:
@@ -278,7 +296,7 @@ class Schema:
                 {"old": s.old, "new": s.new, "key": s.key} for s in self.substitutions
             ],
             "signers": None if self.signers is None else {
-                name: {"keys": list(s.keys), "sessions": s.sessions} for name, s in sorted(self.signers.items())},
+                name: {"keys": list(s.keys), "sessions": s.sessions, "about": list(s.about)} for name, s in sorted(self.signers.items())},
         }
 
     @classmethod

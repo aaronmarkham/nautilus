@@ -222,6 +222,10 @@ class Claim:
     def id(self) -> str:
         return self.to_shard().shard_id
 
+    def ids(self) -> set[str]:
+        """Every address this claim may have been stored under, in older forms too."""
+        return {self._shard(form, self.signed_by).shard_id for form in FORMS}
+
     def to_shard(self) -> MemoryShard:
         return self._stamped_shard(_form_signed(self) if self.signature else FORMS[0])
 
@@ -280,7 +284,7 @@ class Claim:
             "entity": atom.entity or "", "key": atom.key or "", "value": atom.value or "",
             "observer": shard.origin, "source": atom.source_ref, "signature": shard.signature, **shard.meta,
         })
-        if shard.shard_id not in {claim._shard(form, claim.signed_by).shard_id for form in FORMS}:
+        if shard.shard_id not in claim.ids():
             raise ValueError(f"claim {shard.shard_id} does not match its own address")
         return claim
 

@@ -118,6 +118,14 @@ one automatic rule, is a function of the value alone, like every normalizer.
 **A lone find is parked, not promoted.** Nothing marks a learning as promoted. It is a matter of
 how many voices it has, which is worked out each time, so there is no status to go stale.
 
+**Sharing is swapping claims.** Layers depend only on the set of claims, so a union of two
+ledgers is all a merge takes. There are no conflicts to resolve and no server to agree with.
+That is a grow-only set, the simplest kind of CRDT. Layers from elsewhere are refused, since
+taking someone's conclusions would skip the vote. The stores do need the same schema to agree,
+and the same signers, so a team should keep those in one place. They aren't sent along, because
+a list of who to trust shouldn't come from whoever wants to be on it. A ledger can't be
+unwritten, so a claim that makes `reconcile` fail would do so forever. Each is tried first.
+
 **The log explains, it doesn't decide.** Each decision is one event in a hash-chained
 Spiritwriter trace beside the store: what changed, and which claims did it. Layers never read
 it, so losing it loses the story and not the memory, and a log that can't be written only

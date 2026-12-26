@@ -25,12 +25,14 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Callable, Iterable, Iterator, Mapping
 
 from spiritwriter.fabric.shard import AtomKind, AtomStatus, DecayClass, MemoryShard, ShardAtom
+from spiritwriter.fabric.network import ShardManifest
 from spiritwriter.fabric.store import ShardStore
 
 from nautilus_memory.claims import Claim, assuming, claims_scope, instant, now, shown, worded
 from nautilus_memory.log import Log, Recall, changes
 from nautilus_memory.reconcile import RULES, Fact, Kind, Struck, Timeline, linked, reconcile
 from nautilus_memory.schema import Schema, text
+from nautilus_memory.share import SCOPE, Carrier, Fetched, collect
 from nautilus_memory.wording import Similar, likeness, similar
 from nautilus_memory.trust import REMEMBERS, Credibility, credibility
 
@@ -38,6 +40,12 @@ if TYPE_CHECKING:
     from nautilus_memory.framings import Survey
 
 _REF = "surface/"
+
+
+def _fits(entity: str) -> bool:
+    """Can the name be a file name? The surface of a place is a file named after it."""
+    cost = lambda ch: 3 if ord(ch) < 32 or ch in '<>:"/\\|?*%' else len(ch.encode("utf-8"))
+    return sum(map(cost, text(entity))) <= 200
 
 
 class SchemaMismatch(ValueError):
@@ -210,6 +218,9 @@ class Nautilus:
         """
         self._reload_schema()
         given = [claims] if isinstance(claims, Claim) else list(claims)
+        for c in given:
+            if not _fits(c.entity):
+                raise ValueError(f"the name {c.entity[:40]!r}... is too long to keep")
         incoming = [c.signed(key) if key else c.stamped() for c in given]
         dated = {id(new) for old, new in zip(given, incoming) if old.observed_at is not None}
         by_entity: dict[str, list[Claim]] = defaultdict(list)
@@ -240,21 +251,101 @@ class Nautilus:
                     continue
                 self.store.put(c.to_shard())
                 earliest[c.said()] = c.observed_at
-            before = reconcile(ledger, self.schema) if ledger else None
-            old = self._top(entity)
-            timeline, top = self._rebuild(entity)
-            new = [c for c in batch if id(c) not in kinds]
-            changed = changes(before, timeline)
-            if changed:
-                self.log.add("shard_superseded" if old else "shard_created", entity=timeline.entity,
-                             **({"old_shard_id": old, "new_shard_id": top} if old else {"shard_id": top}),
-                             changes=changed, claims=sorted({c.id for c in new}))
+            timeline = self._absorbed(entity, ledger, [c for c in batch if id(c) not in kinds])
             for c in batch:
                 if id(c) not in kinds:
                     kinds[id(c)] = timeline.verdicts[c.id]
             undeclared += [(timeline.entity, key) for key in timeline.undeclared]
         return Report(tuple(Verdict(c, kinds[id(c)]) for c in incoming), tuple(undeclared),
                       tuple(c for c in incoming if not self.schema.voice(c)[1]))
+
+    def _unusable(self, entity: str, ledger: list[Claim], batch: list[Claim]) -> set[str]:
+        """Claims that would leave a place impossible to work out, found before any is recorded."""
+        if not _fits(entity):
+            return {c.id for c in batch}
+
+        def works(claims: list[Claim]) -> bool:
+            try:
+                reconcile([*ledger, *claims], self.schema)
+                return True
+            except Exception:  # whatever it is, recording it would make it permanent
+                return False
+        if works(batch):
+            return set()
+        kept: list[Claim] = []
+        for c in batch:
+            if works([*kept, c]):
+                kept.append(c)
+        return {c.id for c in batch} - {c.id for c in kept}
+
+    def _absorbed(self, entity: str, ledger: list[Claim], new: list[Claim]) -> Timeline:
+        """Rebuild a place that just gained claims, and log what that changed."""
+        before = reconcile(ledger, self.schema) if ledger else None
+        old = self._top(entity)
+        timeline, top = self._rebuild(entity)
+        changed = changes(before, timeline)
+        if changed:
+            self.log.add("shard_superseded" if old else "shard_created", entity=timeline.entity,
+                         **({"old_shard_id": old, "new_shard_id": top} if old else {"shard_id": top}),
+                         changes=changed, claims=sorted({c.id for c in new}))
+        return timeline
+
+    # ── sharing ──────────────────────────────────────────────────────
+
+    def share(self, carrier: Carrier, entities: Iterable[str] | None = None, publisher: str = "") -> str:
+        """Put claims where other stores can fetch them. Returns a ref to the list.
+
+        All places, or only the ones named. Claims go as they were recorded, with
+        their observers, sources and signatures.
+        """
+        chosen = self.entities() if entities is None else [text(e) for e in entities]
+        shards = []
+        for entity in chosen:
+            claims = self.claims(entity)
+            if not claims:
+                raise KeyError(entity)
+            shards += [c.to_shard() for c in claims]
+        found = [carrier.publish(s) for s in sorted(shards, key=lambda s: s.shard_id)]
+        return carrier.publish_manifest(ShardManifest(SCOPE, found, publisher_id=publisher))
+
+    def fetch(self, carrier: Carrier, ref: str, entities: Iterable[str] | None = None,
+              unsigned: bool = False) -> Fetched:
+        """Add the claims that another store shared to this one.
+
+        With signers in the schema, only claims signed by them get a vote, whoever
+        passed them on. Without, everyone in the list would be taken at their
+        word, so that has to be asked for with ``unsigned``.
+        """
+        self._reload_schema()
+        if self.schema.signers is None and not unsigned:
+            raise ValueError("this store trusts no one in particular, so anything fetched would get a vote; "
+                             "list signers in the schema, or pass unsigned=True")
+        ledgers = {e: self.claims(e) for e in self.entities()}
+        have = {i for claims in ledgers.values() for c in claims for i in c.ids()}
+        only = None if entities is None else {text(e) for e in entities}
+        manifest, new, missing, refused = collect(carrier, ref, have, only)
+        places: dict[str, list[Claim]] = defaultdict(list)
+        for c in new:
+            places[text(c.entity)].append(c)
+        unusable: set[str] = set()
+        for entity, batch in places.items():
+            unusable |= self._unusable(entity, ledgers.get(entity, []), batch)
+        new = [c for c in new if c.id not in unusable]
+        refused = sorted([*refused, *unusable])
+        if new or refused:  # counts and a few examples, as a list can be as long as its author likes
+            self.log.add("claims_fetched", ref=ref, publisher=str(manifest.publisher_id)[:200], new=len(new),
+                         missing=len(missing), refused=len(refused), for_example=refused[:3])
+        for c in new:
+            self.store.put(c.to_shard())
+        # Places whose claims were all here already too, in case the last fetch was
+        # cut off after recording them.
+        listed = {e.shard_id for e in manifest.entries}
+        places = {e: [] for e, claims in ledgers.items() if any(listed & c.ids() for c in claims)}
+        for c in new:
+            places.setdefault(text(c.entity), []).append(c)
+        for entity, batch in places.items():
+            self._absorbed(entity, ledgers.get(entity, []), batch)
+        return Fetched(tuple(new), tuple(c for c in new if not self.schema.voice(c)[1]), tuple(missing), tuple(refused))
 
     def rebuild(self, entity: str) -> Timeline:
         """Recompute an entity's layers from its claims."""
@@ -277,8 +368,11 @@ class Nautilus:
     def migrate(self, schema: Schema) -> None:
         """Adopt a schema and rebuild every place under it."""
         self.schema = schema
-        for entity in self.entities():
-            self.rebuild(entity)
+        self.store.delete_ref(_REF)  # older versions could leave one with no name
+        # Go by the claims, so that a place whose surface was never written gets one.
+        for scope in self.store.list_scopes():
+            if scope.startswith(claims_scope("")) and _fits(entity := scope[len(claims_scope("")):]) and self.claims(entity):
+                self.rebuild(entity)
         self._save_schema()  # last, so an interrupted migration can be rerun
         self.log.add("rules_changed", rules=RULES, schema=self.schema.to_dict())
 
@@ -311,7 +405,7 @@ class Nautilus:
     # ── reading ──────────────────────────────────────────────────────
 
     def entities(self) -> list[str]:
-        return [name[len(_REF):] for name in self.store.list_refs(_REF)]
+        return [name[len(_REF):] for name in self.store.list_refs(_REF) if name != _REF]
 
     def claims(self, entity: str) -> list[Claim]:
         """Everything anyone said about it. The full record, not a cheap read."""

@@ -49,7 +49,7 @@ from nautilus_memory.schema import Attribute, Schema, text
 
 # Bump when the same claims would give different layers. Stores built under
 # older rules rebuild themselves when opened.
-RULES = 9
+RULES = 10
 
 
 class Kind(str, Enum):
@@ -638,7 +638,10 @@ def reconcile(claims: Iterable[Claim], schema: Schema) -> Timeline:
     if len({text(c.entity) for c in ordered}) > 1:
         raise ValueError("reconcile takes claims about one entity at a time")
     schema, said = linked(ordered, schema)
+    place = min((c.entity for c in ordered), default="")
     ordered = [c for c in ordered if c.id not in said]
+    if not ordered:  # nothing but claims about words
+        return Timeline(place, (), said, (), ())
     trusted = [c for c in ordered if schema.voice(c)[1]]
     everyone = _timeline(ordered, schema)
     everyone.verdicts.update(said)

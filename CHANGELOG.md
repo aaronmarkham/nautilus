@@ -31,6 +31,8 @@
 - `credibility`, `Nautilus.credibility` and `nautilus credibility`: how reliable each observer
   has been lately, and how likely each value is. Both facts and observers can change over time.
   Advice only: the layers don't depend on it.
+- `Nautilus.share` and `Nautilus.fetch` pass claims between stores, through a `Folder` or any
+  spiritwriter network backend. `Signer.about` limits a key to some places.
 - Learnings: `Attribute.kind` shows a value to agents as a decision, convention, instruction or
   preference, and marks it while only one voice has it. `Nautilus.parked` lists those.
 - `Claim.same_as` says two wordings mean the same, and is voted on. `Nautilus.similar` suggests
