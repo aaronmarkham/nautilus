@@ -62,19 +62,20 @@ svg{display:block;width:100%;height:auto}
 <g data-in="town"><path d="M196 356Q318 282 456 332L456 350Q318 304 204 376Z" fill="var(--stone)"/></g>
 <g data-in="hill"><path d="M430 400Q470 296 556 300T640 356V400Z" fill="var(--land2)"/><g fill="var(--ink)"><use href="#who" x="300" y="322"/><use href="#who" x="196" y="396"/><use href="#who" x="612" y="396"/></g><path class="sight" d="M308 300Q340 300 356 330M212 366 250 372"/><path class="sight" d="M598 366 566 352"/><path d="M552 340l12 12m0 -12l-12 12" stroke="var(--roof)" stroke-width="5" stroke-linecap="round"/></g>
 <g data-in="doubt"><g fill="var(--ink)"><use href="#who" x="300" y="322"/></g><path d="M196 196h200a12 12 0 0 1 12 12v32a12 12 0 0 1 -12 12h-80l-14 22 -8 -22h-98a12 12 0 0 1 -12 -12v-32a12 12 0 0 1 12 -12Z" fill="var(--pearl)" stroke="var(--ink)" stroke-width="2"/><text x="296" y="231" text-anchor="middle" font-size="20" font-family="IBM Plex Sans,sans-serif" fill="var(--ink)">“The river’s gone.”</text></g>
-<g><path d="M16 16h118v40H16z" fill="var(--ink)"/><text id="year" x="75" y="44" text-anchor="middle" font-size="22" font-weight="600" font-family="IBM Plex Sans,sans-serif" fill="var(--bg)"></text></g>
+<g data-in="past"><path d="M0 0H640V400H0Z" fill="#8A6A3A" opacity=".34"/><path d="M9 9H631V391H9Z" fill="none" stroke="var(--pearl)" stroke-width="18"/></g>
+<g><rect id="tag" x="24" y="24" height="40" fill="var(--ink)"/><text id="year" x="40" y="52" font-size="22" font-weight="600" font-family="IBM Plex Sans,sans-serif" fill="var(--bg)"></text></g>
 </svg>
 <svg id="shell" role="img" aria-labelledby="shell-t"></svg>
 </div>
 <p id="more">Every step here ran through the Nautilus library. For the deep dive, see it <a id="deep" href="journeys.html">follow ten real how-to jobs</a>, or <a href="https://github.com/aaronmarkham/nautilus">read the code</a>.</p>
 </main>
 <script>
-{const M=[{"year":"1600","open":[{"name":"river","flagged":false},{"name":"field","flagged":false}],"sealed":[],"reads":0},{"year":"1720","open":[{"name":"river","flagged":false},{"name":"village","flagged":false}],"sealed":[{"name":"field"}],"reads":0},{"year":"1890","open":[{"name":"river","flagged":false},{"name":"town","flagged":false}],"sealed":[{"name":"village"},{"name":"field"}],"reads":0},{"year":"1650","open":[{"name":"river","flagged":false},{"name":"town","flagged":false}],"sealed":[{"name":"village"},{"name":"field"}],"reads":3},{"year":"1900","open":[{"name":"river","flagged":false},{"name":"town","flagged":false}],"sealed":[{"name":"village"},{"name":"field"}],"reads":0},{"year":"1901","open":[{"name":"river","flagged":true},{"name":"town","flagged":false}],"sealed":[{"name":"village"},{"name":"field"}],"reads":0}];
+{const M=[{"year":"1600","open":[{"name":"river","flagged":false},{"name":"field","flagged":false}],"sealed":[],"reads":0},{"year":"1720","open":[{"name":"river","flagged":false},{"name":"village","flagged":false}],"sealed":[{"name":"field"}],"reads":0},{"year":"1890","open":[{"name":"river","flagged":false},{"name":"town","flagged":false}],"sealed":[{"name":"village"},{"name":"field"}],"reads":0},{"year":"1890, looking back to 1600","open":[{"name":"river","flagged":false},{"name":"town","flagged":false}],"sealed":[{"name":"village"},{"name":"field"}],"reads":3},{"year":"1900","open":[{"name":"river","flagged":false},{"name":"town","flagged":false}],"sealed":[{"name":"village"},{"name":"field"}],"reads":0},{"year":"1901","open":[{"name":"river","flagged":true},{"name":"town","flagged":false}],"sealed":[{"name":"village"},{"name":"field"}],"reads":0}];
 const T=[
 ['Start with what’s true','A river runs past a field. Both are true, so both sit in the shell’s open chamber.',['field']],
 ['Replaced things get sealed in','A village is built on the field. The field is history now, so the shell seals it behind a wall. The river is still there, so it stays in the open.',['village']],
 ['Old isn’t the same as buried','The village grows into a town. The river is the oldest fact here, and still the easiest one to find.',['town']],
-['Looking back takes effort','What was here in 1650? You go in one wall at a time. The more that has changed since, the further you dig.',['field']],
+['Looking back takes effort','It’s still 1890. What was here back in 1600? The field, but it’s behind two walls now. The more that has changed since, the further you dig.',['field','past']],
 ['Not seeing isn’t denying','Two people see the river. The third is behind a hill. She can’t see it from there, so her silence doesn’t count against it.',['town','hill']],
 ['One voice can’t bury a fact','Someone looks straight at the river and says it’s gone. Nautilus keeps it, and flags it. It’s only sealed away if a second person agrees.',['town','doubt']]];
 const $=i=>document.getElementById(i),calm=matchMedia('(prefers-reduced-motion:reduce)');
@@ -97,7 +98,7 @@ function shell(grow,lit){
 function go(to){
  const from=step;step=to;clearInterval(tick);cancelAnimationFrame(raf);
  const m=M[step],[head,say,scene]=T[step];
- $('head').textContent=head;$('say').textContent=say;$('year').textContent=m.year;$('town-t').textContent=`${m.year}: ${scene.join(', ')} beside the river`;
+ $('head').textContent=head;$('say').textContent=say;$('year').textContent=m.year;$('tag').setAttribute('width',32+m.year.length*(m.reads?11.2:12.6));$('town-t').textContent=`${m.year}: ${scene.filter(s=>s!=='past').join(', ')} beside the river`;
  for(const g of document.querySelectorAll('#town [data-in]'))g.classList.toggle('out',!scene.includes(g.dataset.in));
  $('back').disabled=!step;$('next').textContent=step===T.length-1?'Start again':'Next';
  $('pips').innerHTML=T.map((_,i)=>`<i class="${i===step?'on':''}"></i>`).join('');

@@ -27,7 +27,7 @@ def picture(shell: Nautilus, year: str, asked: str | None = None) -> dict:
     order = {"river": 0}
     shown = sorted(layers[0].facts, key=lambda f: order.get(f.value, 1))
     return {
-        "year": asked or year,
+        "year": f"{year}, looking back to {asked}" if asked else year,
         "open": [{"name": f.value, "flagged": f.contested} for f in shown],
         "sealed": [{"name": f.value} for layer in layers[1:] for f in layer.facts],
         "reads": shell.as_of("Harrow", asked).reads if asked else 0,
@@ -45,8 +45,8 @@ def story(root: Path) -> list[dict]:
     steps.append(picture(shell, "1720"))
     say("land", "town", "1890")
     steps.append(picture(shell, "1890"))
-    steps.append(picture(shell, "1890", asked="1650"))
-    assert [f.value for f in shell.as_of("Harrow", "1650").facts] == ["river", "field"]
+    steps.append(picture(shell, "1890", asked="1600"))
+    assert [f.value for f in shell.as_of("Harrow", "1600").facts] == ["river", "field"]
 
     # Two see the river. From behind the hill nothing can be said either way.
     looks = survey([Look({"from": "bank"}, [("has", "river")]), Look({"from": "bridge"}, [("has", "river")]),
