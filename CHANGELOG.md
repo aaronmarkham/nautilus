@@ -22,6 +22,10 @@
   citing the same source are one voice. Denials of an old value now count toward a rival that
   has its own quorum. These rules are a placeholder; docs/design.md points to better models.
 - `Survey.claims(source=...)` says what the looks were taken at.
+- `Claim.session` and `Claim.task`. Everyone in a session is one voice, and agreement that
+  all came from one task is marked (`Fact.shared_task`). A session can be a spiritwriter
+  trace ref.
+- `Nautilus.context` and `nautilus context`: what is current, ready to give to an agent.
 - Sealed facts say what replaced them (`replaced_by`) and whose votes sank them
   (`closed_by_whom`).
 - `Claim(never=True)` corrects the record. What was never true leaves the layers, and
@@ -34,6 +38,8 @@
   rebuild their layers when next opened.
 
 ### Fixed
+- Agents given our shards through spiritwriter lost conditions and dispute flags, and read
+  denials as claims. The value of the atom now says so. The layer digest no longer shows.
 - Text is folded until it stops changing, so odd punctuation can no longer make an
   entity unreadable.
 - Claims with values of the wrong type, such as `"ended": "false"`, are refused.

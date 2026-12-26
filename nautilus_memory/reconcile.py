@@ -43,13 +43,13 @@ from typing import Any, Iterable, NamedTuple
 
 from spiritwriter.fabric.shard import AtomKind, ShardAtom
 
-from nautilus_memory.claims import Claim, Given, instant
+from nautilus_memory.claims import Claim, Given, instant, same_voice
 from nautilus_memory.schema import Attribute, Schema, text
 
 
 # Bump when the same claims would give different layers. Stores built under
 # older rules rebuild themselves when opened.
-RULES = 7
+RULES = 8
 
 
 class Kind(str, Enum):
@@ -81,6 +81,7 @@ class Fact:
     replaced_by: str | None = None            # the value that took its place
     closed_by_whom: tuple[str, ...] = ()      # observers whose votes sank it
     doubted_by: tuple[str, ...] = ()          # say it was never true, too few to strike it
+    shared_task: str | None = None            # set if every voice behind it was on this one task
 
     @property
     def value(self) -> str:
@@ -89,7 +90,7 @@ class Fact:
     @property
     def agreement(self) -> int:
         """How many distinct observers have ever backed this."""
-        return len({text(o) for o in self.observers})
+        return len({same_voice(o) for o in self.observers})
 
     @property
     def contested(self) -> bool:
@@ -117,6 +118,7 @@ class Fact:
             **({"given": [list(g) for g in self.given]} if self.given else {}),
             "replaced_by": self.replaced_by, "closed_by_whom": list(self.closed_by_whom),
             "doubted_by": list(self.doubted_by),
+            **({"shared_task": self.shared_task} if self.shared_task else {}),
         }
 
     @classmethod
@@ -174,6 +176,12 @@ class _Held:
     observers: set[str]
     last_seen: str
     disputes: list[tuple[str, str | None]] = field(default_factory=list)
+    tasks: dict[str, set[str]] = field(default_factory=lambda: defaultdict(set))  # voice -> tasks
+
+    def shared_task(self) -> str | None:
+        """The task every voice was on, if there are several and they share one."""
+        shared = set.intersection(*self.tasks.values()) if len(self.tasks) > 1 else set()
+        return min(shared, default=None)
 
 
 _Side = dict[str, list[Claim]]  # canonical value -> claims
@@ -181,23 +189,37 @@ _Side = dict[str, list[Claim]]  # canonical value -> claims
 
 class _Vote(NamedTuple):
     seen: datetime
-    source: str = ""  # folded, or empty if none was given
+    sources: frozenset[str] = frozenset()  # everything they went on, folded
+    tasks: frozenset[str] = frozenset()
 
 
-_Votes = dict[str, _Vote]  # folded observer name -> where they stand
+_Votes = dict[str, _Vote]  # folded voice (a session, or an observer) -> where they stand
 
 
 def _cast(votes: _Votes, who: str, c: Claim, seen: datetime, before: _Vote | None = None) -> None:
     """Record a vote. Repeating yourself without your source doesn't lose it."""
-    source, same = text(c.source or ""), votes.get(who)
-    if same and same.seen == seen and same.source and source:
-        source = min(source, same.source)  # several at once: pick one, whatever the order
-    votes[who] = _Vote(seen, source or (same or before or _Vote(seen)).source)
+    had = votes.get(who) or before or _Vote(seen)
+    new = lambda said: frozenset({text(said or "")} - {""})
+    votes[who] = _Vote(seen, had.sources | new(c.source), had.tasks | new(c.task))
 
 
 def _votes(votes: _Votes) -> int:
-    """Independent voices. However many people cite one source, it is one voice."""
-    return len({("source", v.source) if v.source else ("who", who) for who, v in votes.items()})
+    """Independent voices. However many people cite one source, it is one voice.
+
+    Someone with several sources can speak for any one of them, so this is the
+    most people who can each be paired with a source of their own.
+    """
+    speaks_for: dict[str, str] = {}
+
+    def pair(who: str, tried: set[str]) -> bool:
+        for source in sorted(votes[who].sources - tried):
+            tried.add(source)
+            if source not in speaks_for or pair(speaks_for[source], tried):
+                speaks_for[source] = who
+                return True
+        return False
+
+    return sum(pair(who, set()) if votes[who].sources else 1 for who in sorted(votes))
 
 
 def _against(denials: _Votes, attribute: Attribute, rival: _Votes | None = None) -> tuple[Fraction, int]:
@@ -209,8 +231,8 @@ def _against(denials: _Votes, attribute: Attribute, rival: _Votes | None = None)
     weight = attribute.denial_weight
     rival = rival or {}
     denials = {who: v for who, v in denials.items() if who not in rival}  # nobody votes twice
-    solid = _votes({**rival, **{who: v for who, v in denials.items() if v.source or weight == 1}})
-    bare = 0 if weight == 1 else sum(not v.source for v in denials.values())
+    solid = _votes({**rival, **{who: v for who, v in denials.items() if v.sources or weight == 1}})
+    bare = 0 if weight == 1 else sum(not v.sources for v in denials.values())
     return solid + weight * bare, solid
 
 
@@ -256,6 +278,7 @@ class _Track:
             end=end, closed_by=why, observers=tuple(sorted(h.observers)),
             disputes=tuple(h.disputes), last_seen=h.last_seen, given=self.given,
             replaced_by=self.held[by].renderings[-1][1] if by else None, closed_by_whom=whom,
+            shared_task=h.shared_task(),
         ))
 
     def _plain(self, value: str) -> str:
@@ -323,24 +346,24 @@ class _Track:
 
         for canonical, claims in ended.items():
             for c in claims:
-                leave(canonical, text(c.observer))
+                leave(canonical, same_voice(c.voice))
                 if canonical in self.held or canonical in asserted:
-                    _cast(self.enders[canonical], text(c.observer), c, now)
+                    _cast(self.enders[canonical], same_voice(c.voice), c, now)
         choices: dict[str, set[str]] = defaultdict(set)
         for canonical, claims in asserted.items():
             for c in claims:
-                choices[text(c.observer)].add(canonical)
+                choices[same_voice(c.voice)].add(canonical)
         for observer, chosen in choices.items():
             for other in list(self.backers):
                 leave(other, observer)
-            unsaid = {v for v in chosen if any(text(c.observer) == observer for c in ended.get(v, ()))}
+            unsaid = {v for v in chosen if any(same_voice(c.voice) == observer for c in ended.get(v, ()))}
             for canonical in chosen:
                 self.enders[canonical].pop(observer, None)
             # Naming two values at once, or saying and unsaying one, backs nothing.
             if len(chosen) == 1 and not unsaid:
                 (canonical,) = chosen
                 for c in asserted[canonical]:
-                    if text(c.observer) == observer:
+                    if same_voice(c.voice) == observer:
                         _cast(self.backers[canonical], observer, c, now, stood.get(canonical, {}).get(observer))
                 self.abandoned.discard(canonical)
 
@@ -359,7 +382,7 @@ class _Track:
         asserted: _Side = defaultdict(list)
         ended: _Side = defaultdict(list)
         for c in group:
-            self.names[text(c.observer)] = min(self.names.get(text(c.observer), c.observer), c.observer)
+            self.names[same_voice(c.voice)] = min(self.names.get(same_voice(c.voice), c.voice), c.voice)
             side = ended if c.ended else asserted
             side[self.schema.canonical(self.key, c.value)].append(c)
 
@@ -387,7 +410,11 @@ class _Track:
             wording = self._wording(canonical, claims)
             h = self.held.get(canonical)
             if h is None:
-                self.held[canonical] = _Held(when, [(when, wording)], set(), set(), when)
+                self.held[canonical] = h = _Held(when, [(when, wording)], set(), set(), when)
+                # Anyone who proposed it before it took hold still stands behind it.
+                for who, v in self._counted(self.backers[canonical]).items():
+                    h.observers.add(self.names[who])
+                    h.tasks[who] |= v.tasks
             elif self._plain(h.renderings[-1][1]) != self._plain(wording):
                 h.renderings.append((when, wording))
 
@@ -433,7 +460,8 @@ class _Track:
                 else:
                     kind = Kind.SUBSTITUTION
                 h.wordings.add(plain)
-                h.observers.add(c.observer)
+                h.observers.add(c.voice)
+                h.tasks[same_voice(c.voice)] |= {text(c.task)} if c.task else set()
                 self.verdicts[c.id] = kind
 
         if self.unsettled:
@@ -489,7 +517,7 @@ def _weigh(fact: Fact, said: list[Claim], against: list[Claim], attribute: Attri
     verdicts: dict[str, Kind] = {}
     last: tuple[tuple[str, ...], str] | None = None
     for when, never, _, c in events:
-        who = text(c.observer)
+        who = same_voice(c.voice)
         if not never:
             standing[c.id] = c
             _cast(backing, who, c, when)
@@ -498,7 +526,7 @@ def _weigh(fact: Fact, said: list[Claim], against: list[Claim], attribute: Attri
         if not standing:
             verdicts[c.id] = Kind.UNMATCHED  # nothing had been claimed yet, or it is already struck
             continue
-        own = {i for i, x in standing.items() if text(x.observer) == who}
+        own = {i for i, x in standing.items() if same_voice(x.voice) == who}
         backing.pop(who, None)
         doubting[who] = c
         _cast(doubts, who, c, when)
@@ -514,7 +542,7 @@ def _weigh(fact: Fact, said: list[Claim], against: list[Claim], attribute: Attri
         verdicts[c.id] = Kind.CORRECTION if taken else Kind.PENDING
         if not standing:
             verdicts |= {x.id: Kind.CORRECTION for x in doubting.values()}
-            last = tuple(sorted({x.observer for x in doubting.values()})), c.observed_at or c.at
+            last = tuple(sorted({x.voice for x in doubting.values()})), c.observed_at or c.at
             backing, doubting, doubts = {}, {}, {}  # spent: striking new evidence takes new votes
     return gone, verdicts, list(doubting.values()), last if not standing else None
 
@@ -522,7 +550,8 @@ def _weigh(fact: Fact, said: list[Claim], against: list[Claim], attribute: Attri
 def _correct(claims: list[Claim], corrections: list[Claim], schema: Schema):
     """Decide which claims the corrections take back.
 
-    Anyone can take back their own word. Taking back other people's follows the
+    Anyone can take back their own word. For a session, that is only while it
+    lasts: a later one is a new witness, even under the same name. Taking back other people's follows the
     same rule as sinking a fact: the quorum, or more if it is well supported.
     Support here is judged by when things were said, since a correction weighs
     testimony about the past. Only what was claimed before a correction is
@@ -584,7 +613,7 @@ def reconcile(claims: Iterable[Claim], schema: Schema) -> Timeline:
     verdicts |= outcome
     if doubts:
         facts = [replace(f, doubted_by=tuple(sorted({
-            c.observer for c, canonical in doubts if text(c.key) == text(f.key)
+            c.voice for c, canonical in doubts if text(c.key) == text(f.key)
             and c.given == f.given and canonical == f.canonical and f.held_at(c.at)}))) for f in facts]
 
     current: dict[tuple[str, Given], int] = defaultdict(int)

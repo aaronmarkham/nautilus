@@ -69,6 +69,15 @@ def surface(store, entity):
 
 @main.command()
 @click.argument("entity")
+@click.option("--compact", is_flag=True, help="Fewer tokens.")
+@click.pass_obj
+def context(store, entity, compact):
+    """What is current about ENTITY, ready to give to an agent."""
+    click.echo(Nautilus(store).context(entity, compact))
+
+
+@main.command()
+@click.argument("entity")
 @click.option("--at", help="Judge freshness as of this time instead of now.")
 @click.pass_obj
 def due(store, entity, at):

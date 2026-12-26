@@ -204,12 +204,56 @@ vote, bring different evidence: a document and a scan, not the same reader twice
 `python examples/security/run.py` shows two tolerable settings combining into a real
 hole, which no single look reveals.
 
+## Working with agents
+
+**What to show them.** `shell.context(place)` gives an agent what is current, with conditions
+and disputes spelled out:
+
+```
+- [fact] Harrow.door = open (only when hour is noon)
+- [fact] Harrow.people = 900 (disputed)
+```
+
+Use it rather than `store.by_entity`, which returns the claims, today's layers and every layer
+they replaced, with nothing to say which are current.
+
+**One session, one voice.** Say which session a claim came from. Everyone in it counts as one
+voice, sub-agents included, so a session that repeats itself can't outvote anyone. The same
+agent in two sessions is two voices.
+
+```python
+from spiritwriter.fabric import TraceEmitter
+
+trace = TraceEmitter(run_id="session-42", agent_id="builder", out_path="session-42.jsonl")
+trace.emit("tests_passed")
+shell.observe(Claim("api", "retry limit", "3", at="2026-12-26", observer="builder",
+                    session=trace.current_trace_ref(), task="fix the retry bug"))
+```
+
+`session` can be a plain id, or a trace ref from [spiritwriter](https://pypi.org/project/spiritwriter/),
+which leads back to the exact step. If you record Claude Code sessions with
+`spiritwriter-claude-hook`, the ref is `chain:<session id>#<event hash>`.
+
+**A finished session's word stands.** It is what was known at the time, and it is never
+edited. A later session that finds it wrong says so in a claim of its own, even if the agent
+has the same name. One such claim marks the fact as doubted or disputed. Sinking or striking
+it takes the usual votes.
+
+**One task, marked.** Two sessions doing the same job may only agree because they were given
+the same starting point. They still count as two, but if everyone behind a fact shares a
+`task`, the surface says so.
+
+A session is only as honest as whoever names it. Nothing is signed yet, so this stops
+accidental echoes, not someone inventing sessions
+([issue 11](https://github.com/aaronmarkham/nautilus/issues/11)).
+
 ## Command line
 
 ```bash
 nautilus schema schema.json        # set the schema, rebuild all layers
 nautilus observe claims.jsonl      # one claim per line
 nautilus surface Harrow
+nautilus context Harrow            # the same, ready to give to an agent
 nautilus dig Harrow --depth 2
 nautilus due Harrow                # facts that need confirming again
 nautilus struck Harrow             # what turned out never to have been true
@@ -225,8 +269,8 @@ The store is `~/.nautilus`, or set `NAUTILUS_STORE`.
 - **Extraction.** Claims arrive structured. Getting them out of prose is the
   error-prone step, and it belongs upstream.
 - **Judging sources.** How votes are weighed is a placeholder, as described above.
-- **Checking independence.** Observers count as one voice only if they cite the same
-  source. Three copies of one model under three names, citing nothing, count as three
+- **Checking independence.** Observers count as one voice only if they share a session or
+  cite the same source. Three copies of one model under three names, citing nothing, count as three
   and will make the same mistake together, so name observers by what makes them differ.
 - **Entity resolution.** Names match after case and spacing are folded. Use
   spiritwriter's `CanonicalRegistry` first if yours need more.

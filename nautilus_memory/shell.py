@@ -17,6 +17,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import tempfile
 from collections import Counter, defaultdict
 from dataclasses import dataclass
@@ -111,7 +112,31 @@ def _describe(f: Fact) -> str:
         span += f", says {' and '.join(f.closed_by_whom)}"
     if f.end is None and f.doubted_by:
         span += f"; never true, says {' and '.join(f.doubted_by)}"
+    if f.shared_task:
+        span += f"; everyone was on the same task, {f.shared_task}"
     return shown(f"{f.key}: {f.value}{_condition(f)} ({span})") + ("  [contested]" if f.end is None and f.contested else "")
+
+
+def _qualified(f: Fact) -> str:
+    """The value with whatever an agent must not miss.
+
+    Spiritwriter builds context from an atom's entity, key and value, and skips
+    its text, so a condition or a dispute has to be in the value to be seen.
+    """
+    notes = [f"only when {worded(f.given)}"] if f.given else []
+    if f.closed_by == "withdrawn":
+        notes.append(f"proposed {f.start}, taken back {f.end}, never settled")
+    elif f.end is not None:
+        notes.append(f"no longer true, held {f.start} to {f.end}")
+    elif f.contested:
+        notes.append("disputed")
+    notes += ["may never have been true"] if f.doubted_by else []
+    return _inert(f"{f.value} ({'; '.join(notes)})" if notes else f.value)
+
+
+def _inert(value: str) -> str:
+    """Printable, and unable to close or open the wrapper spiritwriter puts round context."""
+    return re.sub(r"<(?=\s*/?\s*shard)", "&lt;", shown(value), flags=re.IGNORECASE)
 
 
 def _digest(record: dict[str, Any]) -> str:
@@ -120,15 +145,18 @@ def _digest(record: dict[str, Any]) -> str:
 
 
 def _layer_shard(record: dict[str, Any], facts: Iterable[Fact]) -> MemoryShard:
-    # meta is outside the content address, so an atom carries its digest. That
-    # also chains each layer to the one below, which the record names.
-    atoms = [ShardAtom(text=f"{record['entity']} / {_describe(f)}", kind=AtomKind.FACT,
-                       entity=record["entity"], key=f.key, value=f.value) for f in facts]
-    atoms.append(ShardAtom(text=f"layer {record['depth']}, record {_digest(record)}",
-                           kind=AtomKind.CONTEXT))
-    return MemoryShard(atoms=atoms, scope=f"nautilus:layers:{text(record['entity'])}",
+    # meta is outside the content address, so every atom points at its digest.
+    # That also chains each layer to the one below, which the record names. A
+    # source_ref is part of the address but is never shown to an agent.
+    ref, entity = f"nautilus:record:{_digest(record)}", _inert(record["entity"])
+    atoms = [ShardAtom(text=f"{entity} / {_describe(f)}", kind=AtomKind.FACT, entity=entity,
+                       key=_inert(f.key), value=_qualified(f), source_ref=ref) for f in facts]
+    atoms = atoms or [ShardAtom(text=f"Nothing is known to be true of {entity} now.",
+                                kind=AtomKind.CONTEXT, source_ref=ref)]
+    return MemoryShard(atoms=atoms, scope="nautilus:layers:" + re.sub('[<>"]', "_", text(record["entity"])),
                        origin="nautilus-memory", decay_class=DecayClass.PERMANENT,
-                       parent_shard_id=record["below"], meta={"record": record})
+                       parent_shard_id=record["below"], meta={"record": record},
+                       tags=["now" if record["sank"] is None else f"until {record['sank']}"])
 
 
 class Nautilus:
@@ -281,6 +309,18 @@ class Nautilus:
         if not top:
             raise KeyError(entity)
         return self._read(top)
+
+    def context(self, entity: str, compact: bool = False) -> str:
+        """What is current, rendered by spiritwriter to put in front of an agent.
+
+        Conditions and disputes are spelled out. Use this and not
+        ``store.by_entity``, which returns the claims, today's layers and every
+        layer they replaced, with nothing to say which are current.
+        """
+        # Built again from what was just checked, since tags on disk aren't.
+        layer = self.surface(entity)
+        top = _layer_shard(self.store.get(layer.shard_id).meta["record"], layer.facts)
+        return top.hydrate_compact() if compact else top.hydrate_context()
 
     def due(self, entity: str, at: str | None = None) -> tuple[Fact, ...]:
         """Facts on the surface nobody has confirmed within their window.

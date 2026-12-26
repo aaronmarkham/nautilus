@@ -14,6 +14,7 @@ from nautilus_memory.schema import text
 
 _YEAR = re.compile(r"\d{4}")
 _MONTH = re.compile(r"\d{4}-\d{2}")
+_TRACE = re.compile(r"chain:(.+)#[0-9a-f]{64}")  # what TraceEmitter.current_trace_ref() gives
 
 
 def instant(when: str) -> datetime:
@@ -64,6 +65,11 @@ def shown(value: str) -> str:
         for ch in value)
 
 
+def same_voice(voice: str) -> str:
+    """What two spellings of one voice share. Session ids are exact, names are not."""
+    return voice if voice.startswith("session ") else text(voice)
+
+
 def now() -> str:
     return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
 
@@ -86,6 +92,11 @@ class Claim:
     A denial without one counts for less, and everyone naming the same source
     counts as one voice, so name the particular item ("photo 14 May, north
     bank"), not its kind ("photo").
+
+    ``session`` is the working session it came from: its id, or a trace ref
+    from spiritwriter's ``TraceEmitter``. Everyone in a session is one voice,
+    whatever they are called, and two sessions are two. ``task`` says what the
+    session was doing, so agreement that all came from one task can be marked.
     """
 
     entity: str
@@ -98,6 +109,8 @@ class Claim:
     source: str | None = None
     given: Given = ()
     never: bool = False
+    session: str | None = None
+    task: str | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "given", assuming(self.given))
@@ -112,14 +125,33 @@ class Claim:
             raise ValueError("something that was never true cannot also have ended")
         if self.source is not None and not isinstance(self.source, str):
             raise ValueError(f"'source' must be text, got {self.source!r}")
+        for name in ("session", "task"):
+            said = getattr(self, name)
+            if said is not None and (not isinstance(said, str) or not text(said)):
+                raise ValueError(f"{name!r} must be non-empty text, got {said!r}")
+        if self.session:
+            object.__setattr__(self, "session", self.session.strip())
+            if text(self.session).startswith("chain:") and not _TRACE.fullmatch(self.session):
+                raise ValueError(f"not a trace ref: {self.session!r}")
         instant(self.at)
         if self.observed_at is not None:
             instant(self.observed_at)
 
+    @property
+    def voice(self) -> str:
+        """Who this counts as: the session if there is one, else the observer."""
+        if not self.session:
+            # So that someone called "session 7" is not taken for session 7.
+            borrowed = text(self.observer).startswith("session ")
+            return f"observer {self.observer}" if borrowed else self.observer
+        trace = _TRACE.fullmatch(self.session)
+        return f"session {trace[1] if trace else self.session}"
+
     def said(self) -> tuple:
-        """Everything except when it was learned."""
+        """Everything except when it was learned, and where in the session."""
         return (self.entity, self.key, self.value, instant(self.at),
-                self.observer, self.ended, self.source, self.given, self.never)
+                self.observer, self.ended, self.source, self.given, self.never,
+                self.session and self.voice, self.task)
 
     def stamped(self) -> Claim:
         return self if self.observed_at else replace(self, observed_at=now())
@@ -128,7 +160,12 @@ class Claim:
     def id(self) -> str:
         return self.to_shard().shard_id
 
-    def to_shard(self) -> MemoryShard:
+    def to_shard(self, plain: bool = False) -> MemoryShard:
+        """``plain`` is how denials and conditional claims were written before 0.2.
+
+        Readers that build context from an atom's value would take "no longer a
+        river" for "a river", so the value now says so itself.
+        """
         # shard_id covers atoms, scope and origin but not meta. Every field is
         # therefore in the atom or origin, and from_shard re-derives the id.
         meta = {"at": self.at, "ended": self.ended, "observed_at": self.observed_at}
@@ -136,30 +173,40 @@ class Claim:
             meta["given"] = dict(self.given)
         if self.never:
             meta["never"] = True
+        value = self.value
+        if not plain:
+            value = f"{'never ' if self.never else 'no longer ' if self.ended else ''}{value}"
+            value += f" (only when {worded(self.given)})" if self.given else ""
+        if value != self.value:
+            meta["value"] = self.value
+        came = {k: v for k, v in (("session", self.session), ("task", self.task)) if v}
+        meta |= came
         # As JSON, because assumptions can contain any words, "and" and "is" included.
         condition = f", given {json.dumps(self.given, ensure_ascii=False)}," if self.given else ""
         verb = "was never" if self.never else "no longer" if self.ended else "is"
         return MemoryShard(
             atoms=[ShardAtom(
                 text=f"As of {self.at}{condition or ','} {self.entity} / {self.key} {verb} "
-                     f"{self.value} (observed {self.observed_at})",
+                     f"{self.value} (observed {self.observed_at})"
+                     + (f" {json.dumps(came, ensure_ascii=False)}" if came else ""),
                 kind=AtomKind.FACT, entity=self.entity, key=self.key,
-                value=self.value, source_ref=self.source,
+                value=value, source_ref=self.source,
             )],
             scope=claims_scope(self.entity),
             origin=self.observer,
             decay_class=DecayClass.PERMANENT,
+            trace_ref=self.session if self.session and _TRACE.fullmatch(self.session) else None,
             meta=meta,
         )
 
     @classmethod
     def from_shard(cls, shard: MemoryShard) -> Claim:
         atom = shard.atoms[0]
-        claim = cls(
-            entity=atom.entity or "", key=atom.key or "", value=atom.value or "",
-            observer=shard.origin, source=atom.source_ref, **shard.meta,
-        )
-        if claim.id != shard.shard_id:
+        claim = cls(**{
+            "entity": atom.entity or "", "key": atom.key or "", "value": atom.value or "",
+            "observer": shard.origin, "source": atom.source_ref, **shard.meta,
+        })
+        if shard.shard_id not in (claim.id, claim.to_shard(plain=True).shard_id):
             raise ValueError(f"claim {shard.shard_id} does not match its own address")
         return claim
 
