@@ -41,6 +41,10 @@ print(shell.as_of("Harrow", "1850").text())  # the ford and 200: two reads
 **[How Nautilus remembers](https://aaronmarkham.github.io/nautilus/)** is the short
 version: a field by a river becomes a town, in seven steps.
 
+**[The Everest argument](https://aaronmarkham.github.io/nautilus/everest.html)** is a real
+one: 170 years of surveys disagreeing about how tall the mountain is. Two switches show
+how the record would have gone wrong.
+
 **[Nautilus Journeys](https://aaronmarkham.github.io/nautilus/journeys.html)** is the
 deep dive. It steps through ten how-to jobs traced
 across AWS documentation while a shell grows a chamber each time something stops
@@ -51,6 +55,7 @@ Both live in `docs/`. To run them locally or rebuild them:
 ```bash
 python -m http.server -d docs                              # then open localhost:8000
 python examples/town/build.py                              # rebuild the short one
+python examples/everest/build.py                           # rebuild the Everest one
 python examples/journeys/build.py ../semantic-ruler       # rebuild the deep dive
 ```
 
