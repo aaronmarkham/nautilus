@@ -52,6 +52,7 @@ class Report:
 
     verdicts: tuple[Verdict, ...]
     undeclared: tuple[tuple[str, str], ...]  # (entity, key) worth declaring
+    unverified: tuple[Claim, ...] = ()  # recorded without a vote: no trusted signature
 
     @property
     def counts(self) -> dict[str, int]:
@@ -111,6 +112,8 @@ def _describe(f: Fact) -> str:
         span += f", says {' and '.join(f.closed_by_whom)}"
     if f.end is None and f.doubted_by:
         span += f"; never true, says {' and '.join(f.doubted_by)}"
+    if f.unverified and not f.agreement:
+        span += "; unverified"
     if f.shared_task:
         span += f"; everyone was on the same task, {f.shared_task}"
     return shown(f"{f.key}: {f.value}{_condition(f)} ({span})") + ("  [contested]" if f.end is None and f.contested else "")
@@ -126,6 +129,7 @@ def _qualified(f: Fact) -> str:
     if f.end is not None:
         notes.append(f"no longer true, held {f.start} to {f.end}")
     else:
+        notes += ["unverified"] if f.unverified and not f.agreement else []
         notes += ["disputed"] if f.contested else []
         notes += ["may never have been true"] if f.doubted_by else []
     return shown(f"{f.value} ({'; '.join(notes)})" if notes else f.value)
@@ -226,7 +230,8 @@ class Nautilus:
                 if id(c) not in kinds:
                     kinds[id(c)] = timeline.verdicts[c.id]
             undeclared += [(timeline.entity, key) for key in timeline.undeclared]
-        return Report(tuple(Verdict(c, kinds[id(c)]) for c in incoming), tuple(undeclared))
+        return Report(tuple(Verdict(c, kinds[id(c)]) for c in incoming), tuple(undeclared),
+                      tuple(c for c in incoming if not self.schema.voice(c)[1]))
 
     def rebuild(self, entity: str) -> Timeline:
         """Recompute an entity's layers from its claims."""

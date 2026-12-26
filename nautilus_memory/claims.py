@@ -8,7 +8,10 @@ from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from typing import Any, Mapping
 
-from spiritwriter.fabric.shard import AtomKind, DecayClass, MemoryShard, ShardAtom
+from cryptography.exceptions import InvalidSignature
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from spiritwriter.fabric.shard import (AtomKind, DecayClass, MemoryShard, ShardAtom,
+                                       pubkey_thumbprint)
 
 from nautilus_memory.schema import text
 
@@ -65,6 +68,13 @@ def shown(value: str) -> str:
         for ch in value)
 
 
+def public_key(key: Any) -> bytes:
+    """The raw bytes of an Ed25519 public key written as 64 hex digits."""
+    if not isinstance(key, str) or not re.fullmatch(r"[0-9a-f]{64}", key):
+        raise ValueError(f"a public key is 64 lowercase hex digits, got {key!r}")
+    return bytes.fromhex(key)
+
+
 def now() -> str:
     return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
 
@@ -92,6 +102,10 @@ class Claim:
     from spiritwriter's ``TraceEmitter``. Everyone in a session is one voice,
     whatever they are called, and two sessions are two. ``task`` says what the
     session was doing, so agreement that all came from one task can be marked.
+
+    ``signed_by`` and ``signature`` come from :meth:`signed`. A claim checks its
+    own signature when it is made, so one that exists with a signature is
+    genuine. Whether that key is trusted is up to ``Schema.signers``.
     """
 
     entity: str
@@ -106,6 +120,8 @@ class Claim:
     never: bool = False
     session: str | None = None
     task: str | None = None
+    signed_by: str | None = None   # public key, hex
+    signature: str | None = None   # hex
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "given", assuming(self.given))
@@ -129,10 +145,36 @@ class Claim:
         instant(self.at)
         if self.observed_at is not None:
             instant(self.observed_at)
+        if self.signed_by is not None or self.signature is not None:
+            self._check_signature()
+
+    def _check_signature(self) -> None:
+        if not isinstance(self.signature, str) or self.observed_at is None:
+            raise ValueError("a signed claim needs its key, its signature and 'observed_at'")
+        try:
+            self.to_shard().verify(public_key(self.signed_by))
+        except (InvalidSignature, ValueError) as e:
+            raise ValueError("this claim's signature does not match what it says") from e
+
+    def signed(self, key: bytes | str) -> Claim:
+        """This claim, signed with a private key (32 bytes, or hex).
+
+        ``spiritwriter.fabric.generate_signing_keypair`` makes one. Changing
+        anything afterwards makes the signature wrong, so sign last.
+        """
+        seed = bytes.fromhex(key) if isinstance(key, str) else key
+        draft = replace(self, signed_by=None, signature=None).stamped()
+        pub = Ed25519PrivateKey.from_private_bytes(seed).public_key().public_bytes_raw().hex()
+        shard = draft._shard(signed_by=pub)
+        shard.sign(seed)
+        return replace(draft, signed_by=pub, signature=shard.signature)
 
     @property
     def voice(self) -> str:
-        """Who this counts as: the session if there is one, else the observer."""
+        """Who this counts as: the session if there is one, else the observer.
+
+        That is by their own account. ``Schema.voice`` also asks who signed it.
+        """
         if not self.session:
             return self.observer
         trace = _TRACE.fullmatch(self.session)
@@ -142,7 +184,7 @@ class Claim:
         """Everything except when it was learned, and where in the session."""
         return (self.entity, self.key, self.value, instant(self.at),
                 self.observer, self.ended, self.source, self.given, self.never,
-                self.session and self.voice, self.task)
+                self.session and self.voice, self.task, self.signed_by)
 
     def stamped(self) -> Claim:
         return self if self.observed_at else replace(self, observed_at=now())
@@ -157,6 +199,13 @@ class Claim:
         Readers that build context from an atom's value would take "no longer a
         river" for "a river", so the value now says so itself.
         """
+        shard = self._shard(plain, self.signed_by)
+        if self.signature:
+            shard.created_by = pubkey_thumbprint(public_key(self.signed_by))
+            shard.signature = self.signature
+        return shard
+
+    def _shard(self, plain: bool = False, signed_by: str | None = None) -> MemoryShard:
         # shard_id covers atoms, scope and origin but not meta. Every field is
         # therefore in the atom or origin, and from_shard re-derives the id.
         meta = {"at": self.at, "ended": self.ended, "observed_at": self.observed_at}
@@ -170,7 +219,8 @@ class Claim:
             value += f" (only when {worded(self.given)})" if self.given else ""
         if value != self.value:
             meta["value"] = self.value
-        came = {k: v for k, v in (("session", self.session), ("task", self.task)) if v}
+        came = {k: v for k, v in (
+            ("session", self.session), ("task", self.task), ("signed_by", signed_by)) if v}
         meta |= came
         # As JSON, because assumptions can contain any words, "and" and "is" included.
         condition = f", given {json.dumps(self.given, ensure_ascii=False)}," if self.given else ""
@@ -186,6 +236,7 @@ class Claim:
             scope=claims_scope(self.entity),
             origin=self.observer,
             decay_class=DecayClass.PERMANENT,
+            created_at=self.observed_at or now(),  # signed too, so it has to come out the same
             trace_ref=self.session if self.session and _TRACE.fullmatch(self.session) else None,
             meta=meta,
         )
@@ -195,7 +246,7 @@ class Claim:
         atom = shard.atoms[0]
         claim = cls(**{
             "entity": atom.entity or "", "key": atom.key or "", "value": atom.value or "",
-            "observer": shard.origin, "source": atom.source_ref, **shard.meta,
+            "observer": shard.origin, "source": atom.source_ref, "signature": shard.signature, **shard.meta,
         })
         if shard.shard_id not in (claim.id, claim.to_shard(plain=True).shard_id):
             raise ValueError(f"claim {shard.shard_id} does not match its own address")
