@@ -2,7 +2,9 @@
 
 import io
 import json
+import os
 import random
+from dataclasses import replace
 
 import pytest
 from click.testing import CliRunner
@@ -12,7 +14,9 @@ from spiritwriter.fabric.network import IntegrityError, NetworkUnavailable, Shar
 from spiritwriter.fabric.shard import AtomKind, MemoryShard, ShardAtom, generate_signing_keypair
 
 from nautilus_memory import Attribute, Claim, Folder, Nautilus, Schema, Signer
+from nautilus_memory import shell as shell_module
 from nautilus_memory.cli import main
+from nautilus_memory.schema import number
 from nautilus_memory.share import SCOPE
 
 KEYS = {n: generate_signing_keypair() for n in ("ann", "bob", "eve")}
@@ -285,3 +289,214 @@ def test_the_command_line(tmp_path):
     assert "make" in run("b", "surface", "build").output
     assert "claims fetched from a" in run("b", "log").output
     assert run("b", "fetch", "s3://bucket/x").exit_code != 0
+
+
+# ── claims meant to do harm ──────────────────────────────────────────
+
+RULES = Schema({**OPEN.attributes, "size": Attribute("one", "number")}, signers=SIGNED.signers)
+
+
+def stranger(hub, *said):
+    return hub.publish_manifest(ShardManifest(SCOPE, [hub.publish(x.to_shard()) for x in said]))
+
+
+def test_a_huge_number_cannot_freeze_a_place(pair):
+    a, b, hub = pair(RULES)
+    b.observe(c("5", key="size", sign=True))
+    b.fetch(hub, stranger(hub, c("1e9999999", "eve", key="size"), c("1e-9999999", "eve", key="size")))
+    b.observe(c("6", key="size", at="2026-02-01", sign=True))
+    assert "6" in [f.value for f in b.surface("build").facts]
+    b.migrate(b.schema)
+
+
+def test_numbers_keep_every_digit():
+    assert number("1.50") == number("1.5") == "1.5" and number("1e3") == "1000"
+    assert number("1e9999999") == "1e9999999" and number("1e999") == "1e999" and number("9" * 5000) == "9" * 5000
+    assert number("1" * 40) != number("1" * 39 + "2")
+
+
+def test_a_place_known_only_for_its_words_keeps_its_name(pair):
+    a, b, hub = pair(RULES)
+    b.observe(c("make", sign=True))
+    b.fetch(hub, stranger(hub, c("x", "eve", entity="Else", same_as="y")))
+    assert b.entities() == ["build", "else"] and b.surface("else").facts == ()
+    b.share(hub)
+    b.migrate(b.schema)
+
+
+def test_a_store_with_a_nameless_place_is_mended(tmp_path):
+    shell = Nautilus(tmp_path, OPEN)
+    shell.observe([c("make"), c("npm", entity="ops")])
+    shell.store.set_ref("surface/", shell.surface("ops").shard_id)
+    shell.store.delete_ref("surface/ops")
+    assert shell.entities() == ["build"]
+    shell.migrate(OPEN)
+    assert shell.entities() == ["build", "ops"] and shell.store.get_ref("surface/") is None
+
+
+def test_a_name_too_long_for_a_file_is_refused_and_the_rest_arrive(pair):
+    a, b, hub = pair(RULES)
+    got = b.fetch(hub, stranger(hub, *(c("x", "eve", entity=e) for e in ("a" * 300, "/" * 90, "zebra"))))
+    assert len(got.refused) == 2 and b.entities() == ["zebra"]
+    with pytest.raises(ValueError, match="too long"):
+        b.observe(c("x", entity="a" * 300))
+    b.observe(c("x", entity="\u6e2f" * 60))  # long, but it fits
+
+
+def test_whatever_cannot_be_worked_out_is_refused(pair, monkeypatch):
+    a, b, hub = pair(RULES)
+    b.observe(c("make", sign=True))
+    real = shell_module.reconcile
+
+    def picky(claims, schema):
+        claims = list(claims)
+        if any(x.value == "boom" for x in claims):
+            raise ArithmeticError
+        return real(claims, schema)
+    monkeypatch.setattr(shell_module, "reconcile", picky)
+    got = b.fetch(hub, stranger(hub, c("boom", "eve"), c("npm", "bob", sign=True)))
+    assert [x.value for x in got.new] == ["npm"] and len(got.refused) == 1
+    assert len(b.claims("build")) == 2
+
+
+@pytest.mark.parametrize("meta", [{"at": "0001-01-01T00:00:00+14:00"}, {"at": 3}, {"at": None}, {"given": 3},
+                                  {"given": {"a": []}}, {"session": []}, {"signed_by": "x"}, {"odd": 1}, {"value": 3}])
+def test_a_hand_made_claim_is_refused(pair, meta):
+    a, b, hub = pair()
+    shard = c("make").to_shard()
+    shard.meta.update(meta)
+    good = c("npm")
+    ref = hub.publish_manifest(ShardManifest(SCOPE, [hub.publish(shard), hub.publish(good.to_shard())]))
+    got = b.fetch(hub, ref, unsigned=True)
+    assert got.new == (good,) and len(got.refused) == 1
+
+
+nasty = st.sampled_from(["1e9999999", "-1e-999999", "nan", "sNaN", "Infinity", "9" * 5000, "the", ".", "'", "\u2019", "\x1b[2J",
+                         "\u0130", "\U0001f600", "a" * 500, "\u202e", "0", "-0"])
+dates = st.sampled_from(["0001-01-01", "9999-12-31", "0001-01-01T00:00:00+14:00", "9999-12-31T23:59:59-12:00", "2026-01-01"])
+
+
+@settings(max_examples=150, deadline=None)
+@given(st.lists(st.tuples(nasty, nasty, st.sampled_from(["size", "learning", "tool"]), dates, dates,
+                          st.sampled_from([{}, {"ended": True}, {"never": True}, {"same_as": "the"}]),
+                          st.sampled_from([(), (("size", "1e9999999"),)])), min_size=1, max_size=5))
+def test_no_claim_can_stop_a_store_from_working(tmp_path_factory, batch):
+    root = tmp_path_factory.mktemp("nasty")
+    shell, hub = Nautilus(root / "s", RULES), Folder(root / "hub")
+    shell.observe(c("make", sign=True))
+    said = []
+    for value, entity, key, at, seen, more, given in batch:
+        try:
+            said.append(Claim(entity, key, value, at, "eve", observed_at=seen, given=() if "same_as" in more else given, **more))
+        except (ValueError, OverflowError):
+            pass
+    shell.fetch(hub, stranger(hub, *said, *(replace(x, entity="build") for x in said)))
+    shell.fetch(hub, stranger(hub, *said))
+    shell.observe(c("make", at="2026-03-01", sign=True))
+    assert "make" in [f.value for f in shell.surface("build").facts]
+    for e in shell.entities():
+        shell.context(e), shell.due(e, "2026-03-02")
+    shell.credibility()
+    shell.share(hub)
+    shell.migrate(RULES)
+
+
+# ── folders in the real world ────────────────────────────────────────
+
+
+@pytest.mark.skipif(os.name == "nt", reason="unix permissions")
+def test_others_can_read_what_is_shared(pair):
+    a, b, hub = pair()
+    a.observe(c("make"))
+    old = os.umask(0o022)
+    try:
+        a.share(hub)
+    finally:
+        os.umask(old)
+    assert {oct(p.stat().st_mode & 0o777) for p in files(hub) + files(hub, "manifests")} == {"0o644"}
+    assert not list(hub.root.rglob("*.tmp"))
+
+
+def test_sharing_again_repairs_what_was_damaged(pair):
+    a, b, hub = pair()
+    a.observe(c("make"))
+    ref = a.share(hub)
+    for p in files(hub) + files(hub, "manifests"):
+        p.write_text("{")
+    assert a.share(hub) == ref and len(b.fetch(hub, ref, unsigned=True).new) == 1
+
+
+def test_deep_nesting_is_only_damage(pair):
+    a, b, hub = pair()
+    a.observe([c("make"), c("npm", at="2026-02-01")])
+    ref = a.share(hub)
+    files(hub)[0].write_text("[" * 200_000)
+    got = b.fetch(hub, ref, unsigned=True)
+    assert len(got.refused) == len(got.new) == 1
+
+
+def test_one_bad_list_does_not_hold_up_the_rest(pair, tmp_path):
+    a, b, hub = pair()
+    a.observe(c("make"))
+    a.share(hub)
+    for name, raw in (("0" * 64, "{"), ("f" * 64, "[" * 200_000)):
+        hub._write(hub._path("manifests", name), raw)
+    hub.publish_manifest(ShardManifest("\x1b[2J", []))
+    hub.publish_manifest(ShardManifest(SCOPE, [ShardLocation(3), ShardLocation("a")]))
+    run = lambda *x: CliRunner().invoke(main, ["--store", str(b.root), "fetch", str(hub.root), *x])
+    out = run("--unsigned")
+    assert out.exit_code == 0 and out.output.startswith("1 new\n") and "4 lists skipped" in out.output
+    for name in hub.manifests():
+        out = run(name, "--unsigned")
+        assert "\x1b" not in out.output and (out.exit_code == 0 or out.output.startswith("Error: "))
+
+
+def test_no_folder_is_not_an_empty_answer(tmp_path):
+    run = lambda where: CliRunner().invoke(main, ["--store", str(tmp_path / "s"), "fetch", str(where), "--unsigned"])
+    (tmp_path / "empty").mkdir()
+    assert "there is no folder" in run(tmp_path / "nowhere").output and run(tmp_path / "nowhere").exit_code == 1
+    assert "nothing has been shared" in run(tmp_path / "empty").output and run(tmp_path / "empty").exit_code == 1
+
+
+def test_a_list_of_nothing_does_not_fill_the_log(pair):
+    a, b, hub = pair()
+    ref = hub.publish_manifest(ShardManifest(SCOPE, [ShardLocation(f"{i:064x}") for i in range(500)]))
+    assert len(b.fetch(hub, ref, unsigned=True).missing) == 500
+    assert b.log.events() == []
+
+
+class Ipfs(Folder):
+    """Finds by address only what this machine put there, as spiritwriter's IPFS backend does."""
+
+    def __init__(self, root):
+        super().__init__(root)
+        self.mine = set()
+
+    def publish(self, shard):
+        super().publish(shard)
+        self.mine.add(shard.shard_id)
+        return ShardLocation(shard.shard_id, cid="Qm" + shard.shard_id)
+
+    def resolve(self, shard_id):
+        return super().resolve(shard_id) if shard_id in self.mine else None
+
+    def resolve_by_cid(self, cid):
+        path = self._path("shards", cid[2:])
+        if not path.exists():
+            raise NetworkUnavailable(cid)
+        return path.read_bytes()
+
+
+def test_ipfs_finds_what_another_machine_shared(pair):
+    a, b, hub = pair()
+    a.observe([c("make"), c("npm", at="2026-02-01")])
+    ref = a.share(Ipfs(hub.root))
+    one, two = files(hub)
+    raw = one.read_text()
+    one.unlink()
+    got = b.fetch(Ipfs(hub.root), ref, unsigned=True)
+    assert len(got.new) == len(got.missing) == 1
+    one.write_text(two.read_text())  # the wrong claim behind the address
+    assert len(b.fetch(Ipfs(hub.root), ref, unsigned=True).refused) == 1
+    one.write_text(raw)
+    assert len(b.fetch(Ipfs(hub.root), ref, unsigned=True).new) == 1

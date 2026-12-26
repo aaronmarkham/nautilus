@@ -123,7 +123,8 @@ ledgers is all a merge takes. There are no conflicts to resolve and no server to
 That is a grow-only set, the simplest kind of CRDT. Layers from elsewhere are refused, since
 taking someone's conclusions would skip the vote. The stores do need the same schema to agree,
 and the same signers, so a team should keep those in one place. They aren't sent along, because
-a list of who to trust shouldn't come from whoever wants to be on it.
+a list of who to trust shouldn't come from whoever wants to be on it. A ledger can't be
+unwritten, so a claim that makes `reconcile` fail would do so forever. Each is tried first.
 
 **The log explains, it doesn't decide.** Each decision is one event in a hash-chained
 Spiritwriter trace beside the store: what changed, and which claims did it. Layers never read

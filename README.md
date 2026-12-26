@@ -371,8 +371,9 @@ backends, such as S3 (`pip install "spiritwriter[s3]"`) or IPFS.
   `--unsigned`, which gives everyone in there a vote.
 - **Trust can be limited to some places:** `nautilus trust ops 3f9c... --about "deploy*"`.
   Anywhere else, that key is a stranger.
-- **Each claim is checked against its address.** One that was damaged or changed is refused and
-  the rest still arrive. One that hasn't turned up yet is reported, so fetch again later.
+- **Each claim is checked** against its address, and tried out before it is recorded. One that
+  was damaged, changed or can't be worked with is refused and the rest still arrive. One that
+  hasn't turned up yet is reported, so fetch again later.
 - **Nothing is encrypted.** Whoever can read the folder or bucket can read the claims, and there
   is no taking them back, so be choosy about what you share.
 

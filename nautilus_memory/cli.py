@@ -13,7 +13,7 @@ from spiritwriter.fabric.shard import generate_signing_keypair
 from nautilus_memory import Claim, Schema, Signer, Nautilus, demo
 from nautilus_memory.claims import shown, worded
 from nautilus_memory.schema import text
-from nautilus_memory.share import Folder
+from nautilus_memory.share import Folder, IntegrityError, NetworkTimeout, NetworkUnavailable
 from nautilus_memory.trust import REMEMBERS
 
 DEFAULT_STORE = Path.home() / ".nautilus"
@@ -25,8 +25,8 @@ class _Group(click.Group):
             return super().invoke(ctx)
         except KeyError as e:
             raise click.ClickException(f"nothing is recorded about {e.args[0]!r}") from e
-        except (ValueError, TypeError, LookupError) as e:
-            raise click.ClickException(str(e)) from e
+        except (ValueError, TypeError, LookupError, IntegrityError, NetworkUnavailable, NetworkTimeout) as e:
+            raise click.ClickException(shown(str(e))) from e
 
 
 @click.group(cls=_Group)
@@ -341,11 +341,26 @@ def fetch(store, where, refs, about, unsigned):
     shell, carrier = Nautilus(store), _carrier(where)
     if not refs and not isinstance(carrier, Folder):
         raise click.ClickException("give the ref that `nautilus share` printed")
-    got = [shell.fetch(carrier, ref, about or None, unsigned) for ref in refs or carrier.manifests()]
+    got, skipped = [], 0
+    for ref in refs:
+        got.append(shell.fetch(carrier, ref, about or None, unsigned))
+    if not refs:
+        if shell.schema.signers is None and not unsigned:
+            raise click.ClickException("this store trusts no one in particular. Run `nautilus trust` first, "
+                                       "or pass --unsigned to give everyone fetched a vote")
+        found = carrier.manifests()
+        if not found:
+            raise click.ClickException(f"nothing has been shared at {where!r}")
+        for ref in found:  # one that is damaged, or something else, must not hold up the rest
+            try:
+                got.append(shell.fetch(carrier, ref, about or None, unsigned))
+            except (IntegrityError, ValueError, LookupError):
+                skipped += 1
     click.echo(f"{sum(len(g.new) for g in got)} new")
     for what, n in (("without a trusted signature, so recorded without a vote", sum(len(g.unverified) for g in got)),
                     ("listed but not there yet", len({i for g in got for i in g.missing})),
-                    ("refused, as they were damaged or not claims", len({i for g in got for i in g.refused}))):
+                    ("refused, as they were damaged, not claims or unusable", len({i for g in got for i in g.refused})),
+                    ("lists skipped, as they were damaged or not of claims", skipped)):
         if n:
             click.echo(f"note: {n} {what}")
 

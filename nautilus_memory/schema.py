@@ -30,7 +30,7 @@ import unicodedata
 from fnmatch import fnmatchcase
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
-from decimal import Decimal, InvalidOperation
+from decimal import Context, Decimal, InvalidOperation
 from fractions import Fraction
 from typing import TYPE_CHECKING, Any
 
@@ -64,7 +64,13 @@ def number(value: str) -> str:
         return raw
     if not parsed.is_finite():
         return raw
-    return "0" if parsed == 0 else format(parsed.normalize(), "f")
+    if parsed == 0:
+        return "0"
+    # Past this it is not a number anyone means, and writing out the zeros of
+    # "1e9999999" would take all day. Compare it as it was written.
+    if abs(parsed.adjusted()) > 100 or len(parsed.as_tuple().digits) > 100:
+        return raw
+    return format(parsed.normalize(Context(prec=100)), "f")
 
 
 _SHORT = [(r"\bwon't\b", "will not"), (r"\bcan't\b", "can not"), (r"\bcannot\b", "can not"), (r"n't\b", " not")]

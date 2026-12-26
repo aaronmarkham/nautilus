@@ -42,6 +42,12 @@ if TYPE_CHECKING:
 _REF = "surface/"
 
 
+def _fits(entity: str) -> bool:
+    """Can the name be a file name? The surface of a place is a file named after it."""
+    cost = lambda ch: 3 if ord(ch) < 32 or ch in '<>:"/\\|?*%' else len(ch.encode("utf-8"))
+    return sum(map(cost, text(entity))) <= 200
+
+
 class SchemaMismatch(ValueError):
     """The store was built with a different schema. See :meth:`Nautilus.migrate`."""
 
@@ -212,6 +218,9 @@ class Nautilus:
         """
         self._reload_schema()
         given = [claims] if isinstance(claims, Claim) else list(claims)
+        for c in given:
+            if not _fits(c.entity):
+                raise ValueError(f"the name {c.entity[:40]!r}... is too long to keep")
         incoming = [c.signed(key) if key else c.stamped() for c in given]
         dated = {id(new) for old, new in zip(given, incoming) if old.observed_at is not None}
         by_entity: dict[str, list[Claim]] = defaultdict(list)
@@ -249,6 +258,25 @@ class Nautilus:
             undeclared += [(timeline.entity, key) for key in timeline.undeclared]
         return Report(tuple(Verdict(c, kinds[id(c)]) for c in incoming), tuple(undeclared),
                       tuple(c for c in incoming if not self.schema.voice(c)[1]))
+
+    def _unusable(self, entity: str, ledger: list[Claim], batch: list[Claim]) -> set[str]:
+        """Claims that would leave a place impossible to work out, found before any is recorded."""
+        if not _fits(entity):
+            return {c.id for c in batch}
+
+        def works(claims: list[Claim]) -> bool:
+            try:
+                reconcile([*ledger, *claims], self.schema)
+                return True
+            except Exception:  # whatever it is, recording it would make it permanent
+                return False
+        if works(batch):
+            return set()
+        kept: list[Claim] = []
+        for c in batch:
+            if works([*kept, c]):
+                kept.append(c)
+        return {c.id for c in batch} - {c.id for c in kept}
 
     def _absorbed(self, entity: str, ledger: list[Claim], new: list[Claim]) -> Timeline:
         """Rebuild a place that just gained claims, and log what that changed."""
@@ -296,9 +324,17 @@ class Nautilus:
         have = {i for claims in ledgers.values() for c in claims for i in c.ids()}
         only = None if entities is None else {text(e) for e in entities}
         manifest, new, missing, refused = collect(carrier, ref, have, only)
-        if new or missing or refused:
-            self.log.add("claims_fetched", ref=ref, publisher=manifest.publisher_id, new=len(new),
-                         missing=missing, refused=refused)
+        places: dict[str, list[Claim]] = defaultdict(list)
+        for c in new:
+            places[text(c.entity)].append(c)
+        unusable: set[str] = set()
+        for entity, batch in places.items():
+            unusable |= self._unusable(entity, ledgers.get(entity, []), batch)
+        new = [c for c in new if c.id not in unusable]
+        refused = sorted([*refused, *unusable])
+        if new or refused:  # counts and a few examples, as a list can be as long as its author likes
+            self.log.add("claims_fetched", ref=ref, publisher=str(manifest.publisher_id)[:200], new=len(new),
+                         missing=len(missing), refused=len(refused), for_example=refused[:3])
         for c in new:
             self.store.put(c.to_shard())
         # Places whose claims were all here already too, in case the last fetch was
@@ -332,8 +368,11 @@ class Nautilus:
     def migrate(self, schema: Schema) -> None:
         """Adopt a schema and rebuild every place under it."""
         self.schema = schema
-        for entity in self.entities():
-            self.rebuild(entity)
+        self.store.delete_ref(_REF)  # older versions could leave one with no name
+        # Go by the claims, so that a place whose surface was never written gets one.
+        for scope in self.store.list_scopes():
+            if scope.startswith(claims_scope("")) and _fits(entity := scope[len(claims_scope("")):]) and self.claims(entity):
+                self.rebuild(entity)
         self._save_schema()  # last, so an interrupted migration can be rerun
         self.log.add("rules_changed", rules=RULES, schema=self.schema.to_dict())
 
@@ -366,7 +405,7 @@ class Nautilus:
     # ── reading ──────────────────────────────────────────────────────
 
     def entities(self) -> list[str]:
-        return [name[len(_REF):] for name in self.store.list_refs(_REF)]
+        return [name[len(_REF):] for name in self.store.list_refs(_REF) if name != _REF]
 
     def claims(self, entity: str) -> list[Claim]:
         """Everything anyone said about it. The full record, not a cheap read."""
