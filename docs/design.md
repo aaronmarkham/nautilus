@@ -121,9 +121,10 @@ when it is made, so a signed claim that exists is genuine.
 
 **No signature, no vote, but still a voice.** Refusing unsigned claims would lose evidence and
 empty every existing store the day signing is turned on. So they are kept, shown as
-unverified, and can raise a question. They can't answer one: what trusted voices bury is the
-same with or without them, which is tested on random histories. The cost is that a stranger
-can still flag a fact as disputed.
+unverified, and can raise a question. They can't answer one. Trusted claims are reconciled on
+their own first, as if nobody else had spoken, and strangers' claims are laid on top. So when
+a trusted fact began, whether it ended and why are the same with or without them, by
+construction. The cost is that a stranger can still flag a fact as disputed.
 
 **One key, one voice, unless it runs the sessions.** An agent that holds a key could name any
 number of sessions, so sessions count only when the key is trusted to vouch for them. Handing

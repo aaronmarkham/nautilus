@@ -183,6 +183,15 @@ def test_the_trust_list_is_checked():
             Signer(bad)
 
 
+def test_a_denial_aimed_at_a_stranger_is_not_held_against_a_trusted_claim():
+    stranger = c("river", "1890-01-01", "x", key="has")
+    said = [mine("river", "1890-01-01", "ann", key="has", ended=True, source="photo 1"),
+            mine("river", "1890-01-02", "cat", key="has"),
+            mine("river", "1890-01-03", "bob", key="has", ended=True, source="photo 2")]
+    assert on_top(*said) == on_top(stranger, *said) == ["river"]
+    assert on_top(stranger, said[0], said[2]) == []  # the stranger's claim can still be buried
+
+
 claims = st.lists(st.builds(
     lambda v, day, who, key, kind, source, signed: c(
         v, f"2026-01-{day:02d}", who, key=key, by=who if signed else None,
@@ -205,18 +214,16 @@ def test_only_trusted_voices_settle_anything(batch, rng):
 
 @settings(max_examples=250, deadline=None)
 @given(claims)
-def test_unverified_claims_never_bury_what_would_have_stood(batch):
-    signed = [x for x in batch if x.signed_by]
-    alone = {(f.key, f.canonical) for f in reconcile(signed, S).facts if f.end is None}
-    timeline = reconcile(batch, S)
-    assert alone <= {(f.key, f.canonical) for f in timeline.facts if f.end is None}
-    # And what the signed claims buried is the same, and no more.
-    sank = lambda facts: {(f.key, f.canonical, f.end, f.closed_by, f.closed_by_whom) for f in facts
-                          if f.closed_by in ("ended", "replaced") and f.agreement}
-    assert sank(timeline.facts) == sank(reconcile(signed, S).facts)
-    # Something they took back stays only if a stranger also claims it, marked as unverified.
-    back = {(f.key, f.value) for f in timeline.facts if not f.agreement} | {(s.key, s.value) for s in timeline.struck}
-    assert {(s.key, s.value) for s in reconcile(signed, S).struck} <= back
+def test_strangers_never_change_what_trusted_voices_settled(batch):
+    """When it began, whether it ended, why, and who by: the same as if nobody else had spoken."""
+    settled = lambda t: ([(f.key, f.renderings, f.start, f.end, f.closed_by, f.closed_by_whom, f.replaced_by, f.agreement)
+                          for f in t.facts if f.agreement], [s for s in t.struck if "[" not in "".join(s.claimed_by)])
+    alone, together = reconcile([x for x in batch if x.signed_by], S), reconcile(batch, S)
+    assert settled(alone) == settled(together)
+    assert set(together.verdicts) == {x.id for x in batch}
+    for f in together.facts:  # no value is on record twice at once
+        assert not [g for g in together.facts if g is not f and (g.key, g.canonical) == (f.key, f.canonical)
+                    and g.start < (f.end or "9") and f.start < (g.end or "9")]
 
 
 # ── from the command line ────────────────────────────────────────────

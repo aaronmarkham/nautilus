@@ -179,7 +179,6 @@ class _Held:
     observers: set[str]
     last_seen: str
     disputes: list[tuple[str, str | None]] = field(default_factory=list)
-    vouched: bool = False  # backed at some point by someone with a vote
     unverified: set[str] = field(default_factory=set)
     tasks: dict[str, set[str]] = field(default_factory=lambda: defaultdict(set))  # voice -> tasks
 
@@ -255,9 +254,8 @@ class _Track:
         self.left: dict[str, set[str]] = defaultdict(set)  # who took a proposal back
         self.verdicts: dict[str, Kind] = {}
         # Who backs each value, who says it ended, and when they last said so.
-        # While a question is open between those with a vote: when it opened, and
-        # what was already there. Claims without a vote flag, but open nothing.
-        self.question = False
+        # While a question is open: when it opened, and what was already there.
+        self.unsettled = False
         self.opened_at: datetime | None = None
         self.backers: dict[str, _Votes] = defaultdict(dict)
         self.enders: dict[str, _Votes] = defaultdict(dict)
@@ -323,8 +321,7 @@ class _Track:
 
     def _counted(self, votes: _Votes) -> _Votes:
         """Votes that count: cast since the question opened, or still fresh."""
-        return {who: v for who, v in votes.items() 
-                if (self.opened_at and v.seen >= self.opened_at) or self._fresh(v.seen)}
+        return {who: v for who, v in votes.items() if v.seen >= self.opened_at or self._fresh(v.seen)}
 
     def _ends(self, canonical: str) -> bool:
         """Is there enough to say it's over, without saying what came next?"""
@@ -353,19 +350,14 @@ class _Track:
         return self.schema.attribute(self.key).needed(
             _votes({who: v for who, v in self.backers[canonical].items() if self._fresh(v.seen)}))
 
-    def _take_sides(self, asserted: _Side, ended: _Side, now: datetime, votes: bool) -> None:
+    def _take_sides(self, asserted: _Side, ended: _Side, now: datetime) -> None:
         """Record where each observer stands. Only their latest word counts."""
         stood = {v: dict(votes) for v, votes in self.backers.items()}
-
-        def vouched(canonical: str) -> bool:
-            return canonical in self.held and self.held[canonical].vouched
 
         def leave(canonical: str, observer: str) -> None:
             if self.backers[canonical].pop(observer, None):
                 self.left[canonical].add(observer)
-                # Someone without a vote can neither keep a proposal alive nor end it.
-                if votes and not any(v.counts for v in self.backers[canonical].values()) or (
-                        not self.backers[canonical] and not vouched(canonical)):
+                if not self.backers[canonical]:
                     self.abandoned.add(canonical)
 
         for canonical, claims in ended.items():
@@ -390,8 +382,7 @@ class _Track:
                     if same_voice(self._name(c)) == observer:
                         _cast(self.backers[canonical], observer, c, now, self._votes(c),
                               stood.get(canonical, {}).get(observer))
-                if votes or not vouched(canonical):
-                    self.abandoned.discard(canonical)
+                self.abandoned.discard(canonical)
 
     def step(self, group: list[Claim]) -> None:
         """Advance to one instant.
@@ -413,16 +404,15 @@ class _Track:
             side = ended if c.ended else asserted
             side[self.schema.canonical(self.key, c.value)].append(c)
 
-        if votes and not self.question:
+        if not self.unsettled:
             self.opened_at = now
-            self.incumbents = {v for v, h in self.held.items() if h.vouched}
+            self.incumbents = set(self.held)
             self.left = defaultdict(set)
             self.abandoned = set()
-        self._take_sides(asserted, ended, now, votes)
+        self._take_sides(asserted, ended, now)
         disputed = len(asserted) > 1 or bool(asserted.keys() & ended.keys())
         # Everyone who proposed these has since changed their mind.
-        withdrawn = {v for v in self.abandoned - self.incumbents - set(asserted)
-                     if votes or not (v in self.held and self.held[v].vouched)}
+        withdrawn = self.abandoned - self.incumbents - set(asserted)
         before = set(self.held)
 
         for canonical in ended:
@@ -448,7 +438,6 @@ class _Track:
                         h.unverified.add(self.names[who])
             elif self._plain(h.renderings[-1][1]) != self._plain(wording):
                 h.renderings.append((when, wording))
-            self.held[canonical].vouched |= votes
 
         sank = decided = False
         for canonical in sorted(withdrawn & set(self.held)):
@@ -468,11 +457,8 @@ class _Track:
                 self._finish(other, when, "replaced", winner)
                 sank = True
 
-        doubts = [v for held in self.held for v in self._counted(self.enders[held]).values()]
-        unsettled = not decided and (disputed or len(self.held) > 1 or bool(doubts))
-        if votes:
-            self.question = unsettled and (disputed or sum(h.vouched for h in self.held.values()) > 1
-                                           or any(v.counts for v in doubts))
+        self.unsettled = not decided and (
+            disputed or len(self.held) > 1 or any(self._counted(self.enders[v]) for v in self.held))
 
         for canonical, claims in ended.items():
             kind = (Kind.CONTESTED if canonical in asserted else Kind.UNMATCHED if canonical not in before
@@ -489,7 +475,7 @@ class _Track:
                 elif i == 0 and sank:
                     kind = Kind.EVENT
                 elif i == 0 and canonical in opened:
-                    kind = Kind.PENDING if unsettled else Kind.EVENT
+                    kind = Kind.PENDING if self.unsettled else Kind.EVENT
                 elif plain in h.wordings:
                     kind = Kind.RESTATEMENT
                 else:
@@ -502,7 +488,7 @@ class _Track:
                     h.unverified.add(self._name(c))
                 self.verdicts[c.id] = kind
 
-        if unsettled:
+        if self.unsettled:
             self._flag(when)
         else:
             self._settle(when)
@@ -642,8 +628,67 @@ def reconcile(claims: Iterable[Claim], schema: Schema) -> Timeline:
     ordered = [c for _, c in sorted(unique.items(), key=lambda kv: (instant(kv[1].at), kv[0]))]
     if len({text(c.entity) for c in ordered}) > 1:
         raise ValueError("reconcile takes claims about one entity at a time")
-    entity = min((c.entity for c in ordered), default="")
+    trusted = [c for c in ordered if schema.voice(c)[1]]
+    everyone = _timeline(ordered, schema)
+    if not trusted or len(trusted) == len(ordered):
+        return everyone
+    return _overlay(_timeline(trusted, schema), everyone, schema)
 
+
+def _overlay(trusted: Timeline, everyone: Timeline, schema: Schema) -> Timeline:
+    """What trusted voices settled, with strangers' claims laid on top.
+
+    The trusted timeline is worked out as if nobody else had spoken, and is
+    taken as it is. Strangers can only add a value nobody trusted holds, or put
+    a mark on one that they do. So whatever they say, they cannot change when a
+    trusted fact began, whether it ended, or why.
+    """
+    place = lambda x: (text(x.key), schema.canonical(x.key, x.value), x.given)
+    seen: dict[tuple, list[Fact]] = defaultdict(list)
+    for f in everyone.facts:
+        seen[place(f)].append(f)
+    known = {place(f) for f in trusted.facts}
+
+    facts = [f for f in everyone.facts if not f.agreement and not any(
+        _overlaps(f, t) for t in trusted.facts if place(t) == place(f))]
+    for f in trusted.facts:
+        near = [m for m in seen[place(f)] if _overlaps(f, m)]
+        strangers = {o for m in near for o in m.unverified}
+        facts.append(replace(
+            f, unverified=tuple(sorted(strangers)), observers=tuple(sorted({*f.observers, *strangers})),
+            doubted_by=tuple(sorted({*f.doubted_by, *(o for m in near for o in m.doubted_by)})),
+            disputes=_joined([d for x in (f, *near) for d in x.disputes], f)))
+    facts.sort(key=lambda f: (text(f.key), instant(f.start), f.canonical, f.given))
+
+    struck = [*trusted.struck, *(s for s in everyone.struck if place(s) not in known | set(map(place, trusted.struck)))]
+    struck.sort(key=lambda x: (text(x.key), instant(x.start), x.value, x.given))
+    verdicts = everyone.verdicts | {i: k for i, k in trusted.verdicts.items() if k is not Kind.UNMATCHED}
+    return Timeline(everyone.entity, tuple(facts), verdicts, _undeclared(facts, schema), tuple(struck))
+
+
+def _overlaps(a: Fact, b: Fact) -> bool:
+    return (a.end is None or instant(b.start) < instant(a.end)) and (
+        b.end is None or instant(a.start) < instant(b.end))
+
+
+def _joined(disputes: list[tuple[str, str | None]], f: Fact) -> tuple[tuple[str, str | None], ...]:
+    """Dispute spans that touch a fact, trimmed to it, with overlapping ones run together."""
+    out: list[tuple[str, str | None]] = []
+    for a, b in sorted(set(disputes), key=lambda d: instant(d[0])):
+        a = max(a, f.start, key=instant)
+        if (f.end and instant(a) >= instant(f.end)) or (b and instant(b) <= instant(a)):
+            continue
+        if f.end and b and instant(b) > instant(f.end):
+            b = None  # still unsettled when the fact ended
+        if out and (out[-1][1] is None or instant(a) <= instant(out[-1][1])):
+            last = out.pop()
+            a, b = last[0], None if last[1] is None or b is None else max(last[1], b, key=instant)
+        out.append((a, b))
+    return tuple(out)
+
+
+def _timeline(ordered: list[Claim], schema: Schema) -> Timeline:
+    entity = min((c.entity for c in ordered), default="")
     stated = [c for c in ordered if not c.never]
     corrections = [c for c in ordered if c.never]
     struck: tuple[Struck, ...] = ()
@@ -659,9 +704,12 @@ def reconcile(claims: Iterable[Claim], schema: Schema) -> Timeline:
             schema.voice(c)[0] for c, canonical in doubts if text(c.key) == text(f.key)
             and c.given == f.given and canonical == f.canonical and f.held_at(c.at)}))) for f in facts]
 
+    return Timeline(entity, tuple(facts), verdicts, _undeclared(facts, schema), struck)
+
+
+def _undeclared(facts: Iterable[Fact], schema: Schema) -> tuple[str, ...]:
     current: dict[tuple[str, Given], int] = defaultdict(int)
     for f in facts:
         if f.end is None:
             current[f.key, f.given] += 1
-    undeclared = sorted({k for (k, _), n in current.items() if n > 1 and not schema.declared(k)})
-    return Timeline(entity, tuple(facts), verdicts, tuple(undeclared), struck)
+    return tuple(sorted({k for (k, _), n in current.items() if n > 1 and not schema.declared(k)}))
