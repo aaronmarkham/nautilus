@@ -49,7 +49,7 @@ from nautilus_memory.schema import Attribute, Schema, text
 
 # Bump when the same claims would give different layers. Stores built under
 # older rules rebuild themselves when opened.
-RULES = 10
+RULES = 11
 
 
 class Kind(str, Enum):
@@ -84,6 +84,7 @@ class Fact:
     unverified: tuple[str, ...] = ()          # observers whose word got no vote
     unverified_since: str | None = None       # strangers had it from here, before anyone trusted did
     kind: str = "fact"                        # what sort of thing it is, see schema.KINDS
+    independent: int | None = None            # voices once shared sources count as one, if that is fewer
     shared_task: str | None = None            # set if every voice behind it was on this one task
 
     @property
@@ -94,6 +95,11 @@ class Fact:
     def agreement(self) -> int:
         """How many distinct observers whose word counts have ever backed this."""
         return len({same_voice(o) for o in self.observers} - {same_voice(o) for o in self.unverified})
+
+    @property
+    def voices(self) -> int:
+        """Like ``agreement``, but people who cite the same source are one voice."""
+        return self.agreement if self.independent is None else self.independent
 
     @property
     def contested(self) -> bool:
@@ -128,6 +134,7 @@ class Fact:
             **({"unverified": list(self.unverified)} if self.unverified else {}),
             **({"unverified_since": self.unverified_since} if self.unverified_since else {}),
             **({"kind": self.kind} if self.kind != "fact" else {}),
+            **({"independent": self.independent} if self.independent is not None else {}),
             **({"shared_task": self.shared_task} if self.shared_task else {}),
         }
 
@@ -189,6 +196,11 @@ class _Held:
     disputes: list[tuple[str, str | None]] = field(default_factory=list)
     unverified: set[str] = field(default_factory=set)
     tasks: dict[str, set[str]] = field(default_factory=lambda: defaultdict(set))  # voice -> tasks
+    votes: dict[str, _Vote] = field(default_factory=dict)   # everyone who ever backed it
+
+    def independent(self) -> int | None:
+        voices = _votes(self.votes)
+        return voices if voices < sum(v.counts for v in self.votes.values()) else None
 
     def shared_task(self) -> str | None:
         """The task every voice was on, if there are several and they share one."""
@@ -303,7 +315,7 @@ class _Track:
             disputes=tuple(h.disputes), last_seen=h.last_seen, given=self.given,
             replaced_by=self.held[by].renderings[-1][1] if by else None, closed_by_whom=whom,
             kind=self.schema.attribute(self.key).kind,
-            unverified=tuple(sorted(h.unverified)), shared_task=h.shared_task(),
+            unverified=tuple(sorted(h.unverified)), shared_task=h.shared_task(), independent=h.independent(),
         ))
 
     def _plain(self, value: str) -> str:
@@ -441,11 +453,12 @@ class _Track:
                 # Anyone who proposed it before it took hold still stands behind it.
                 for who, v in self._counted(self.backers[canonical]).items():
                     h.observers.add(self.names[who])
+                    h.votes[who] = v
                     if v.counts:
                         h.tasks[who] |= v.tasks
                     else:
                         h.unverified.add(self.names[who])
-            elif self._plain(h.renderings[-1][1]) != self._plain(wording):
+            elif self._plain(h.renderings[-1][1]) != self._plain(wording) and not self.schema.reworded(self.key, wording):
                 h.renderings.append((when, wording))
 
         sank = decided = False
@@ -491,6 +504,7 @@ class _Track:
                     kind = Kind.SUBSTITUTION
                 h.wordings.add(plain)
                 h.observers.add(self._name(c))
+                _cast(h.votes, same_voice(self._name(c)), c, now, self._votes(c))
                 if self._votes(c):
                     h.tasks[same_voice(self._name(c))] |= {text(c.task)} if c.task else set()
                 else:
@@ -655,41 +669,114 @@ def linked(claims: Iterable[Claim], schema: Schema) -> tuple[Schema, dict[str, K
     """Read the claims about which values mean the same.
 
     Returns the schema with the agreed ones treated as one value, and a verdict
-    for each such claim. A pair is agreed when a quorum of voices says so and
-    more say so than deny it. Meaning isn't dated, so only each voice's latest
-    word counts. What means the same as the same thing means the same.
+    for each such claim. A pair is agreed when more voices say so than deny it,
+    and they are enough to sink whatever the join puts at risk. That is the lesser
+    side, which goes from view. If anyone says that one of the two is over or
+    wrong, it is the better side as well, since that denial would now be about both.
+    Where only one value holds at a time, it is also any rival that the two could
+    replace together but not apart.
+
+    What means the same as the same thing means the same, so each side is
+    everything already joined to it. Meaning isn't dated, so only each voice's
+    latest word on a pair counts.
     """
+    claims = list(claims)
     pairs: dict[tuple[str, str, str], list[Claim]] = defaultdict(list)
     for c in claims:
         if c.same_as:
             a, b = sorted((schema.canonical(c.key, c.value), schema.canonical(c.key, c.same_as)))
             pairs[text(c.key), a, b].append(c)
-    verdicts: dict[str, Kind] = {}
-    root: dict[tuple[str, str], str] = {}
+    if not pairs:
+        return schema, {}
+    backers, denied = _support(claims, schema)
+    group = {(key, v): {v} for key, a, b in pairs for v in (a, b)}
 
-    def find(key: str, value: str) -> str:
-        while root.get((key, value), value) != value:
-            value = root[key, value]
-        return value
-
-    for (key, a, b), members in sorted(pairs.items(), key=lambda kv: kv[0]):
+    ruled = []
+    for (key, a, b), members in pairs.items():
         sides: dict[bool, _Votes] = {True: {}, False: {}}
         for c in sorted(members, key=lambda c: (_learned(c), not (c.ended or c.never), c.id)):
             name, counts = schema.voice(c)
             yes, who = not (c.ended or c.never), same_voice(name)
             sides[not yes].pop(who, None)
             _cast(sides[yes], who, c, _learned(c), counts)
-        agreed = a != b and _votes(sides[True]) >= schema.attribute(key).quorum and \
-            _votes(sides[True]) > _votes(sides[False])
+        ruled.append((_votes(sides[True]), _votes(sides[False]), key, a, b, members))
+
+    verdicts: dict[str, Kind] = {}
+    for yes, no, key, a, b, members in sorted(ruled, key=lambda r: (-r[0], r[2:5])):  # best supported first
+        one, other, attribute = group[key, a], group[key, b], schema.attribute(key)
+        agreed = a != b and yes > no and yes >= attribute.quorum
+        if agreed and one is not other:
+            strength = lambda side: _strength([votes for v in side for votes in backers.get((key, v), ())])
+            behind = [strength(one), strength(other)]
+            risk = max if any((key, v) in denied for v in one | other) else min
+            stake = [risk(behind)]
+            if attribute.holds == "one":
+                # Together they may be enough to replace a rival that neither could alone.
+                rivals = {id(side): side for k, v in backers if k == key and v not in one | other
+                          for side in [group.get((key, v)) or {v}]}.values()
+                stake += [n for n in map(strength, rivals)
+                          if max(behind) < attribute.needed(n) <= strength(one | other)]
+            agreed = yes >= attribute.needed(max(stake))
+            if agreed:
+                one |= other
+                for v in other:
+                    group[key, v] = one
         for c in members:
             won = agreed != (c.ended or c.never)
             verdicts[c.id] = Kind.UNMATCHED if a == b else Kind.SUBSTITUTION if agreed and won else Kind.PENDING
-        if agreed:
-            first, second = sorted((find(key, a), find(key, b)))
-            root[key, second] = first
-    if not root:
-        return schema, verdicts
-    return schema.saying({(key, value): find(key, value) for key, value in root}), verdicts
+    # Known by whatever most people call it.
+    known = {(key, v): min(side, key=lambda x: (-_strength(backers.get((key, x), ())), x))
+             for (key, v), side in group.items() if len(side) > 1}
+    return schema.saying(known) if known else schema, verdicts
+
+
+def _support(claims: list[Claim], schema: Schema) -> tuple[dict[tuple[str, str], list[_Votes]], set[tuple[str, str]]]:
+    """Who stands behind each value in each state, however long ago they spoke, and what is denied.
+
+    Someone who saw it in one state and not in another still stands behind it.
+    """
+    latest: dict[tuple, tuple[bool, _Votes]] = {}
+    for c in sorted((c for c in claims if not c.same_as), key=lambda c: (_learned(c), c.ended or c.never, c.id)):
+        name, counts = schema.voice(c)
+        if not counts:
+            continue
+        who, place = same_voice(name), (text(c.key), schema.canonical(c.key, c.value))
+        against = c.ended or c.never
+        was = latest.get((place, who, c.given))
+        votes: _Votes = dict(was[1]) if was and was[0] == against else {}
+        _cast(votes, who, c, _learned(c), True)
+        latest[place, who, c.given] = against, votes
+    states: dict[tuple, _Votes] = defaultdict(dict)
+    denied = set()
+    for (place, _, given), (against, votes) in latest.items():
+        if against:
+            denied.add(place)
+        else:
+            states[place, given].update(votes)
+    backers: dict[tuple[str, str], list[_Votes]] = defaultdict(list)
+    for (place, _), votes in states.items():
+        backers[place].append(votes)
+    return dict(backers), denied
+
+
+def _strength(sides: Iterable[_Votes]) -> int:
+    """How many voices these add up to.
+
+    Never fewer than the strongest of them. Someone who saw it for themselves
+    once is not less of a witness for having cited a survey about another state.
+    """
+    sides = list(sides)
+    return max([_votes(_together(sides)), *map(_votes, sides)])
+
+
+def _together(sides: Iterable[_Votes]) -> _Votes:
+    """Everyone on any of these sides, each as one voice with all their sources."""
+    out: _Votes = {}
+    for votes in sides:
+        for who, v in votes.items():
+            had = out.get(who, v)
+            out[who] = _Vote(max(had.seen, v.seen), had.sources | v.sources, had.tasks | v.tasks, had.counts or v.counts)
+    return out
 
 
 def _overlay(trusted: Timeline, everyone: Timeline, strangers: set[str], schema: Schema) -> Timeline:

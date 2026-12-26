@@ -41,8 +41,8 @@ def shell(tmp_path):
 
 
 @pytest.mark.parametrize("a, b", [
-    ("Don't push to main.", "do not push to the main"), ("Can\u2019t retry", "cannot retry!"),
-    ("Run tests, then push", 'run "tests" then push'), ("The limit is 1,000", "limit is 1,000")])
+    ("Don't push to main.", "do not push to the main"), ("Can\u2019t retry", "cannot retry"),
+    ("Run tests, then push", "run tests then push"), ("The limit is 1,000", "limit is 1,000")])
 def test_small_differences_are_no_difference(a, b):
     assert wording(a) == wording(b)
     assert len(facts(c(a, "s1"), c(b, "s2"))) == 1

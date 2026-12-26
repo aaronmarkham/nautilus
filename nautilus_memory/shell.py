@@ -16,11 +16,12 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import os
 import tempfile
 import time
 from collections import Counter, defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Callable, Iterable, Iterator, Mapping
 
@@ -40,6 +41,7 @@ if TYPE_CHECKING:
     from nautilus_memory.framings import Survey
 
 _REF = "surface/"
+logger = logging.getLogger(__name__)
 
 
 def _fits(entity: str) -> bool:
@@ -143,7 +145,7 @@ def _notes(f: Fact) -> list[str]:
         notes.append(f"held {f.start} to {f.end}")
     elif f.contested:
         notes.append("disputed")
-    if f.kind != "fact" and f.end is None and f.agreement == 1:
+    if f.kind != "fact" and f.end is None and f.voices == 1:
         notes.append("one voice so far")
     notes += ["unverified"] if f.unverified and not f.agreement else []
     notes += ["may never have been true"] if f.doubted_by else []
@@ -190,7 +192,11 @@ class Nautilus:
                     "one and call migrate(new_schema) to rebuild its layers")
             self.schema = saved
             if raw.get("rules") != RULES:
-                self.migrate(saved)
+                with self.store._index_lock():
+                    raw = json.loads(self._schema_path.read_text("utf-8"))
+                    self.schema = Schema.from_dict(raw)
+                    if raw.get("rules") != RULES:  # nobody did it while we waited
+                        self.migrate(self.schema)
         else:
             self.schema = schema or Schema()
             self._save_schema()
@@ -230,11 +236,23 @@ class Nautilus:
         kinds: dict[int, Kind] = {}
         undeclared: list[tuple[str, str]] = []
         for entity, batch in by_entity.items():
+            timeline = self._record(entity, batch, dated, kinds)
+            undeclared += [(timeline.entity, key) for key in timeline.undeclared]
+        return Report(tuple(Verdict(c, kinds[id(c)]) for c in incoming), tuple(undeclared),
+                      tuple(c for c in incoming if not self.schema.voice(c)[1]))
+
+    def _record(self, entity: str, batch: list[Claim], dated: set[int], kinds: dict[int, Kind]) -> Timeline:
+        # Held from reading the ledger to writing the log, so that what the log
+        # puts down to these claims isn't the work of another process.
+        with self.store._index_lock():
+            self._reload_schema()   # it may have changed while we waited
             earliest: dict[tuple, str] = {}
             ledger = self.claims(entity)
             known = {c.id for c in ledger}
-            corrected = {(text(c.key), self.schema.canonical(c.key, c.value))
-                         for c in ledger + batch if c.never}
+            schema, _ = linked(ledger + batch, self.schema)
+            corrected = {(text(c.key), schema.canonical(c.key, c.value)) for c in ledger + batch if c.never and not c.same_as}
+            pair = lambda c: (text(c.key), frozenset(self.schema.canonical(c.key, v) for v in (c.value, c.same_as)))
+            unlinked = {pair(c) for c in ledger + batch if c.same_as and (c.never or c.ended)}
             for c in ledger:
                 seen = earliest.get(c.said())
                 if seen is None or instant(c.observed_at) < instant(seen):
@@ -244,7 +262,8 @@ class Nautilus:
                 # The same observer repeating itself is already on record. But a
                 # new sighting, dated by the caller or following a correction, is
                 # new evidence even when the words are the same.
-                evidence = id(c) in dated or (text(c.key), self.schema.canonical(c.key, c.value)) in corrected
+                evidence = id(c) in dated or (
+                    pair(c) in unlinked if c.same_as else (text(c.key), schema.canonical(c.key, c.value)) in corrected)
                 if c.id in known or (
                         not evidence and seen is not None and instant(seen) <= instant(c.observed_at)):
                     kinds[id(c)] = Kind.RESTATEMENT
@@ -255,9 +274,7 @@ class Nautilus:
             for c in batch:
                 if id(c) not in kinds:
                     kinds[id(c)] = timeline.verdicts[c.id]
-            undeclared += [(timeline.entity, key) for key in timeline.undeclared]
-        return Report(tuple(Verdict(c, kinds[id(c)]) for c in incoming), tuple(undeclared),
-                      tuple(c for c in incoming if not self.schema.voice(c)[1]))
+            return timeline
 
     def _unusable(self, entity: str, ledger: list[Claim], batch: list[Claim]) -> set[str]:
         """Claims that would leave a place impossible to work out, found before any is recorded."""
@@ -335,8 +352,6 @@ class Nautilus:
         if new or refused:  # counts and a few examples, as a list can be as long as its author likes
             self.log.add("claims_fetched", ref=ref, publisher=str(manifest.publisher_id)[:200], new=len(new),
                          missing=len(missing), refused=len(refused), for_example=refused[:3])
-        for c in new:
-            self.store.put(c.to_shard())
         # Places whose claims were all here already too, in case the last fetch was
         # cut off after recording them.
         listed = {e.shard_id for e in manifest.entries}
@@ -344,12 +359,19 @@ class Nautilus:
         for c in new:
             places.setdefault(text(c.entity), []).append(c)
         for entity, batch in places.items():
-            self._absorbed(entity, ledgers.get(entity, []), batch)
+            with self.store._index_lock():
+                self._reload_schema()
+                ledger = self.claims(entity)
+                for c in batch:
+                    self.store.put(c.to_shard())
+                self._absorbed(entity, ledger, batch)
         return Fetched(tuple(new), tuple(c for c in new if not self.schema.voice(c)[1]), tuple(missing), tuple(refused))
 
     def rebuild(self, entity: str) -> Timeline:
         """Recompute an entity's layers from its claims."""
-        return self._rebuild(entity)[0]
+        with self.store._index_lock():
+            self._reload_schema()
+            return self._rebuild(entity)[0]
 
     def _rebuild(self, entity: str) -> tuple[Timeline, str]:
         claims = self.claims(entity)
@@ -365,16 +387,56 @@ class Nautilus:
                 return timeline, top
             claims = latest
 
-    def migrate(self, schema: Schema) -> None:
-        """Adopt a schema and rebuild every place under it."""
+    def migrate(self, schema: Schema | Callable[[Schema], Schema]) -> None:
+        """Adopt a schema and rebuild every place under it.
+
+        To change part of the schema, pass a function that takes the current one.
+        A whole schema is refused if somebody else changed it since we last read
+        it, or their change would be lost.
+        """
+        # Held to the end, so nobody can write under the old schema in between.
+        with self.store._index_lock():
+            saved = Schema.from_dict(json.loads(self._schema_path.read_text("utf-8")))
+            if callable(schema):
+                schema = schema(saved)
+            elif saved.to_dict() != self.schema.to_dict():
+                self.schema = saved
+                raise SchemaMismatch(f"somebody else changed the schema of {self.root} just now; "
+                                     "look at it again, or pass a function that changes only what you mean to")
+            self._adopt(saved, schema)
+
+    def _adopt(self, old: Schema, schema: Schema) -> None:
         self.schema = schema
-        self.store.delete_ref(_REF)  # older versions could leave one with no name
-        # Go by the claims, so that a place whose surface was never written gets one.
-        for scope in self.store.list_scopes():
-            if scope.startswith(claims_scope("")) and _fits(entity := scope[len(claims_scope("")):]) and self.claims(entity):
-                self.rebuild(entity)
-        self._save_schema()  # last, so an interrupted migration can be rerun
+        try:
+            self.store.delete_ref(_REF)  # older versions could leave one with no name
+            # Go by the claims, so that a place whose surface was never written gets one.
+            for scope in self.store.list_scopes():
+                if scope.startswith(claims_scope("")) and _fits(entity := scope[len(claims_scope("")):]):
+                    self._move(entity, old)
+            self._save_schema()  # last, so an interrupted migration can be rerun
+        except BaseException:
+            self.schema = old   # what the file still says
+            raise
         self.log.add("rules_changed", rules=RULES, schema=self.schema.to_dict())
+
+    def _move(self, entity: str, old: Schema) -> None:
+        """Rebuild one place under a new schema, and log what that changed there."""
+        with self.store._index_lock():
+            claims = self.claims(entity)
+            if not claims:
+                return
+            before = self._top(entity)
+            try:  # what was on record, whatever rules it was worked out under
+                facts = tuple(f for layer in self.dig(entity) for f in layer.facts)
+            except (KeyError, LookupError, ValueError, TypeError):
+                facts = None   # an older version's layers may be out of reach
+            timeline, top = self._rebuild(entity)
+            if facts is None:
+                return
+            changed = changes(replace(timeline, facts=facts, struck=reconcile(claims, old).struck), timeline)
+            if changed:
+                self.log.add("shard_superseded", entity=timeline.entity, old_shard_id=before, new_shard_id=top,
+                             changes=changed, claims=[], because="the rules or the schema changed")
 
     def _write_layers(self, timeline: Timeline) -> str:
         buried: dict[Any, list[Fact]] = defaultdict(list)
@@ -446,8 +508,10 @@ class Nautilus:
         layer they replaced, with nothing to say which are current. ``settled``
         leaves out whatever is disputed or still short of its quorum.
         """
+        return self._told(self.surface(entity), compact, settled)
+
+    def _told(self, layer: Layer, compact: bool, settled: bool = False) -> str:
         # Built again from what was just checked, since tags on disk aren't.
-        layer = self.surface(entity)
         facts = [f for f in layer.facts if not settled or self._agreed(f)]
         top = _layer_shard(self.store.get(layer.shard_id).meta["record"], facts)
         if not facts and layer.facts:
@@ -455,12 +519,12 @@ class Nautilus:
         return top.hydrate_compact() if compact else top.hydrate_context()
 
     def _agreed(self, f: Fact) -> bool:
-        return not f.contested and not f.doubted_by and f.agreement >= self.schema.attribute(f.key).quorum
+        return not f.contested and not f.doubted_by and f.voices >= self.schema.attribute(f.key).quorum
 
     def parked(self, entity: str) -> tuple[Fact, ...]:
         """What too few voices have backed so far. Kept, because one of them may be onto something."""
         return tuple(f for f in self.surface(entity).facts
-                     if f.agreement < self.schema.attribute(f.key).quorum)
+                     if f.voices < self.schema.attribute(f.key).quorum)
 
     def similar(self, entity: str, least: float = 0.6,
                 score: Callable[[str, str], float] = likeness) -> tuple[Similar, ...]:
@@ -470,7 +534,7 @@ class Nautilus:
         same_as=other)``. A pair that somebody has already ruled on is left out.
         """
         ruled = {(text(c.key), frozenset((self.schema.canonical(c.key, c.value), self.schema.canonical(c.key, c.same_as))))
-                 for c in self.claims(entity) if c.same_as and (c.ended or c.never)}
+                 for c in self.claims(entity) if c.same_as and (c.ended or c.never) and self.schema.voice(c)[1]}
         return tuple(s for s in similar(self.surface(entity).facts, least, score)
                      if (text(s.a.key), frozenset((s.a.canonical, s.b.canonical))) not in ruled)
 
@@ -563,7 +627,7 @@ class Nautilus:
             if c.given and c.ended and where not in held and where[:2] not in unsure \
                     and instant(c.at) <= instant(when):
                 missed[c.given].append((c.key, c.value))
-        return survey((Look(g, saw[g], missed[g]) for g in {*saw, *missed}), self.schema)
+        return survey((Look(g, saw[g], missed[g]) for g in {*saw, *missed}), schema)
 
     # ── being used ───────────────────────────────────────────────────
 
@@ -573,7 +637,7 @@ class Nautilus:
         shown_ = [{"fact_id": f.fact_id, "key": f.key, "value": f.value, "given": dict(f.given)} for f in layer.facts]
         ref = self.log.add("shard_resolved", by, shard_id=layer.shard_id, resolved_by=by, entity=layer.entity,
                            facts=shown_, session=session)
-        return Recall(self.context(entity, compact), ref, layer.facts)
+        return Recall(self._told(layer, compact), ref, layer.facts)
 
     def outcome(self, recall: Recall | str, helped: bool, by: str, about: Iterable[str] = (),
                 note: str | None = None) -> str | None:
@@ -602,21 +666,33 @@ class Nautilus:
 
     def _outcomes(self) -> Iterator[Claim]:
         """Outcomes as testimony: it helped, so it holds. Or it didn't, so perhaps not."""
-        for e in self.log.events():
-            if e["type"] == "memory_outcome":
-                for f in e["facts"]:
+        try:
+            events = [e for e in self.log.events() if e["type"] == "memory_outcome"]
+        except ValueError as e:
+            logger.warning("left out what was reported to help, as %s can't be read: %s", self.log.path, e)
+            return
+        schemas, said = {}, {}
+        for place in {text(e["entity"]) for e in events}:
+            claims = self.claims(place)
+            schemas[place], _ = linked(claims, self.schema)
+            said[place] = {(text(c.key), schemas[place].canonical(c.key, c.value), text(c.observer)) for c in claims if not c.same_as}
+        for e in events:
+            place = text(e["entity"])
+            for f in e["facts"]:
+                # Nobody gets to be their own witness.
+                if (text(f["key"]), schemas[place].canonical(f["key"], f["value"]), text(e["agent_id"])) not in said[place]:
                     yield Claim(e["entity"], f["key"], f["value"], e["ts"], f"{e['agent_id']}, from use",
                                 ended=not e["helped"], observed_at=e["ts"], given=f["given"])
 
     def credibility(self, remembers: int | str = REMEMBERS) -> Credibility:
         """How reliable each observer seems, judged across every place on record.
 
-        Reports of what helped are read too. Whoever gives them is scored for that
-        apart from what they claim. With signers they are left out, as the log
+        Reports of what helped are read too, except on what the reporter claimed
+        themselves. Whoever gives them is scored for that apart from what they claim. With signers they are left out, as the log
         isn't signed. Advice only: it reads everything and changes nothing.
         """
         said = [c for e in self.entities() for c in self.claims(e)]
-        return credibility([*said, *self._outcomes()], self.schema, remembers)
+        return credibility(said, self.schema, remembers, reports=self._outcomes())
 
     def struck(self, entity: str) -> tuple[Struck, ...]:
         """What was once on record but turned out never to have been true.

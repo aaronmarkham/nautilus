@@ -115,6 +115,14 @@ agreed becomes part of the schema that the rest is folded under. It carries: if 
 C, then A is C. That is the risk to watch, since one bad link joins two groups. `wording`, the
 one automatic rule, is a function of the value alone, like every normalizer.
 
+A join puts the lesser of two values out of view, so it takes as many voices as sinking that one
+would, and the value goes by what most people call it. If either is said to be over or wrong, it
+takes as many as sinking the better one, since that denial would then be about both. For an
+attribute that holds one value, the same goes for a rival that the two could replace together
+but not apart. Each side
+is everything already joined to it, so there is no way around through a third value. That can undo itself: if many more come to
+back the lesser one, the join needs more votes, and until it has them they are two again.
+
 **A lone find is parked, not promoted.** Nothing marks a learning as promoted. It is a matter of
 how many voices it has, which is worked out each time, so there is no status to go stale.
 
@@ -288,7 +296,8 @@ since each depends on the other. It reads the whole ledger and changes nothing.
 **What we added.** Facts and observers are both chains through time. Between two sightings a
 fact stays as it was, or changes, with a chance that grows with the gap next to `fresh_for`. An
 observer's reliability does the same over `remembers` days. Observers citing one source share
-a vote, and so do one voice's repeats. An agent keeps one record across its sessions.
+a vote, and so do one voice's repeats. An agent keeps one record across its sessions, which share
+credit for what they agree on, so nobody earns a record by agreeing with themselves.
 
 **How it is worked out.** Gibbs sampling: draw every fact's history given how reliable people
 are, then how reliable they are given those histories, and repeat. Each history is drawn whole,
@@ -298,15 +307,16 @@ claims give the same scores. On a small case the sampler matches an exact sum ov
 possibility.
 
 **How well it does.** On made-up worlds where the truth is known (`examples/credibility/run.py`),
-the share of facts it gets right, averaged over 12 worlds each:
+the share of facts it gets right, averaged over 12 worlds each (`main(12)` in that file, about
+three minutes):
 
 | World | Most voices | Scores that never fade | Scores |
 |---|---|---|---|
-| Some observers are poor | 89% | 99% | 99% |
-| And the facts change | 75% | 84% | 84% |
-| And the observers change | 71% | 76% | 83% |
-| Five copy each other, and say so | 36% | 90% | 90% |
-| Five copy each other, and don't | 36% | 39% | 39% |
+| Some observers are poor | 91% | 99% | 99% |
+| And the facts change | 77% | 81% | 81% |
+| And the observers change | 71% | 75% | 79% |
+| Five copy each other, and say so | 39% | 89% | 89% |
+| Five copy each other, and don't | 39% | 42% | 43% |
 
 These worlds are ours and suit the model, so they show that it works as intended, not how it
 does on real claims.

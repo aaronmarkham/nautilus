@@ -54,7 +54,7 @@ def schema(store, schema):
     """
     shell, raw = Nautilus(store), json.load(schema)
     new = Schema.from_dict(raw)
-    shell.migrate(new if "signers" in raw else replace(new, signers=shell.schema.signers))
+    shell.migrate(lambda now: new if "signers" in raw else replace(new, signers=now.signers))
 
 
 @main.command()
@@ -83,12 +83,13 @@ def trust(store, name, public_key, sessions, about):
     From the first one on, claims without a trusted signature get no vote. Run it
     again with a new key to add one. The old key keeps working.
     """
-    shell = Nautilus(store)
-    signers = shell.schema.signers or {}
-    known = signers.get(name)
-    signer = Signer((public_key, *(known.keys if known else ())), sessions or bool(known and known.sessions),
-                    about or (known.about if known else ("*",)))
-    _set_signers(shell, {**signers, name: signer})
+    def change(signers):
+        known = signers.get(name)
+        signer = Signer((public_key, *(known.keys if known else ())), sessions or bool(known and known.sessions),
+                        about or (known.about if known else ("*",)))
+        return {**signers, name: signer}
+
+    _set_signers(Nautilus(store), change)
 
 
 @main.command()
@@ -99,19 +100,19 @@ def distrust(store, name):
 
     Signing stays on, even if nobody is left on the list.
     """
-    shell = Nautilus(store)
-    signers = dict(shell.schema.signers or {})
-    if name not in signers:
-        raise click.ClickException(f"{name} is not trusted")
-    del signers[name]
-    _set_signers(shell, signers)
+    def change(signers):
+        if name not in signers:
+            raise click.ClickException(f"{name} is not trusted")
+        return {n: s for n, s in signers.items() if n != name}
+
+    _set_signers(Nautilus(store), change)
 
 
-def _set_signers(shell, signers):
+def _set_signers(shell, change):
     """Changing who has a vote can undo what votes had settled, so say so."""
     on_top = lambda: {(e, f.fact_id) for e in shell.entities() for f in shell.surface(e).facts}
     before = on_top()
-    shell.migrate(replace(shell.schema, signers=signers))
+    shell.migrate(lambda now: replace(now, signers=change(now.signers or {})))
     after = on_top()
     if after - before:
         click.echo(f"note: {len(after - before)} buried or struck before, now back on the surface, "
@@ -254,14 +255,24 @@ def outcome(store, ref, helped, by, about, note):
 @main.command()
 @click.argument("entity", required=False)
 @click.option("--check", is_flag=True, help="Only say whether the log is intact.")
+@click.option("--since", metavar="REF", help="With --check: a ref you kept, which must still be in the log.")
 @click.pass_obj
-def log(store, entity, check):
+def log(store, entity, check, since):
     """What was decided, and what became of it. All of it, or about ENTITY."""
     book = Nautilus(store).log
     if check:
-        if not book.intact():
+        if not book.intact(since):
             raise click.ClickException("the log has been changed or cut short")
+        events = book.events()
         click.echo("the log is intact")
+        if since is not None:
+            after = len(events) - 1 - events.index(book.find(since))
+            click.echo(f"Everything up to that ref is as it was. {after} came after it, and those it can't vouch for.")
+        if events:
+            click.echo(f"latest: chain:{events[-1]['run_id']}#{events[-1]['hash']}")
+        if since is None:
+            click.echo("Someone who rewrote it with care wouldn't show. Keep the latest ref somewhere else and pass "
+                       "it next time with --since, to check everything up to it.")
         return
     for e in book.events():
         if entity and text(e.get("entity", "")) != text(entity):
@@ -277,6 +288,8 @@ def _told(e):
         yield "the rules or the schema changed, and every layer was rebuilt"
     elif e["type"] == "claims_fetched":
         yield f"{e['new']} claims fetched" + (f" from {e['publisher']}" if e["publisher"] else "")
+    elif e["type"] == "log_mended":
+        yield f"the log was cut short here, and the broken line was moved to {e['moved_to']}"
     elif e["type"] == "shard_resolved":
         yield f"{e['resolved_by']} was shown {e['entity']}"
     elif e["type"] == "memory_outcome":
