@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Nautilus Journeys</title>
-<meta name="claude:search" content="An interactive explainer of layered memory. Pick one of ten how-to jobs traced through AWS documentation, step through it, and watch a nautilus shell grow a chamber each time something stops being true. Ask about an earlier step to see chambers light up as a counter shows the cost. Then change how many readings must agree before a fact is replaced. Pale grey page, serif title, violet and amber shell, disputed facts glowing on its wall.">
+<meta name="claude:search" content="An interactive explainer of layered memory. Pick one of ten how-to jobs traced through AWS documentation, step through it, and watch a nautilus shell grow a chamber each time something stops being true. Ask about an earlier step to see chambers light up as a counter shows the cost. Then change how many readings must agree, and whether an old sighting counts, before a fact is replaced. Pale grey page, serif title, violet and amber shell, disputed facts glowing on its wall.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
 <style>
@@ -81,6 +81,8 @@ input[type=range]{width:100%;height:44px;margin:0;accent-color:var(--now);cursor
 <div class="split"><div>
 <label id="q-l">Observers who must agree before a fact sinks</label>
 <div class="seg" role="group" aria-labelledby="q-l" id="quorum"></div>
+<label id="f-l">Does the first sighting still count as a vote?</label>
+<div class="seg" role="group" aria-labelledby="f-l" id="fresh"><button data-f="fresh">Yes, it's fresh</button><button data-f="stale">No, it's stale</button></div>
 <p class="big" id="r-out" style="font-size:25px;line-height:1.2" aria-live="polite"></p>
 <div class="cells" id="cells"></div>
 <p class="soft" style="margin-top:10px">Each square is one disagreement. Solid: settled on what most readings said. Red: settled on the odd one out. Dashed: both answers kept, flagged.</p>
@@ -94,6 +96,8 @@ input[type=range]{width:100%;height:44px;margin:0;accent-color:var(--now);cursor
 <p><b>The three readings aren't independent.</b> The same model read each page three times. Two of them agreeing is weaker evidence than two different sources agreeing.</p>
 <p><b>Majority says is not the same as true.</b> Nobody has checked these 58 by hand. The squares show agreement, not accuracy.</p>
 <p id="aba"></p>
+<p><b>Fresh is a setting.</b> Each kind of fact says how long a sighting stays good: some days, or evergreen. The default is 90 days. These readings were made within days of each other, so the first one counts.</p>
+<p><b>The idea is older than it looks.</b> In 1986 Johan de Kleer built a <a href="https://www.dekleer.org/Publications/An%20Assumption-Based%20TMS.pdf">truth maintenance system</a> that labels each fact with the assumptions it depends on. A fact that depends on none holds in every context. Nautilus tracks when and who. Tracking &ldquo;under which assumptions&rdquo; is a natural next step.</p>
 <p><b>Read more.</b> The code is at <a href="https://github.com/aaronmarkham/nautilus">aaronmarkham/nautilus</a>. The journeys come from <a href="https://aaronmarkham.github.io/semantic-ruler/detour-map.html">The Detour Map</a>.</p>
 </div></div></div>
 </main>
@@ -167,15 +171,16 @@ $('shell').onclick=e=>{const d=e.target.dataset;if(d.f!==undefined){const f=J.fa
 
 /* readings */
 const X=D.readings.disputed,most=r=>r.said.find((s,i)=>r.said.indexOf(s)!==i),shape=r=>r.said[0]===r.said[1]?0:r.said[1]===r.said[2]?1:2;
-X.sort((a,b)=>shape(a)-shape(b));let q=2,cur=0;
-const fate=r=>{const o=r.outcomes[q][2].surface;return o.length>1?'flag':o[0]===most(r)?'':'odd'};
+X.sort((a,b)=>shape(a)-shape(b));let q=2,cur=0,mode='fresh';
+const fate=r=>{const o=r.outcomes[mode][q][2].surface;return o.length>1?'flag':o[0]===most(r)?'':'odd'};
 $('r-intro').textContent=`A model read each how-to page three times and noted where the steps for each thing you need are: on this page, on another page, or nowhere. All three readings found the same ${D.readings.found} things. On ${X.length} of them, one reading gave a different answer from the other two.`;
-{const n=X.filter(r=>shape(r)===2).length;$('aba').innerHTML=`<b>An open question.</b> In ${n} of the ${X.length}, the first and third readings agree and the second differs. They stay flagged even when two must agree, because a sighting from before the question came up doesn't count as a vote. That guards against stale facts, but here it may be too cautious.`}
+{const n=X.filter(r=>shape(r)===0).length;$('aba').innerHTML=`<b>A lone new report is never dismissed.</b> In ${n} of the ${X.length}, the first two readings agree and the third differs. They stay flagged even with two votes against one, because the third could be the first to notice a real change.`}
 $('quorum').innerHTML=[1,2,3].map(n=>`<button data-q="${n}">${n===1?'1, newest wins':n}</button>`).join('');
 function drawR(){
  for(const b of $('quorum').children)b.setAttribute('aria-pressed',+b.dataset.q===q);
+ for(const b of $('fresh').children)b.setAttribute('aria-pressed',b.dataset.f===mode);
  const n={'':0,odd:0,flag:0};X.forEach(r=>n[fate(r)]++);
- $('r-out').textContent=q===1?`The newest reading always wins. In ${n.odd} of ${X.length}, that's the odd one out.`:q===2?`${n['']} replaced, each backed by two readings. The other ${n.flag} are kept and flagged. The odd one out never wins.`:`Nothing sinks. Only two readings come after the first, so three can never agree on a change.`;
+ $('r-out').textContent=q===1?`The newest reading always wins. In ${n.odd} of ${X.length}, that's the odd one out.`:q===2?`${n['']} settled, each backed by two readings. The other ${n.flag} are kept and flagged. The odd one out never wins.`:`Nothing sinks. These split two to one, so three readings never agree.`;
  $('cells').innerHTML=X.map((r,i)=>{const f=fate(r);return`<button data-i="${i}" class="${f}" aria-pressed="${i===cur}" aria-label="Disagreement ${i+1}, ${f==='flag'?'flagged':f?'odd one out won':'settled with the majority'}">${i+1}</button>`}).join('');
 const r=X[cur];
  $('item').innerHTML=`<p class="big">Where are the steps for this?</p><p class="goal">${esc(r.what)}</p><p class="soft"><a href="${esc(r.url)}">The ${esc(r.service)} page</a></p><svg id="mini" role="img" aria-labelledby="mini-d"></svg><p id="mini-d" class="goal" aria-live="polite"></p><div class="reads" id="reads">${r.said.map((s,i)=>`<button data-t="${i+1}"><small>Reading ${i+1}</small>${esc(s)}</button>`).join('')}</div><button id="play">Play the three readings</button>`;
@@ -183,7 +188,7 @@ const r=X[cur];
 }
 let upto=3,player;
 function drawT(){
- const r=X[cur],o=r.outcomes[q][upto-1],now=r.said[upto-1];
+ const r=X[cur],o=r.outcomes[mode][q][upto-1],now=r.said[upto-1];
  for(const b of $('reads').children)b.setAttribute('aria-pressed',+b.dataset.t===upto);
  const facts=o.surface.map((v,i)=>{const[x,y]=at(o.surface.length>1?[82,34][i]:58),[tx,ty]=spot(o.surface.length>1?[72,32][i]:52,o.surface.length>1?[.66,.5][i]:.55);return`${o.flagged?`<circle class="glow" cx="${x}" cy="${y}" r="24"/>`:''}<circle class="dot${o.flagged?' hot':' goal'}" cx="${x}" cy="${y}" r="12"/><text x="${tx}" y="${ty}" font-size="27">${esc(v)}</text>`}).join('');
  const seals=[...new Set(o.buried.map(b=>b[1]))].sort((a,b)=>b-a);
@@ -195,6 +200,7 @@ const stop=()=>clearInterval(player);
 $('item').onclick=e=>{const b=e.target.closest('button');if(!b)return;stop();
  if(b.dataset.t){upto=+b.dataset.t;drawT()}else{upto=1;drawT();player=setInterval(()=>{upto++;drawT();if(upto===3)stop()},1800)}};
 $('quorum').onclick=e=>{if(e.target.dataset.q){stop();q=+e.target.dataset.q;upto=3;drawR()}};
+$('fresh').onclick=e=>{if(e.target.dataset.f){stop();mode=e.target.dataset.f;upto=3;drawR()}};
 $('cells').onclick=e=>{if(e.target.dataset.i){stop();cur=+e.target.dataset.i;upto=3;drawR();$('cells').children[cur].focus()}};
 pick(0);drawR();
 })()}

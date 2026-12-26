@@ -153,25 +153,32 @@ def readings(folder: Path) -> list[dict]:
 
 
 def decide(found: list[dict], root: Path) -> dict:
-    """Feed the readings in, first to third, under each quorum."""
+    """Feed the readings in, first to third, under each quorum.
+
+    ``fresh`` lets the first reading vote once a rival turns up, and ``stale``
+    does not. All three readings were made within days of each other, so the
+    library's 90-day default treats them as fresh.
+    """
     disputed = [r for r in found if len(set(r["said"])) > 1]
     for r in disputed:
-        r["outcomes"] = {}
-    for quorum in (1, 2, 3):
-        shell = Nautilus(root / f"quorum-{quorum}", Schema({"steps are": Attribute("one", quorum=quorum)}))
-        shell.observe([
-            Claim(f"item {n}", "steps are", said, moment(t), f"reading {t}", observed_at=moment(t))
-            for n, r in enumerate(disputed) for t, said in enumerate(r["said"], 1)])
-        for n, r in enumerate(disputed):
-            sunk = [f for x in shell.dig(f"item {n}") for f in x.facts if f.end]
-            r["outcomes"][quorum] = []
-            for t in (1, 2, 3):  # what memory held after each reading
-                now = shell.as_of(f"item {n}", moment(t)).facts
-                r["outcomes"][quorum].append({
-                    "surface": [f.value for f in now],
-                    "flagged": any(f.contested_at(moment(t)) for f in now),
-                    "buried": [[f.value, int(f.end)] for f in sunk if int(f.end) <= t],
-                })
+        r["outcomes"] = {"fresh": {}, "stale": {}}
+    for mode, fresh_for in (("fresh", "evergreen"), ("stale", 0)):
+        for quorum in (1, 2, 3):
+            shell = Nautilus(root / f"{mode}-{quorum}", Schema(
+                {"steps are": Attribute("one", quorum=quorum, fresh_for=fresh_for)}))
+            shell.observe([
+                Claim(f"item {n}", "steps are", said, moment(t), f"reading {t}", observed_at=moment(t))
+                for n, r in enumerate(disputed) for t, said in enumerate(r["said"], 1)])
+            for n, r in enumerate(disputed):
+                sunk = [f for x in shell.dig(f"item {n}") for f in x.facts if f.end]
+                after = r["outcomes"][mode][quorum] = []
+                for t in (1, 2, 3):  # what memory held after each reading
+                    now = shell.as_of(f"item {n}", moment(t)).facts
+                    after.append({
+                        "surface": [f.value for f in now],
+                        "flagged": any(f.contested_at(moment(t)) for f in now),
+                        "buried": [[f.value, int(f.end)] for f in sunk if int(f.end) <= t],
+                    })
     return {"found": len(found), "disputed": disputed}
 
 
@@ -196,12 +203,12 @@ def main() -> None:
     print(f"{r['found']} matched, {len(r['disputed'])} disputed; patterns",
           Counter("".join("ABC"[sorted(set(x["said"]), key=x["said"].index).index(s)] for s in x["said"])
                   for x in r["disputed"]))
-    for q in (1, 2, 3):
-        o = [x["outcomes"][q][-1] for x in r["disputed"]]
-        print(q, "buried something:", sum(bool(x["buried"]) for x in o),
-              "flagged:", sum(len(x["surface"]) > 1 for x in o),
-              "minority won:", sum(len(x["outcomes"][q][-1]["surface"]) == 1 and
-                                   x["said"].count(x["outcomes"][q][-1]["surface"][0]) == 1 for x in r["disputed"]))
+    for mode in ("fresh", "stale"):
+        for q in (1, 2, 3):
+            ends = [(x["said"], x["outcomes"][mode][q][-1]["surface"]) for x in r["disputed"]]
+            print(f"{mode} quorum {q}: settled {sum(len(v) == 1 for _, v in ends)},",
+                  f"flagged {sum(len(v) > 1 for _, v in ends)},",
+                  f"odd one out won {sum(len(v) == 1 and said.count(v[0]) == 1 for said, v in ends)}")
     print(f"wrote {OUT} ({OUT.stat().st_size // 1024} KB)")
 
 
