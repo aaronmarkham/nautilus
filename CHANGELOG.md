@@ -28,6 +28,9 @@
 - Signed claims: `Claim.signed(key)`, `Schema(signers=...)`, `nautilus keygen`, `nautilus
   trust`, `nautilus distrust` and `nautilus observe --key`. Once any signer is trusted, only their claims get a
   vote. The rest are kept and marked unverified. `Report.unverified` lists them.
+- `credibility`, `Nautilus.credibility` and `nautilus credibility`: how reliable each observer
+  has been lately, and how likely each value is. Both facts and observers can change over time.
+  Advice only: the layers don't depend on it.
 - `Nautilus.context` and `nautilus context`: what is current, ready to give to an agent.
 - Sealed facts say what replaced them (`replaced_by`) and whose votes sank them
   (`closed_by_whom`).

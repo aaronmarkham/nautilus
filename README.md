@@ -124,10 +124,27 @@ With `quorum=1` you have said one source is trusted, so its word counts in full 
 set `bare_denial` yourself.
 
 > **This is a placeholder.** The rules see whether someone gave a source, not whether it is
-> any good, so a bad link counts in full. They don't learn who tends to be right, and they
-> can't spot copying nobody admits to. Much better models exist, in a field called truth
+> any good, so a bad link counts in full. They don't use what is known about who tends to be
+> right, and they can't spot copying nobody admits to. Much better models exist, in a field called truth
 > discovery. Start with [A Survey on Truth Discovery](https://arxiv.org/abs/1505.02463)
 > (Li et al., 2015), then see [what we'd look at next](docs/design.md#better-ways-to-weigh-votes).
+
+**Who tends to be right?** `nautilus credibility` works out how reliable each observer has
+been lately, from who agreed with whom, and points out where that disagrees with the surface:
+
+```
+How often each observer seems to be right lately (90% range)
+  ann: 0.94 (0.82 to 1.00)
+  dan: 0.24 (0.09 to 0.42)
+
+Disputed, and how likely each side looks
+  mill / color: blue (0.95)
+  mill / color: gold (0.02)
+```
+
+It is advice for now, and doesn't change the layers. It allows for facts that change and for
+observers who get better or worse, but it can't see copying that nobody declares: a bloc that
+is wrong together looks reliable. [How it works, and how well](docs/design.md#scoring-observers).
 
 `shell.due(place)` lists facts nobody has confirmed within their window. They stay
 on the surface, since unconfirmed is not the same as untrue.
@@ -300,6 +317,7 @@ nautilus struck Harrow             # what turned out never to have been true
 nautilus as-of Harrow 1850 --known-at 2025-06
 nautilus as-of bucket 2026-02 --given "key=leaked"
 nautilus pattern bucket            # what it seems to depend on
+nautilus credibility               # who tends to be right, and what that casts doubt on
 ```
 
 The store is `~/.nautilus`, or set `NAUTILUS_STORE`.

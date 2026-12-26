@@ -1,6 +1,7 @@
 """Layered memory: still true stays on the surface, replaced things sink."""
 
 from nautilus_memory.claims import Claim, instant
+from nautilus_memory.trust import Belief, Credibility, Score, credibility
 from nautilus_memory.framings import Finding, Look, Standing, Survey, survey
 from nautilus_memory.reconcile import Fact, Kind, Struck, Timeline, reconcile
 from nautilus_memory.schema import Attribute, Schema, Signer, Substitution
@@ -12,5 +13,5 @@ __all__ = [
     "AsOf", "Attribute", "Claim", "Fact", "Finding", "Kind", "Layer", "Leg", "Look", "Report",
     "Schema", "SchemaMismatch", "Signer", "Standing", "Struck", "Substitution", "Survey", "Nautilus", "Timeline",
     "Verdict",
-    "instant", "reconcile", "survey",
+    "Belief", "Credibility", "Score", "credibility", "instant", "reconcile", "survey",
 ]
