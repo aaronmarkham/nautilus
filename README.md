@@ -248,8 +248,9 @@ shell.observe(Claim("api", "retry limit", "3", at="2026-12-26", observer="builde
 ```
 
 `session` can be a plain id, or a trace ref from [spiritwriter](https://pypi.org/project/spiritwriter/),
-which leads back to the exact step. If you record Claude Code sessions with
-`spiritwriter-claude-hook`, the ref is `chain:<session id>#<event hash>`.
+which leads back to the exact step. If you record Claude Code or
+Kiro sessions with Spiritwriter's hooks, `spiritwriter-claude-hook ref` (or
+`spiritwriter-kiro-hook ref`) prints it.
 
 **A finished session's word stands.** It is what was known at the time, and it is never
 edited. A later session that finds it wrong says so in a claim of its own, even if the agent

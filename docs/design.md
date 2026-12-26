@@ -141,10 +141,13 @@ that is a new claim beside the old one. Any later session is a separate witness.
 strike an earlier one's claim alone because the agent has the same name would give every
 "claude" a veto over every other.
 
-**An atom has to make sense by itself.** Spiritwriter builds an agent's context from an atom's
-entity, key and value. So a condition, a dispute or a "no longer" goes in the value, where it
-can't be left behind. The layer's digest is in each atom's `source_ref`, which is part of the
-address but never shown. Denials and conditional claims written before this still open.
+**An atom has to make sense by itself.** A condition, a dispute or a "no longer" is one of
+Spiritwriter's `qualifiers` or its `status`, which it always prints to an agent. The layer's
+digest is in each atom's `source_ref`, which is part of the address but never shown.
+
+**Claims keep the form they were written in.** Before Spiritwriter 0.12.5 had those fields, we
+spelled them out in the value, and before that they were left out. Older claims still open. A
+signed one keeps its old form for good, since the signature covers how it was written.
 
 **Metadata on a stored shard is fixed.** `ShardStore.put` ignores a shard it already has, and
 the address doesn't cover metadata, so a changed status is silently dropped. Anything that can

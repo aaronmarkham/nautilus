@@ -62,6 +62,19 @@ def test_a_signed_claim_survives_storage(shell):
     assert Claim.from_dict(json.loads(json.dumps(vars(signed)))) == signed
 
 
+@pytest.mark.parametrize("form", [0, 1])
+def test_a_claim_signed_in_an_older_form_still_counts(shell, form):
+    seed, public = KEYS["ann"]
+    draft = c("river", "1890", "ann", key="has", ended=True, given={"hour": "noon"})
+    shard = draft._shard(form, signed_by=public.hex())
+    shard.sign(seed)
+    shell.store.put(shard)
+    old, = shell.claims("Harrow")
+    assert old.signed_by == public.hex() and old.id == shard.shard_id
+    assert old.to_shard().verify(public) and S.voice(old) == ("ann", True)
+    assert old.signed(seed).id != old.id  # signed again, it takes the new form
+
+
 def test_an_edited_file_is_caught(shell):
     signed = mine("900", "1890", "ann")
     shell.observe(signed)
