@@ -78,7 +78,8 @@ class Claim:
 
     ``ended=True`` says the opposite: from ``at`` on, that value no longer
     holds. ``at`` is when it was true in the world; ``observed_at`` is when we
-    learned it, and is filled in on arrival if left out. ``given`` holds the
+    learned it, and is filled in on arrival if left out. ``never=True`` corrects
+    the record: what was claimed to hold at ``at`` was never true at all. ``given`` holds the
     assumptions the claim depends on, if any.
     """
 
@@ -91,6 +92,7 @@ class Claim:
     observed_at: str | None = None
     source: str | None = None
     given: Given = ()
+    never: bool = False
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "given", assuming(self.given))
@@ -99,6 +101,10 @@ class Claim:
                 raise ValueError(f"claim needs a non-empty string {name!r}")
         if not isinstance(self.ended, bool):
             raise ValueError(f"'ended' must be true or false, got {self.ended!r}")
+        if not isinstance(self.never, bool):
+            raise ValueError(f"'never' must be true or false, got {self.never!r}")
+        if self.never and self.ended:
+            raise ValueError("something that was never true cannot also have ended")
         if self.source is not None and not isinstance(self.source, str):
             raise ValueError(f"'source' must be text, got {self.source!r}")
         instant(self.at)
@@ -108,7 +114,7 @@ class Claim:
     def said(self) -> tuple:
         """Everything except when it was learned."""
         return (self.entity, self.key, self.value, instant(self.at),
-                self.observer, self.ended, self.source, self.given)
+                self.observer, self.ended, self.source, self.given, self.never)
 
     def stamped(self) -> Claim:
         return self if self.observed_at else replace(self, observed_at=now())
@@ -123,9 +129,11 @@ class Claim:
         meta = {"at": self.at, "ended": self.ended, "observed_at": self.observed_at}
         if self.given:
             meta["given"] = dict(self.given)
+        if self.never:
+            meta["never"] = True
         # As JSON, because assumptions can contain any words, "and" and "is" included.
         condition = f", given {json.dumps(self.given, ensure_ascii=False)}," if self.given else ""
-        verb = "no longer" if self.ended else "is"
+        verb = "was never" if self.never else "no longer" if self.ended else "is"
         return MemoryShard(
             atoms=[ShardAtom(
                 text=f"As of {self.at}{condition or ','} {self.entity} / {self.key} {verb} "

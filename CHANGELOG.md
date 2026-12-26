@@ -15,6 +15,12 @@
   `as_of(given=...)` asks about one. `Nautilus.pattern` reads what they seem to depend on.
 - `Attribute.framings`: how many different framings a fact must hold in to be core.
 
+- Sealed facts say what replaced them (`replaced_by`) and whose votes sank them
+  (`closed_by_whom`).
+- `Claim(never=True)` corrects the record. What was never true leaves the layers, and
+  what it buried comes back. `Nautilus.struck` and `nautilus struck` list it, and
+  `Fact.doubted_by` marks a correction still short of the quorum.
+
 ### Changed
 - **Behaviour change:** the quorum defaults to 2, where one claim used to be
   enough. Declare `quorum=1` for attributes with a single source. Existing stores

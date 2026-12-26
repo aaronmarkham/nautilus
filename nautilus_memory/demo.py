@@ -39,6 +39,9 @@ CLAIMS = [
     # Neither of these should add a layer.
     _c("has", "a market on Station Road", "1901", "gazetteer"),
     _c("has", "A river ford.", "1901", "gazetteer"),
+    # Someone misread a map, then took it back. This one leaves no layer.
+    _c("has", "a castle", "1750", "gazetteer"),
+    _c("has", "a castle", "1750", "gazetteer", never=True),
     # Two observers, same moment, different answers.
     _c("population", "5200", "1901", "gazetteer"),
     _c("population", "6100", "1901", "census"),
@@ -51,11 +54,14 @@ def run() -> None:
         report = shell.observe(CLAIMS)
         click.echo("Verdicts")
         for v in report.verdicts:
-            verb = "ended" if v.claim.ended else "is"
+            verb = "was never" if v.claim.never else "ended" if v.claim.ended else "is"
             click.echo(f"  {v.kind.value:<13}{v.claim.at}  {v.claim.key} {verb} {v.claim.value}")
         click.echo("\nDigging down")
         for layer in shell.dig("Harrow"):
             click.echo(f"\n[layer {layer.depth}] {layer.text()}")
+        click.echo("\nNever true, so not in any layer")
+        for s in shell.struck("Harrow"):
+            click.echo(f"  {s.key}: {s.value}, taken back by {' and '.join(s.struck_by)}")
         for year in ("1905", "1892", "1850", "1650"):
             answer = shell.as_of("Harrow", year)
             click.echo(f"\n{answer.text()}\n  ({answer.reads} shards read)")

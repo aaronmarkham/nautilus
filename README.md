@@ -111,6 +111,28 @@ Schema({
 })
 ```
 
+## Sealed facts keep their story
+
+A buried fact says why it is there: whether it was `replaced`, `ended` or `withdrawn`,
+what took its place, and whose votes sank it.
+
+```
+population: 200 (1720 to 1895, replaced by 5000, says census and survey)
+```
+
+**Stopped being true is not the same as never true.** "The fort was torn down" is
+history, so the fort sinks. "There never was a fort" means someone misread, so the claim
+is struck: it leaves the layers, and whatever it had pushed down comes back up.
+
+```python
+shell.observe(Claim("Harrow", "has", "a castle", at="1750", observer="survey", never=True))
+shell.struck("Harrow")   # what was on record but never true, and who said so
+```
+
+Anyone can take back their own word. Striking someone else's takes the quorum. Until
+then the fact stays, marked as doubted. The claims are never deleted, so
+`as_of(..., known_at=...)` can still say what we believed before the correction.
+
 ## Looking from several places
 
 Three people look at a town. Two see a river, and the third is behind a hill. That
@@ -161,6 +183,7 @@ nautilus observe claims.jsonl      # one claim per line
 nautilus surface Harrow
 nautilus dig Harrow --depth 2
 nautilus due Harrow                # facts that need confirming again
+nautilus struck Harrow             # what turned out never to have been true
 nautilus as-of Harrow 1850 --known-at 2025-06
 nautilus as-of bucket 2026-02 --given "key=leaked"
 nautilus pattern bucket            # what it seems to depend on
