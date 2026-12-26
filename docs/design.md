@@ -134,6 +134,12 @@ harness process. Spiritwriter's delegation chains can do that, and it is the nat
 claim already on record would otherwise be dropped. The signature is Spiritwriter's own, so
 its tools can check it without us.
 
+**A later session invalidates, it doesn't take back.** A session's claims are its memory of
+that moment, fixed once written. Only the same session can withdraw its own word, and even
+that is a new claim beside the old one. Any later session is a separate witness. Letting it
+strike an earlier one's claim alone because the agent has the same name would give every
+"claude" a veto over every other.
+
 **An atom has to make sense by itself.** Spiritwriter builds an agent's context from an atom's
 entity, key and value. So a condition, a dispute or a "no longer" goes in the value, where it
 can't be left behind. The layer's digest is in each atom's `source_ref`, which is part of the

@@ -569,7 +569,7 @@ def _weigh(fact: Fact, said: list[Claim], against: list[Claim], schema: Schema):
         if not standing:
             verdicts[c.id] = Kind.UNMATCHED  # nothing had been claimed yet, or it is already struck
             continue
-        own = {i for i, x in standing.items() if same_voice(schema.voice(x)[0]) == who or schema.author(x) == schema.author(c)}
+        own = {i for i, x in standing.items() if same_voice(schema.voice(x)[0]) == who}
         backing.pop(who, None)
         doubting[who] = c
         _cast(doubts, who, c, when, counts)
@@ -593,7 +593,8 @@ def _weigh(fact: Fact, said: list[Claim], against: list[Claim], schema: Schema):
 def _correct(claims: list[Claim], corrections: list[Claim], schema: Schema):
     """Decide which claims the corrections take back.
 
-    Anyone can take back their own word. Taking back other people's follows the
+    Anyone can take back their own word. For a session, that is only while it
+    lasts: a later one is a new witness, even under the same name. Taking back other people's follows the
     same rule as sinking a fact: the quorum, or more if it is well supported.
     Support here is judged by when things were said, since a correction weighs
     testimony about the past. Only what was claimed before a correction is

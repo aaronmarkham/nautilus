@@ -206,12 +206,15 @@ def test_a_survey_passes_its_session_on():
 # ── from the review of #12 ───────────────────────────────────────────
 
 
-def test_you_can_take_back_your_own_word_from_another_session():
+def test_a_later_session_cannot_take_back_an_earlier_ones_word_alone():
+    """A finished session's memory stands. A later one is a new witness, whatever its name."""
     castle = c("a castle", "1750", "ann", key="has", session="monday")
     no = lambda who, session: Claim("Harrow", "has", "a castle", "1750", who, observed_at="1751", never=True, session=session)
-    assert reconcile([castle, no("ann", "tuesday")], S).struck
-    assert reconcile([castle, no("bob", "monday")], S).struck
-    assert not reconcile([castle, no("bob", "tuesday")], S).struck
+    later = reconcile([castle, no("ann", "tuesday")], S)
+    assert not later.struck and later.facts[0].doubted_by == ("session tuesday",)
+    assert reconcile([castle, no("ann", "monday")], S).struck
+    shown = lambda s: Claim(**{**vars(no("ann", s)), "source": f"{s}'s map"})
+    assert reconcile([castle, shown("tuesday"), shown("wednesday")], S).struck  # two witnesses, with evidence
 
 
 @pytest.mark.parametrize("photo", ["aerial photo", "zoning photo"])

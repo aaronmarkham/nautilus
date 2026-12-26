@@ -188,13 +188,6 @@ class Schema:
         object.__setattr__(self, "signers", dict(self.signers))
         object.__setattr__(self, "_owners", owners)
 
-    def author(self, claim: Claim) -> tuple[str, str | None]:
-        """Whose words these are, whichever session they were in."""
-        if not self.signers:
-            return text(claim.observer), None
-        owner = self._owners.get(claim.signed_by)
-        return text(claim.observer), owner[0] if owner else claim.signed_by
-
     def voice(self, claim: Claim) -> tuple[str, bool]:
         """Who a claim counts as, and whether it gets a vote.
 

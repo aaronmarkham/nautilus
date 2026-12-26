@@ -158,7 +158,7 @@ shell.observe(Claim("Harrow", "has", "a castle", at="1750", observer="survey", n
 shell.struck("Harrow")   # what was on record but never true, and who said so
 ```
 
-Anyone can take back their own word, from any session. Striking someone else's takes the same votes, and
+Anyone can take back their own word. Striking someone else's takes the same votes, and
 the same evidence, as burying a fact. Until then the fact stays, marked as doubted. The claims are never deleted, so
 `as_of(..., known_at=...)` can still say what we believed before the correction.
 
@@ -233,6 +233,11 @@ shell.observe(Claim("api", "retry limit", "3", at="2026-12-26", observer="builde
 `session` can be a plain id, or a trace ref from [spiritwriter](https://pypi.org/project/spiritwriter/),
 which leads back to the exact step. If you record Claude Code sessions with
 `spiritwriter-claude-hook`, the ref is `chain:<session id>#<event hash>`.
+
+**A finished session's word stands.** It is what was known at the time, and it is never
+edited. A later session that finds it wrong says so in a claim of its own, even if the agent
+has the same name. One such claim marks the fact as doubted or disputed. Sinking or striking
+it takes the usual votes.
 
 **One task, marked.** Two sessions doing the same job may only agree because they were given
 the same starting point. They still count as two, but if everyone behind a fact shares a

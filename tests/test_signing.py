@@ -241,10 +241,29 @@ def test_the_command_line(tmp_path):
     assert Nautilus(tmp_path / "s").schema.signers["ann"].keys == (public,)
 
 
-def test_a_harness_can_carry_someones_word_between_sessions_but_a_stranger_cannot():
+def test_only_the_same_vouched_session_can_take_back_its_word():
     said = c("river", "1890", "claude", key="has", by="harness", session="s1")
-    never = lambda who, by: c("river", "1890", who, key="has", by=by, seen="1895", never=True, session="s2")
-    assert reconcile([said, never("claude", "harness")], S).struck
-    assert not reconcile([said, never("codex", "harness")], S).struck
-    assert not reconcile([said, never("claude", None)], S).struck
-    assert not reconcile([said, never("claude", "ann")], S).struck
+    never = lambda session, by: c("river", "1890", "claude", key="has", by=by, seen="1895", never=True, session=session)
+    assert reconcile([said, never("s1", "harness")], S).struck
+    assert not reconcile([said, never("s2", "harness")], S).struck  # a later session is a new witness
+    assert not reconcile([said, never("s1", None)], S).struck       # a stranger claiming to be that session
+    assert not reconcile([said, never("s1", "ann")], S).struck
+
+
+def test_an_unverified_denial_cannot_finish_off_a_fact():
+    """Two signed denials fall short of four fresh backers. A stranger speaking up later doesn't tip it."""
+    keys = {n: generate_signing_keypair() for n in "abcdef"}
+    rules = Schema(OPEN, signers={n: Signer(k[1].hex()) for n, k in keys.items()})
+    say = lambda n, at, **kw: c("river", at, n, key="has", source=f"{n}'s map", **kw)
+    base = [say(n, "1890-01-01").signed(keys[n][0]) for n in "abcd"]
+    base += [say(n, "1890-01-05", ended=True).signed(keys[n][0]) for n in "ef"]
+    assert on_top(*base, say("x", "1899-01-01", ended=True), rules=rules) == ["river"]
+    assert on_top(*base, say("e", "1899-01-01", ended=True).signed(keys["e"][0]), rules=rules) == []
+
+
+def test_a_stranger_cannot_open_the_question():
+    """Whether a value was already on record is judged among trusted voices only."""
+    ann = [mine("200", "1890-01-02", "ann"), mine("200", "1890-01-03", "ann", ended=True)]
+    alone = reconcile(ann, S).facts[0]
+    crowded = next(f for f in reconcile([c("900", "1890-01-01", "x"), *ann], S).facts if f.value == "200")
+    assert alone.end is None and crowded.end is None
