@@ -134,7 +134,8 @@ shell.observe(Claim("Harrow", "has", "a castle", at="1750", observer="survey", n
 shell.struck("Harrow")   # what was on record but never true, and who said so
 ```
 
-Anyone can take back their own word. Striking someone else's takes the quorum. Until
+Anyone can take back their own word. Striking someone else's takes the same votes as
+burying a fact. Until
 then the fact stays, marked as doubted. The claims are never deleted, so
 `as_of(..., known_at=...)` can still say what we believed before the correction.
 

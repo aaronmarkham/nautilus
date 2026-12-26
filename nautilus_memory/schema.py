@@ -69,8 +69,8 @@ class Attribute:
     quorum: int = 2          # distinct observers needed before a value sinks
     fresh_for: int | str = 90  # days a sighting stays good, or "evergreen"
 
-    resistance: float = 0.5  # share of a fact's fresh backers a challenge must exceed
     framings: int = 2        # different framings it must hold in to be core
+    resistance: float = 0.5  # share of a fact's fresh backers a challenge must exceed
 
     def __post_init__(self) -> None:
         if self.holds not in ("one", "many"):

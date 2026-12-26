@@ -71,7 +71,8 @@ svg{display:block;width:100%;height:auto}
 <p id="more">Every step here ran through the Nautilus library. For the deep dive, see it <a id="deep" href="journeys.html">follow ten real how-to jobs</a>, or <a href="https://github.com/aaronmarkham/nautilus">read the code</a>.</p>
 </main>
 <script>
-{const M=[{"year":"1600","open":[{"name":"river","flagged":false},{"name":"field","flagged":false}],"sealed":[],"votes":"","reads":0},{"year":"1720","open":[{"name":"river","flagged":false},{"name":"village","flagged":false}],"sealed":[{"name":"field"}],"votes":"","reads":0},{"year":"1890","open":[{"name":"river","flagged":false},{"name":"town","flagged":false}],"sealed":[{"name":"village"},{"name":"field"}],"votes":"","reads":0},{"year":"1890, looking back to 1600","open":[{"name":"river","flagged":false},{"name":"town","flagged":false}],"sealed":[{"name":"village"},{"name":"field"}],"votes":"","reads":3},{"year":"1900","open":[{"name":"river","flagged":false},{"name":"town","flagged":false}],"sealed":[{"name":"village"},{"name":"field"}],"votes":"","reads":0},{"year":"1901","open":[{"name":"river","flagged":true},{"name":"town","flagged":false}],"sealed":[{"name":"village"},{"name":"field"}],"votes":"","reads":0},{"year":"1902","open":[{"name":"river","flagged":true},{"name":"town","flagged":false}],"sealed":[{"name":"village"},{"name":"field"}],"votes":"2 of 6 votes","reads":0}];
+{const M=[{"year":"1600","open":[{"name":"river","flagged":false},{"name":"field","flagged":false}],"sealed":[],"votes":"","needed":0,"reads":0},{"year":"1720","open":[{"name":"river","flagged":false},{"name":"village","flagged":false}],"sealed":[{"name":"field"}],"votes":"","needed":0,"reads":0},{"year":"1890","open":[{"name":"river","flagged":false},{"name":"town","flagged":false}],"sealed":[{"name":"village"},{"name":"field"}],"votes":"","needed":0,"reads":0},{"year":"1890, looking back to 1600","open":[{"name":"river","flagged":false},{"name":"town","flagged":false}],"sealed":[{"name":"village"},{"name":"field"}],"votes":"","needed":0,"reads":3},{"year":"1900","open":[{"name":"river","flagged":false},{"name":"town","flagged":false}],"sealed":[{"name":"village"},{"name":"field"}],"votes":"","needed":0,"reads":0},{"year":"1901","open":[{"name":"river","flagged":true},{"name":"town","flagged":false}],"sealed":[{"name":"village"},{"name":"field"}],"votes":"","needed":0,"reads":0},{"year":"1902","open":[{"name":"river","flagged":true},{"name":"town","flagged":false}],"sealed":[{"name":"village"},{"name":"field"}],"votes":"2 of 6 votes","needed":6,"reads":0}];
+const words=['zero','one','two','three','four','five','six','seven','eight','nine','ten','eleven'];
 const T=[
 ['Start with what’s true','A river runs past a field. Both are true, so both sit in the shell’s open chamber.',['field']],
 ['Replaced things get sealed in','A village is built on the field. The field is history now, so the shell seals it behind a wall. The river is still there, so it stays in the open.',['village']],
@@ -79,7 +80,7 @@ const T=[
 ['Looking back takes effort','It’s still 1890. What was here back in 1600? The field, but it’s behind two walls now. The more that has changed since, the further you dig.',['field','past']],
 ['Not seeing isn’t denying','Two people see the river. The third is behind a hill. She can’t see it from there, so her silence doesn’t count against it.',['town','hill']],
 ['One voice can’t bury a fact','Someone looks straight at the river and says it’s gone. Nautilus keeps it, and flags it. Burying a fact always takes at least two people.',['town','doubt']],
-['The better known, the harder to bury','Ten people have seen the river lately, so two saying it’s gone aren’t enough. It would take six. But rivers do dry up: once nobody has seen it for a while, two will do.',['town','crowd']]];
+['The better known, the harder to bury',m=>`Ten people have seen the river lately, so two saying it’s gone aren’t enough. It would take ${words[m.needed]}. But rivers do dry up: once nobody has seen it for a while, two will do.`,['town','crowd']]];
 const $=i=>document.getElementById(i),calm=matchMedia('(prefers-reduced-motion:reduce)');
 const B=130,E=62,k=Math.log(3)/360,R=a=>300*Math.exp(-k*a),at=(a,r=R(a))=>{const t=(a+20)*Math.PI/180;return[r*Math.cos(t),-r*Math.sin(t)]},p=q=>q.map(v=>v.toFixed(1)).join(' ');
 const arc=(a,b,o=0)=>{const n=Math.max(2,Math.ceil(Math.abs(b-a)/5)),l=[];for(let i=0;i<=n;i++){const x=a+(b-a)*i/n;l.push(p(at(x,R(x+o))))}return l.join('L')};
@@ -101,7 +102,7 @@ function shell(grow,lit){
 function go(to){
  const from=step;step=to;clearInterval(tick);cancelAnimationFrame(raf);
  const m=M[step],[head,say,scene]=T[step];
- $('head').textContent=head;$('say').textContent=say;$('year').textContent=m.year;$('tag').setAttribute('width',32+m.year.length*(m.reads?11.2:12.6));$('town-t').textContent=`${m.year}: ${scene.filter(s=>['field','village','town'].includes(s)).join(', ')} beside the river`;
+ $('head').textContent=head;$('say').textContent=typeof say==='string'?say:say(m);$('year').textContent=m.year;$('tag').setAttribute('width',32+m.year.length*(m.reads?11.2:12.6));$('town-t').textContent=`${m.year}: ${scene.filter(s=>['field','village','town'].includes(s)).join(', ')} beside the river`;
  for(const g of document.querySelectorAll('#town [data-in]'))g.classList.toggle('out',!scene.includes(g.dataset.in));
  $('back').disabled=!step;$('next').textContent=step===T.length-1?'Start again':'Next';
  $('pips').innerHTML=T.map((_,i)=>`<i class="${i===step?'on':''}"></i>`).join('');

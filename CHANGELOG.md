@@ -21,7 +21,7 @@
   (`closed_by_whom`).
 - `Claim(never=True)` corrects the record. What was never true leaves the layers, and
   what it buried comes back. `Nautilus.struck` and `nautilus struck` list it, and
-  `Fact.doubted_by` marks a correction still short of the quorum.
+  `Fact.doubted_by` marks a correction still short of the votes it needs.
 
 ### Changed
 - **Behaviour change:** the quorum defaults to 2, where one claim used to be

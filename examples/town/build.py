@@ -22,7 +22,8 @@ SCHEMA = Schema({
 })
 
 
-def picture(shell: Nautilus, year: str, asked: str | None = None, votes: str = "") -> dict:
+def picture(shell: Nautilus, year: str, asked: str | None = None, votes: str = "",
+            needed: int = 0) -> dict:
     layers = list(shell.dig("Harrow"))
     order = {"river": 0}
     shown = sorted(layers[0].facts, key=lambda f: order.get(f.value, 1))
@@ -30,7 +31,7 @@ def picture(shell: Nautilus, year: str, asked: str | None = None, votes: str = "
         "year": f"{year}, looking back to {asked}" if asked else year,
         "open": [{"name": f.value, "flagged": f.contested} for f in shown],
         "sealed": [{"name": f.value} for layer in layers[1:] for f in layer.facts],
-        "votes": votes,
+        "votes": votes, "needed": needed,
         "reads": shell.as_of("Harrow", asked).reads if asked else 0,
     }
 
@@ -67,7 +68,7 @@ def story(root: Path) -> list[dict]:
     for i in range(2):
         say("has", "river", "1902-06", f"visitor {i}", ended=True)
     needed = SCHEMA.attribute("has").needed(10)
-    steps.append(picture(shell, "1902", votes=f"2 of {needed} votes"))
+    steps.append(picture(shell, "1902", votes=f"2 of {needed} votes", needed=needed))
     assert steps[-1]["open"][0] == {"name": "river", "flagged": True}
 
     # Check the number on the page: one fewer leaves it, that many bury it.
