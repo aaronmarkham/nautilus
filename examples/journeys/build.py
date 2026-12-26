@@ -182,18 +182,32 @@ def decide(found: list[dict], root: Path) -> dict:
     return {"found": len(found), "disputed": disputed}
 
 
+def site() -> str:
+    """The page as GitHub Pages serves it."""
+    return (
+        '<!doctype html>\n<html lang="en">\n<meta charset="utf-8">\n'
+        '<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">\n'
+        + Path(__file__).with_name("page.html").read_text("utf-8"))
+
+
+def check_links(data: dict) -> None:
+    """The page turns these into links, so nothing but https gets through."""
+    urls = [p["url"] for j in data["journeys"] for p in j["pages"]]
+    urls += [r["url"] for r in data["readings"]["disputed"]]
+    bad = [u for u in urls if not u.startswith("https://")]
+    if bad:
+        raise ValueError(f"not an https link: {bad[0]!r}")
+
+
 def main() -> None:
     ruler = Path(sys.argv[1])
     trail = json.loads((ruler / "experiments/explainer/trail.json").read_text("utf-8"))
     with tempfile.TemporaryDirectory() as tmp:
         data = {"journeys": journeys(trail, Path(tmp)),
                 "readings": decide(readings(ruler / "experiments/doc_ordering"), Path(tmp))}
+    check_links(data)
     OUT.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), "utf-8")
-    page = Path(__file__).with_name("page.html").read_text("utf-8")
-    (DOCS / "index.html").write_text(
-        '<!doctype html>\n<html lang="en">\n<meta charset="utf-8">\n'
-        '<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">\n'
-        + page, "utf-8")
+    (DOCS / "index.html").write_text(site(), "utf-8")
     for j in data["journeys"]:
         last = len(j["steps"])
         live = sum(b is None for *_, b in j["facts"])
