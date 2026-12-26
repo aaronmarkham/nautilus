@@ -17,6 +17,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import tempfile
 from collections import Counter, defaultdict
 from dataclasses import dataclass
@@ -126,13 +127,20 @@ def _qualified(f: Fact) -> str:
     its text, so a condition or a dispute has to be in the value to be seen.
     """
     notes = [f"only when {worded(f.given)}"] if f.given else []
-    if f.end is not None:
+    if f.closed_by == "withdrawn":
+        notes.append(f"proposed {f.start}, taken back {f.end}, never settled")
+    elif f.end is not None:
         notes.append(f"no longer true, held {f.start} to {f.end}")
-    else:
-        notes += ["unverified"] if f.unverified and not f.agreement else []
-        notes += ["disputed"] if f.contested else []
-        notes += ["may never have been true"] if f.doubted_by else []
-    return shown(f"{f.value} ({'; '.join(notes)})" if notes else f.value)
+    elif f.contested:
+        notes.append("disputed")
+    notes += ["unverified"] if f.unverified and not f.agreement else []
+    notes += ["may never have been true"] if f.doubted_by else []
+    return _inert(f"{f.value} ({'; '.join(notes)})" if notes else f.value)
+
+
+def _inert(value: str) -> str:
+    """Printable, and unable to close or open the wrapper spiritwriter puts round context."""
+    return re.sub(r"<(?=\s*/?\s*shard)", "&lt;", shown(value), flags=re.IGNORECASE)
 
 
 def _digest(record: dict[str, Any]) -> str:
@@ -144,12 +152,12 @@ def _layer_shard(record: dict[str, Any], facts: Iterable[Fact]) -> MemoryShard:
     # meta is outside the content address, so every atom points at its digest.
     # That also chains each layer to the one below, which the record names. A
     # source_ref is part of the address but is never shown to an agent.
-    ref, entity = f"nautilus:record:{_digest(record)}", shown(record["entity"])
+    ref, entity = f"nautilus:record:{_digest(record)}", _inert(record["entity"])
     atoms = [ShardAtom(text=f"{entity} / {_describe(f)}", kind=AtomKind.FACT, entity=entity,
-                       key=shown(f.key), value=_qualified(f), source_ref=ref) for f in facts]
+                       key=_inert(f.key), value=_qualified(f), source_ref=ref) for f in facts]
     atoms = atoms or [ShardAtom(text=f"Nothing is known to be true of {entity} now.",
                                 kind=AtomKind.CONTEXT, source_ref=ref)]
-    return MemoryShard(atoms=atoms, scope=f"nautilus:layers:{text(record['entity'])}",
+    return MemoryShard(atoms=atoms, scope="nautilus:layers:" + re.sub('[<>"]', "_", text(record["entity"])),
                        origin="nautilus-memory", decay_class=DecayClass.PERMANENT,
                        parent_shard_id=record["below"], meta={"record": record},
                        tags=["now" if record["sank"] is None else f"until {record['sank']}"])
@@ -314,7 +322,9 @@ class Nautilus:
         ``store.by_entity``, which returns the claims, today's layers and every
         layer they replaced, with nothing to say which are current.
         """
-        top = self.store.get(self.surface(entity).shard_id)
+        # Built again from what was just checked, since tags on disk aren't.
+        layer = self.surface(entity)
+        top = _layer_shard(self.store.get(layer.shard_id).meta["record"], layer.facts)
         return top.hydrate_compact() if compact else top.hydrate_context()
 
     def due(self, entity: str, at: str | None = None) -> tuple[Fact, ...]:

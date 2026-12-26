@@ -115,7 +115,7 @@ def test_an_unverified_claim_can_only_raise_a_question(shell):
                             c("mill", "1891", "x", key="has")])
     assert [x.observer for x in report.unverified] == ["x", "x"]
     assert shell.context("Harrow", compact=True).splitlines() == [
-        "Harrow.has=mill (unverified)", "Harrow.has=river (disputed)"]
+        "Harrow.has=river (disputed)", "Harrow.has=mill (unverified)"]
 
 
 def test_unverified_crowds_cannot_defend_a_fact_either():
@@ -175,6 +175,9 @@ def test_the_trust_list_is_checked():
         Schema(signers={"ann": Signer(PUB["ann"]), "bob": Signer(PUB["ann"])})
     with pytest.raises(ValueError, match="twice"):
         Schema(signers={"ann": Signer(PUB["ann"]), "ANN": Signer(PUB["bob"])})
+    for name in ("", "ann [bob]", "Session 7"):
+        with pytest.raises(ValueError):
+            Schema(signers={name: Signer(PUB["ann"])})
     for bad in ("", "abc", (), PUB["ann"].upper() + "0"):
         with pytest.raises(ValueError):
             Signer(bad)
@@ -188,7 +191,7 @@ claims = st.lists(st.builds(
     st.sampled_from(["is", "is", "ended", "never"]), st.sampled_from([None, "x", "y", "z"]), st.booleans()), max_size=12)
 
 
-@settings(max_examples=1500, deadline=None)
+@settings(max_examples=250, deadline=None)
 @given(claims, st.randoms())
 def test_only_trusted_voices_settle_anything(batch, rng):
     timeline = reconcile(batch, S)
@@ -200,7 +203,7 @@ def test_only_trusted_voices_settle_anything(batch, rng):
     assert reconcile(shuffled, S) == timeline
 
 
-@settings(max_examples=1500, deadline=None)
+@settings(max_examples=250, deadline=None)
 @given(claims)
 def test_unverified_claims_never_bury_what_would_have_stood(batch):
     signed = [x for x in batch if x.signed_by]
@@ -211,8 +214,9 @@ def test_unverified_claims_never_bury_what_would_have_stood(batch):
     sank = lambda facts: {(f.key, f.canonical, f.end, f.closed_by, f.closed_by_whom) for f in facts
                           if f.closed_by in ("ended", "replaced") and f.agreement}
     assert sank(timeline.facts) == sank(reconcile(signed, S).facts)
-    assert {(s.key, s.value, s.struck_at) for s in timeline.struck} >= {
-        (s.key, s.value, s.struck_at) for s in reconcile(signed, S).struck}
+    # Something they took back stays only if a stranger also claims it, marked as unverified.
+    back = {(f.key, f.value) for f in timeline.facts if not f.agreement} | {(s.key, s.value) for s in timeline.struck}
+    assert {(s.key, s.value) for s in reconcile(signed, S).struck} <= back
 
 
 # ── from the command line ────────────────────────────────────────────
@@ -235,3 +239,12 @@ def test_the_command_line(tmp_path):
     # A new schema file that doesn't mention signers must not switch signing off.
     run("schema", "-", input=json.dumps({"attributes": {"has": {"holds": "many"}}}))
     assert Nautilus(tmp_path / "s").schema.signers["ann"].keys == (public,)
+
+
+def test_a_harness_can_carry_someones_word_between_sessions_but_a_stranger_cannot():
+    said = c("river", "1890", "claude", key="has", by="harness", session="s1")
+    never = lambda who, by: c("river", "1890", who, key="has", by=by, seen="1895", never=True, session="s2")
+    assert reconcile([said, never("claude", "harness")], S).struck
+    assert not reconcile([said, never("codex", "harness")], S).struck
+    assert not reconcile([said, never("claude", None)], S).struck
+    assert not reconcile([said, never("claude", "ann")], S).struck

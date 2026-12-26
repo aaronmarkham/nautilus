@@ -104,6 +104,8 @@ claims, would let a crowd bury a true fact with nothing to show. So a bare denia
 sources. The same goes for "it never was". When a rival value has a quorum behind it by name,
 denials of the old value add to its total, but they never choose the winner. People citing
 one source are one voice on either side, because ten readers of one paper are one report.
+Someone with several sources can speak for any one of them, so the count is the most people
+who can each be paired with a source of their own.
 
 **A session is the voice, not the agent.** An agent has one memory per session, so what it says
 ten times in one is one observation, and what it finds again in a fresh one is a second. The
@@ -111,6 +113,26 @@ claim points at the session's trace, and the trace's run id is who gets counted.
 share their parent's trace, so they share its voice. Two sessions on the same task still count
 as two, because they can catch different things, but that agreement is marked
 (`shared_task`). Being strict later loses nothing, since the claims keep both.
+
+**A signature needs a list.** Anyone can make a hundred keys, so signing alone would only
+change what a fake looks like. What counts is `Schema.signers`, which is part of the rules,
+so `reconcile` stays a function of the claims and the schema. A claim checks its own signature
+when it is made, so a signed claim that exists is genuine.
+
+**No signature, no vote, but still a voice.** Refusing unsigned claims would lose evidence and
+empty every existing store the day signing is turned on. So they are kept, shown as
+unverified, and can raise a question. They can't answer one: what trusted voices bury is the
+same with or without them, which is tested on random histories. The cost is that a stranger
+can still flag a fact as disputed.
+
+**One key, one voice, unless it runs the sessions.** An agent that holds a key could name any
+number of sessions, so sessions count only when the key is trusted to vouch for them. Handing
+each session a key of its own, vouched for by the harness, would need no shared trust in the
+harness process. Spiritwriter's delegation chains can do that, and it is the natural next step.
+
+**The key is part of the address.** The store ignores a shard it already has, so signing a
+claim already on record would otherwise be dropped. The signature is Spiritwriter's own, so
+its tools can check it without us.
 
 **An atom has to make sense by itself.** Spiritwriter builds an agent's context from an atom's
 entity, key and value. So a condition, a dispute or a "no longer" goes in the value, where it

@@ -177,8 +177,8 @@ class Schema:
         object.__setattr__(self, "substitutions", tuple(self.substitutions))
         owners: dict[str, tuple[str, Signer]] = {}
         for name, signer in self.signers.items():
-            if not text(name):
-                raise ValueError("a signer needs a name")
+            if not text(name) or name.endswith("]") or text(name).startswith("session "):
+                raise ValueError(f"a signer can't be called {name!r}: it could pass for another voice")
             for key in signer.keys:
                 if key in owners:
                     raise ValueError(f"{name!r} and {owners[key][0]!r} share a key, so they are one voice")
@@ -188,8 +188,17 @@ class Schema:
         object.__setattr__(self, "signers", dict(self.signers))
         object.__setattr__(self, "_owners", owners)
 
+    def author(self, claim: Claim) -> tuple[str, str | None]:
+        """Whose words these are, whichever session they were in."""
+        if not self.signers:
+            return text(claim.observer), None
+        owner = self._owners.get(claim.signed_by)
+        return text(claim.observer), owner[0] if owner else claim.signed_by
+
     def voice(self, claim: Claim) -> tuple[str, bool]:
         """Who a claim counts as, and whether it gets a vote.
+
+        The name in brackets is who vouches for a voice, or why nobody does.
 
         An unverified claim is kept apart from the person it names, or anyone
         could take back someone else's word by using their name.

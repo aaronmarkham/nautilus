@@ -15,6 +15,8 @@ Rules that must keep holding, each with a test:
 - `as_of` through the layers equals replaying the ledger.
 - Nothing sinks without its quorum of distinct observers. Denials alone need that many
   distinct sources, and people citing one source, or in one session, are one voice.
+- Once a schema lists signers, claims without a trusted signature never change what the
+  others bury or strike.
 - An atom's value never leaves out a condition, a dispute or a "no longer".
 - The vote weighing (`_votes`, `_against`) is a placeholder. Keep saying so in the docs.
 - Bump `RULES` in `reconcile.py` if the same claims would give different layers.

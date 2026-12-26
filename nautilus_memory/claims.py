@@ -75,6 +75,11 @@ def public_key(key: Any) -> bytes:
     return bytes.fromhex(key)
 
 
+def same_voice(voice: str) -> str:
+    """What two spellings of one voice share. Session ids are exact, names are not."""
+    return voice if voice.startswith("session ") else text(voice)
+
+
 def now() -> str:
     return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
 
@@ -140,8 +145,10 @@ class Claim:
             said = getattr(self, name)
             if said is not None and (not isinstance(said, str) or not text(said)):
                 raise ValueError(f"{name!r} must be non-empty text, got {said!r}")
-        if self.session and self.session.startswith("chain:") and not _TRACE.fullmatch(self.session):
-            raise ValueError(f"not a trace ref: {self.session!r}")
+        if self.session:
+            object.__setattr__(self, "session", self.session.strip())
+            if text(self.session).startswith("chain:") and not _TRACE.fullmatch(self.session):
+                raise ValueError(f"not a trace ref: {self.session!r}")
         instant(self.at)
         if self.observed_at is not None:
             instant(self.observed_at)
@@ -176,7 +183,9 @@ class Claim:
         That is by their own account. ``Schema.voice`` also asks who signed it.
         """
         if not self.session:
-            return self.observer
+            # So that someone called "session 7" is not taken for session 7.
+            borrowed = text(self.observer).startswith("session ")
+            return f"observer {self.observer}" if borrowed else self.observer
         trace = _TRACE.fullmatch(self.session)
         return f"session {trace[1] if trace else self.session}"
 
