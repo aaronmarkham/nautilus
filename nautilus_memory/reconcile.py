@@ -82,6 +82,7 @@ class Fact:
     closed_by_whom: tuple[str, ...] = ()      # observers whose votes sank it
     doubted_by: tuple[str, ...] = ()          # say it was never true, too few to strike it
     unverified: tuple[str, ...] = ()          # observers whose word got no vote
+    unverified_since: str | None = None       # strangers had it from here, before anyone trusted did
     shared_task: str | None = None            # set if every voice behind it was on this one task
 
     @property
@@ -106,7 +107,11 @@ class Fact:
         return any(_covers(a, b, instant(when)) for a, b in self.disputes)
 
     def held_at(self, when: str) -> bool:
-        return _covers(self.start, self.end, instant(when))
+        return _covers(self.unverified_since or self.start, self.end, instant(when))
+
+    def unverified_at(self, when: str) -> bool:
+        """Did it rest on nothing but unverified claims then?"""
+        return bool(self.unverified) and (not self.agreement or instant(when) < instant(self.start))
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -120,6 +125,7 @@ class Fact:
             "replaced_by": self.replaced_by, "closed_by_whom": list(self.closed_by_whom),
             "doubted_by": list(self.doubted_by),
             **({"unverified": list(self.unverified)} if self.unverified else {}),
+            **({"unverified_since": self.unverified_since} if self.unverified_since else {}),
             **({"shared_task": self.shared_task} if self.shared_task else {}),
         }
 
@@ -632,10 +638,11 @@ def reconcile(claims: Iterable[Claim], schema: Schema) -> Timeline:
     everyone = _timeline(ordered, schema)
     if not trusted or len(trusted) == len(ordered):
         return everyone
-    return _overlay(_timeline(trusted, schema), everyone, schema)
+    strangers = {schema.voice(c)[0] for c in ordered if not schema.voice(c)[1]}
+    return _overlay(_timeline(trusted, schema), everyone, strangers, schema)
 
 
-def _overlay(trusted: Timeline, everyone: Timeline, schema: Schema) -> Timeline:
+def _overlay(trusted: Timeline, everyone: Timeline, strangers: set[str], schema: Schema) -> Timeline:
     """What trusted voices settled, with strangers' claims laid on top.
 
     The trusted timeline is worked out as if nobody else had spoken, and is
@@ -648,22 +655,33 @@ def _overlay(trusted: Timeline, everyone: Timeline, schema: Schema) -> Timeline:
     for f in everyone.facts:
         seen[place(f)].append(f)
     known = {place(f) for f in trusted.facts}
+    spelled = {text(x.key): x.key for x in (*trusted.struck, *trusted.facts)}  # trusted spellings win
+    mine = lambda x: replace(x, key=spelled.get(text(x.key), x.key))
 
-    facts = [f for f in everyone.facts if not f.agreement and not any(
+    facts = [mine(f) for f in everyone.facts if not f.agreement and not any(
         _overlaps(f, t) for t in trusted.facts if place(t) == place(f))]
     for f in trusted.facts:
         near = [m for m in seen[place(f)] if _overlaps(f, m)]
-        strangers = {o for m in near for o in m.unverified}
+        joined = {o for m in near for o in m.unverified}
+        # What strangers already had on record before a trusted voice confirmed it.
+        before = [t.end for t in trusted.facts if place(t) == place(f) and t.end and instant(t.end) <= instant(f.start)]
+        since = min((max([m.start, *before], key=_moment) for m in near if m.unverified), key=_moment, default=f.start)
         facts.append(replace(
-            f, unverified=tuple(sorted(strangers)), observers=tuple(sorted({*f.observers, *strangers})),
-            doubted_by=tuple(sorted({*f.doubted_by, *(o for m in near for o in m.doubted_by)})),
+            f, unverified=tuple(sorted(joined)), observers=tuple(sorted({*f.observers, *joined})),
+            unverified_since=since if instant(since) < instant(f.start) else None,
+            doubted_by=tuple(sorted({*f.doubted_by, *(o for m in near for o in m.doubted_by if o in strangers)})),
             disputes=_joined([d for x in (f, *near) for d in x.disputes], f)))
     facts.sort(key=lambda f: (text(f.key), instant(f.start), f.canonical, f.given))
 
-    struck = [*trusted.struck, *(s for s in everyone.struck if place(s) not in known | set(map(place, trusted.struck)))]
+    struck = [*trusted.struck, *(mine(s) for s in everyone.struck if place(s) not in known | set(map(place, trusted.struck)))]
     struck.sort(key=lambda x: (text(x.key), instant(x.start), x.value, x.given))
     verdicts = everyone.verdicts | {i: k for i, k in trusted.verdicts.items() if k is not Kind.UNMATCHED}
-    return Timeline(everyone.entity, tuple(facts), verdicts, _undeclared(facts, schema), tuple(struck))
+    return Timeline(trusted.entity, tuple(facts), verdicts, _undeclared(facts, schema), tuple(struck))
+
+
+def _moment(when: str) -> tuple[datetime, str]:
+    """For sorting. One instant can be written two ways, so the spelling breaks ties."""
+    return instant(when), when
 
 
 def _overlaps(a: Fact, b: Fact) -> bool:
@@ -674,15 +692,15 @@ def _overlaps(a: Fact, b: Fact) -> bool:
 def _joined(disputes: list[tuple[str, str | None]], f: Fact) -> tuple[tuple[str, str | None], ...]:
     """Dispute spans that touch a fact, trimmed to it, with overlapping ones run together."""
     out: list[tuple[str, str | None]] = []
-    for a, b in sorted(set(disputes), key=lambda d: instant(d[0])):
-        a = max(a, f.start, key=instant)
+    for a, b in sorted(set(disputes), key=lambda d: (_moment(d[0]), d[1] or "")):
+        a = max(a, f.start, key=_moment)
         if (f.end and instant(a) >= instant(f.end)) or (b and instant(b) <= instant(a)):
             continue
         if f.end and b and instant(b) > instant(f.end):
             b = None  # still unsettled when the fact ended
         if out and (out[-1][1] is None or instant(a) <= instant(out[-1][1])):
             last = out.pop()
-            a, b = last[0], None if last[1] is None or b is None else max(last[1], b, key=instant)
+            a, b = last[0], None if last[1] is None or b is None else max(last[1], b, key=_moment)
         out.append((a, b))
     return tuple(out)
 

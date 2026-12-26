@@ -87,6 +87,7 @@ class AsOf:
         lines = [shown(f"{self.entity}, as of {self.at}")]
         for f in self.facts:
             mark = "  [contested]" if f.contested_at(self.at) else ""
+            mark += "  [unverified]" if f.unverified_at(self.at) else ""
             lines.append("  " + shown(f"{f.key}: {f.value_at(self.at)}{_condition(f)}") + mark)
         lines += ["  " + shown(f"{key}: nobody has seen it in this state") for key in self.elsewhere]
         return "\n".join(lines)
@@ -115,6 +116,8 @@ def _describe(f: Fact) -> str:
         span += f"; never true, says {' and '.join(f.doubted_by)}"
     if f.unverified and not f.agreement:
         span += "; unverified"
+    if f.unverified_since:
+        span += f"; unverified since {f.unverified_since}"
     if f.shared_task:
         span += f"; everyone was on the same task, {f.shared_task}"
     return shown(f"{f.key}: {f.value}{_condition(f)} ({span})") + ("  [contested]" if f.end is None and f.contested else "")
@@ -199,11 +202,15 @@ class Nautilus:
 
     # ── writing ──────────────────────────────────────────────────────
 
-    def observe(self, claims: Claim | Iterable[Claim]) -> Report:
-        """Record claims, reconcile the places they touch, report verdicts."""
+    def observe(self, claims: Claim | Iterable[Claim], key: bytes | str | None = None) -> Report:
+        """Record claims, reconcile the places they touch, report verdicts.
+
+        With ``key``, sign them first. Use this for claims with no date of their
+        own: ``Claim.signed`` has to date them, and then every repeat is news.
+        """
         self._reload_schema()
         given = [claims] if isinstance(claims, Claim) else list(claims)
-        incoming = [c.stamped() for c in given]
+        incoming = [c.signed(key) if key else c.stamped() for c in given]
         dated = {id(new) for old, new in zip(given, incoming) if old.observed_at is not None}
         by_entity: dict[str, list[Claim]] = defaultdict(list)
         for c in incoming:
@@ -390,7 +397,8 @@ class Nautilus:
         """What the recorded states seem to depend on. A reading, never stored.
 
         Reads the ledger as well as the layers, because where something was
-        looked for and not found is only in the claims.
+        looked for and not found is only in the claims. Once the schema lists
+        signers, only trusted claims are read.
         """
         from nautilus_memory.framings import Look, survey
 
@@ -398,14 +406,17 @@ class Nautilus:
         saw: dict[Any, list] = defaultdict(list)
         missed: dict[Any, list] = defaultdict(list)
         held, unsure = set(), set()
-        for f in self.as_of(entity, when).facts:
+        claims = [c for c in self.claims(entity) if self.schema.voice(c)[1]]
+        facts = self.as_of(entity, when).facts if self.schema.signers is None else [
+            f for f in reconcile(claims, self.schema).facts if f.held_at(when)]
+        for f in facts:
             where = (f.given, text(f.key), f.canonical)
             held.add(where)
             if f.contested_at(when):
                 unsure.add((f.given, text(f.key)))
             elif f.given:
                 saw[f.given].append((f.key, f.value_at(when)))
-        for c in self.claims(entity):
+        for c in claims:
             where = (c.given, text(c.key), self.schema.canonical(c.key, c.value))
             if c.given and c.ended and where not in held and where[:2] not in unsure \
                     and instant(c.at) <= instant(when):

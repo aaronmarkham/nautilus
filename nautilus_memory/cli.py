@@ -80,9 +80,39 @@ def trust(store, name, public_key, sessions):
     again with a new key to add one. The old key keeps working.
     """
     shell = Nautilus(store)
-    known = shell.schema.signers.get(name)
+    signers = shell.schema.signers or {}
+    known = signers.get(name)
     signer = Signer((public_key, *(known.keys if known else ())), sessions or bool(known and known.sessions))
-    shell.migrate(replace(shell.schema, signers={**shell.schema.signers, name: signer}))
+    _set_signers(shell, {**signers, name: signer})
+
+
+@main.command()
+@click.argument("name")
+@click.pass_obj
+def distrust(store, name):
+    """Take NAME off the list. Everything they signed loses its vote.
+
+    Signing stays on, even if nobody is left on the list.
+    """
+    shell = Nautilus(store)
+    signers = dict(shell.schema.signers or {})
+    if name not in signers:
+        raise click.ClickException(f"{name} is not trusted")
+    del signers[name]
+    _set_signers(shell, signers)
+
+
+def _set_signers(shell, signers):
+    """Changing who has a vote can undo what votes had settled, so say so."""
+    on_top = lambda: {(e, f.fact_id) for e in shell.entities() for f in shell.surface(e).facts}
+    before = on_top()
+    shell.migrate(replace(shell.schema, signers=signers))
+    after = on_top()
+    if after - before:
+        click.echo(f"note: {len(after - before)} buried or struck before, now back on the surface, "
+                   "because the votes that settled them no longer count")
+    if before - after:
+        click.echo(f"note: {len(before - after)} no longer on the surface")
 
 
 @main.command()
@@ -92,10 +122,7 @@ def trust(store, name, public_key, sessions):
 def observe(store, claims, key):
     """Record claims from a JSONL file, or - for stdin."""
     batch = [Claim.from_dict(json.loads(line)) for line in claims if line.strip()]
-    if key:
-        seed = key.read().strip()
-        batch = [c.signed(seed) for c in batch]
-    report = Nautilus(store).observe(batch)
+    report = Nautilus(store).observe(batch, key.read().strip() if key else None)
     for kind, n in sorted(report.counts.items()):
         click.echo(f"{kind}: {n}")
     if report.unverified:
@@ -129,7 +156,7 @@ def due(store, entity, at):
     """What nobody has confirmed about ENTITY within its window."""
     facts = Nautilus(store).due(entity, at)
     for f in facts:
-        click.echo(shown(f"{f.key}: {f.value} (last seen {f.last_seen})"))
+        click.echo(shown(f"{f.key}: {f.value} (last seen {f.last_seen}{', unverified' if f.unverified and not f.agreement else ''})"))
     if not facts:
         click.echo("nothing is due a check")
 

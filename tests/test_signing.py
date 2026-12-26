@@ -226,6 +226,99 @@ def test_strangers_never_change_what_trusted_voices_settled(batch):
                     and g.start < (f.end or "9") and f.start < (g.end or "9")]
 
 
+# ── from the review of #13 ───────────────────────────────────────────
+
+
+def test_removing_the_last_signer_does_not_turn_signing_off(shell):
+    """The thief's two names must not outvote Ann the moment her key is dropped."""
+    shell.migrate(Schema(OPEN, signers={"ann": Signer(PUB["ann"])}))
+    shell.observe([mine("200", "1720", "ann"), c("900", "1890", "x", by="ann"), c("900", "1890", "y", by="ann")])
+    shell.migrate(replace(shell.schema, signers={}))
+    again = Nautilus(shell.root)
+    assert again.schema.signers == {} and {f.value for f in again.surface("Harrow").facts} == {"200", "900"}
+    assert not any(f.agreement for f in again.surface("Harrow").facts)
+    again.migrate(replace(again.schema, signers=None))  # only this turns it off
+    assert [f.value for f in again.surface("Harrow").facts] == ["900"]
+
+
+def test_confirming_an_old_fact_keeps_its_earlier_history(shell):
+    shell.observe(c("mill", "1890", "x", key="has"))
+    shell.observe(mine("mill", "2026", "ann", key="has"))
+    fact, = shell.surface("Harrow").facts
+    assert (fact.start, fact.unverified_since, fact.agreement) == ("2026", "1890", 1)
+    assert shell.as_of("Harrow", "1950").text() == "Harrow, as of 1950\n  has: mill  [unverified]"
+    assert shell.as_of("Harrow", "2026").text() == "Harrow, as of 2026\n  has: mill"
+    assert not shell.as_of("Harrow", "1880").facts
+    assert shell.context("Harrow", compact=True) == "Harrow.has=mill"
+
+
+@settings(max_examples=200, deadline=None)
+@given(st.data())
+def test_agreeing_with_a_stranger_never_removes_what_they_said(data):
+    batch = [x for x in data.draw(claims) if not x.never and not x.ended and x.key == "has"]
+    agree = mine(data.draw(st.sampled_from("12")), f"2026-01-0{data.draw(st.integers(1, 5))}", "cat", key="has")
+    for day in range(1, 7):
+        held = lambda said: {f.canonical for f in reconcile(said, S).facts if f.held_at(f"2026-01-0{day}")}
+        assert held(batch) <= held([*batch, agree])
+
+
+def test_as_of_through_the_layers_still_equals_replaying(tmp_path):
+    said = [c("200", "1720", "x"), mine("200", "1800", "ann"), mine("900", "1890", "bob"), mine("900", "1891", "cat"),
+            c("mill", "1700", "x", key="has"), mine("mill", "1750", "ann", key="has")]
+    shell = Nautilus(tmp_path, S)
+    shell.observe(said)
+    for year in ("1699", "1710", "1730", "1760", "1850", "1890", "1891", "1900"):
+        assert shell.as_of("Harrow", year).facts == shell.as_of("Harrow", year, known_at="2100").facts
+
+
+def test_recording_an_undated_file_again_adds_nothing(shell):
+    line = Claim("Harrow", "has", "mill", "1890", "ann")
+    for _ in range(3):
+        shell.observe(line, key=KEYS["ann"][0])
+    assert len(shell.claims("Harrow")) == 1 and shell.surface("Harrow").facts[0].agreement == 1
+
+
+def test_a_pattern_is_read_from_trusted_claims_only(shell):
+    gate = lambda hour, who, **kw: c("open", "1890", who, key="gate", given={"hour": hour}, **kw)
+    shell.observe([gate(h, "ann", by="ann") for h in ("noon", "dusk", "dawn")])
+    before = shell.pattern("Harrow").text()
+    shell.observe([gate("night", "x", ended=True), gate("noon", "x", ended=True), c("shut", "1890", "x", key="gate", given={"hour": "noon"}),
+                   *(c("dragon", "1890", "x", key="has", given={"hour": h}) for h in ("noon", "dusk"))])
+    assert shell.pattern("Harrow").text() == before and "gate" in before
+
+
+def test_one_instant_spelled_two_ways_gives_one_answer(tmp_path):
+    """Set order changes between processes, so this has to be checked across them."""
+    import subprocess
+    import sys
+    code = """
+from nautilus_memory import *
+seeds = {n: bytes([i]) * 32 for i, n in enumerate(("ann", "bob"), 1)}
+say = lambda v, at, who: Claim("Harrow", "people", v, at, who, observed_at=at)
+said = [say("200", "1890", "bob").signed(seeds["bob"]), say("900", "1891-01-01", "ann").signed(seeds["ann"])]
+trust = {c.observer: Signer(c.signed_by) for c in said}
+print(reconcile([*said, say("950", "1891", "x")], Schema({"people": Attribute("one")}, signers=trust)))
+"""
+    out = {subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True,
+                          env={**os.environ, "PYTHONHASHSEED": str(seed)}).stdout for seed in range(6)}
+    assert len(out) == 1
+
+
+def test_a_stranger_cannot_put_a_doubt_in_someone_elses_name():
+    river = lambda at, who, seen, **kw: c("river", at, who, key="has", seen=seen, **kw)
+    said = [river("1890", "ann", "1890", by="ann"), river("1880", "bob", "1895", by="bob", never=True)]
+    assert reconcile(said, S).facts[0].doubted_by == ()
+    assert reconcile([*said, river("1880", "x", "1880")], S).facts[0].doubted_by == ()
+
+
+def test_trusted_spellings_win(shell):
+    shell.observe(mine("mill", "1890", "ann", key="tool"))
+    shell.observe(Claim("HARROW...", "TOOL", "inn", "1890", "x", given={"hour": "noon"}))
+    assert shell.context("Harrow", compact=True).splitlines() == [
+        "Harrow.tool=inn (only when hour is noon; unverified)", "Harrow.tool=mill"]
+    assert shell.as_of("Harrow", "1900", given={"hour": "dusk"}).elsewhere == ()
+
+
 # ── from the command line ────────────────────────────────────────────
 
 
@@ -243,9 +336,12 @@ def test_the_command_line(tmp_path):
     assert "without a trusted signature" in run("observe", "-", input=line.replace("river", "mill")).output
     assert "without" not in run("observe", "-", "--key", key, input=line).output
     assert "river\n" in run("context", "Harrow").output
+    assert "unverified" in run("as-of", "Harrow", "1900").output and "unverified" in run("due", "Harrow").output
     # A new schema file that doesn't mention signers must not switch signing off.
     run("schema", "-", input=json.dumps({"attributes": {"has": {"holds": "many"}}}))
     assert Nautilus(tmp_path / "s").schema.signers["ann"].keys == (public,)
+    assert run("distrust", "ann").exit_code == 0 and Nautilus(tmp_path / "s").schema.signers == {}
+    assert "not trusted" in run("distrust", "ann").output
 
 
 def test_only_the_same_vouched_session_can_take_back_its_word():
@@ -274,3 +370,9 @@ def test_a_stranger_cannot_open_the_question():
     alone = reconcile(ann, S).facts[0]
     crowded = next(f for f in reconcile([c("900", "1890-01-01", "x"), *ann], S).facts if f.value == "200")
     assert alone.end is None and crowded.end is None
+
+
+def test_trust_says_what_it_reopened(tmp_path):
+    Nautilus(tmp_path, Schema(OPEN)).observe([c("200", "1720", "ann"), c("900", "1890", "ann"), c("900", "1890", "bob")])
+    out = CliRunner().invoke(main, ["--store", str(tmp_path), "trust", "ann", PUB["ann"]]).output
+    assert "1 buried or struck before, now back on the surface" in out

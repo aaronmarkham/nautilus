@@ -26,7 +26,7 @@
   all came from one task is marked (`Fact.shared_task`). A session can be a spiritwriter
   trace ref.
 - Signed claims: `Claim.signed(key)`, `Schema(signers=...)`, `nautilus keygen`, `nautilus
-  trust` and `nautilus observe --key`. Once any signer is trusted, only their claims get a
+  trust`, `nautilus distrust` and `nautilus observe --key`. Once any signer is trusted, only their claims get a
   vote. The rest are kept and marked unverified. `Report.unverified` lists them.
 - `Nautilus.context` and `nautilus context`: what is current, ready to give to an agent.
 - Sealed facts say what replaced them (`replaced_by`) and whose votes sank them

@@ -19,7 +19,8 @@ What can be declared:
   swap turns the old value into the new one exactly, nothing happened.
 * **Signers.** Whose signatures to trust. With none, observers are taken at their
   word. With any, only claims signed by a listed key get a vote. The rest are
-  still recorded, and can add or question a fact, but never settle anything.
+  still recorded, and can add or question a fact, but never settle anything. An
+  empty list means nobody has a vote. Only ``signers=None`` turns signing off.
 """
 
 from __future__ import annotations
@@ -165,7 +166,7 @@ class Signer:
 class Schema:
     attributes: dict[str, Attribute] = field(default_factory=dict)
     substitutions: tuple[Substitution, ...] = ()
-    signers: dict[str, Signer] = field(default_factory=dict)
+    signers: dict[str, Signer] | None = None  # None is off, empty trusts nobody
 
     def __post_init__(self) -> None:
         folded: dict[str, Attribute] = {}
@@ -176,16 +177,16 @@ class Schema:
         object.__setattr__(self, "attributes", folded)
         object.__setattr__(self, "substitutions", tuple(self.substitutions))
         owners: dict[str, tuple[str, Signer]] = {}
-        for name, signer in self.signers.items():
+        for name, signer in (self.signers or {}).items():
             if not text(name) or name.endswith("]") or text(name).startswith("session "):
                 raise ValueError(f"a signer can't be called {name!r}: it could pass for another voice")
             for key in signer.keys:
                 if key in owners:
                     raise ValueError(f"{name!r} and {owners[key][0]!r} share a key, so they are one voice")
                 owners[key] = name, signer
-        if len({text(name) for name in self.signers}) != len(self.signers):
+        if len({text(name) for name in self.signers or ()}) != len(self.signers or ()):
             raise ValueError("a signer is declared twice")
-        object.__setattr__(self, "signers", dict(self.signers))
+        object.__setattr__(self, "signers", None if self.signers is None else dict(self.signers))
         object.__setattr__(self, "_owners", owners)
 
     def voice(self, claim: Claim) -> tuple[str, bool]:
@@ -196,7 +197,7 @@ class Schema:
         An unverified claim is kept apart from the person it names, or anyone
         could take back someone else's word by using their name.
         """
-        if not self.signers:
+        if self.signers is None:
             return claim.voice, True
         if claim.signed_by not in self._owners:
             why = f"unknown key {claim.signed_by[:12]}" if claim.signed_by else "unsigned"
@@ -237,8 +238,8 @@ class Schema:
             "substitutions": [
                 {"old": s.old, "new": s.new, "key": s.key} for s in self.substitutions
             ],
-            "signers": {name: {"keys": list(s.keys), "sessions": s.sessions}
-                        for name, s in sorted(self.signers.items())},
+            "signers": None if self.signers is None else {
+                name: {"keys": list(s.keys), "sessions": s.sessions} for name, s in sorted(self.signers.items())},
         }
 
     @classmethod
@@ -246,5 +247,6 @@ class Schema:
         return cls(
             attributes={k: Attribute(**v) for k, v in d.get("attributes", {}).items()},
             substitutions=tuple(Substitution(**s) for s in d.get("substitutions", [])),
-            signers={name: Signer(**v) for name, v in d.get("signers", {}).items()},
+            signers=None if d.get("signers") is None else {
+                name: Signer(**v) for name, v in d["signers"].items()},
         )

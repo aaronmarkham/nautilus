@@ -264,19 +264,22 @@ bury, strike or defend anything, or take back anyone else's word.
 the sessions rather than speaking in one, such as an agent harness. Trust it with
 `--sessions` and each session it signs for is a voice. Don't give that key to the agents.
 
-In Python, sign last, since any change after that is refused:
+In Python, pass the key to `observe`, or use `claim.signed(seed)` to sign without recording.
+Sign last, since any change after that is refused:
 
 ```python
 seed, public = generate_signing_keypair()   # from spiritwriter.fabric
 shell = Nautilus("./store", Schema(signers={"harness": Signer(public.hex(), sessions=True)}))
 shell.observe(Claim("api", "retry limit", "3", at="2026-12-26", observer="builder",
-                    session="session-42").signed(seed))
+                    session="session-42"), key=seed)
 ```
 
 - **New key, same person:** run `trust` again with the new one. The old one keeps working.
-- **Stolen key:** remove it from the schema's `signers`, and everything it signed loses its vote.
-- **Turning it on later is safe.** Facts already on record stay, marked unverified until
-  someone trusted confirms them.
+- **Stolen key:** `nautilus distrust ann`, and everything it signed loses its vote. Signing
+  stays on even if nobody is left on the list. Only `Schema(signers=None)` turns it off.
+- **Turning it on later loses nothing, but it does reopen things.** Facts on record stay,
+  marked unverified until someone trusted confirms them. Whatever unsigned votes had buried
+  or struck comes back up too, since those votes no longer count. `trust` says how many.
 
 What it doesn't do: a signature proves who said something, not that it is true. And anyone who
 can write to the store's files can change who is trusted, so keep those as safe as the keys.
@@ -288,6 +291,7 @@ nautilus schema schema.json        # set the schema, rebuild all layers
 nautilus observe claims.jsonl      # one claim per line, add --key to sign them
 nautilus keygen ann.key            # make a signing key
 nautilus trust ann 3f9c...         # give a public key a vote
+nautilus distrust ann              # take it away again
 nautilus surface Harrow
 nautilus context Harrow            # the same, ready to give to an agent
 nautilus dig Harrow --depth 2
