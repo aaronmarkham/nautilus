@@ -83,6 +83,7 @@ class Fact:
     doubted_by: tuple[str, ...] = ()          # say it was never true, too few to strike it
     unverified: tuple[str, ...] = ()          # observers whose word got no vote
     unverified_since: str | None = None       # strangers had it from here, before anyone trusted did
+    kind: str = "fact"                        # what sort of thing it is, see schema.KINDS
     shared_task: str | None = None            # set if every voice behind it was on this one task
 
     @property
@@ -126,6 +127,7 @@ class Fact:
             "doubted_by": list(self.doubted_by),
             **({"unverified": list(self.unverified)} if self.unverified else {}),
             **({"unverified_since": self.unverified_since} if self.unverified_since else {}),
+            **({"kind": self.kind} if self.kind != "fact" else {}),
             **({"shared_task": self.shared_task} if self.shared_task else {}),
         }
 
@@ -300,6 +302,7 @@ class _Track:
             end=end, closed_by=why, observers=tuple(sorted(h.observers)),
             disputes=tuple(h.disputes), last_seen=h.last_seen, given=self.given,
             replaced_by=self.held[by].renderings[-1][1] if by else None, closed_by_whom=whom,
+            kind=self.schema.attribute(self.key).kind,
             unverified=tuple(sorted(h.unverified)), shared_task=h.shared_task(),
         ))
 
@@ -634,12 +637,56 @@ def reconcile(claims: Iterable[Claim], schema: Schema) -> Timeline:
     ordered = [c for _, c in sorted(unique.items(), key=lambda kv: (instant(kv[1].at), kv[0]))]
     if len({text(c.entity) for c in ordered}) > 1:
         raise ValueError("reconcile takes claims about one entity at a time")
+    schema, said = linked(ordered, schema)
+    ordered = [c for c in ordered if c.id not in said]
     trusted = [c for c in ordered if schema.voice(c)[1]]
     everyone = _timeline(ordered, schema)
+    everyone.verdicts.update(said)
     if not trusted or len(trusted) == len(ordered):
         return everyone
     strangers = {schema.voice(c)[0] for c in ordered if not schema.voice(c)[1]}
     return _overlay(_timeline(trusted, schema), everyone, strangers, schema)
+
+
+def linked(claims: Iterable[Claim], schema: Schema) -> tuple[Schema, dict[str, Kind]]:
+    """Read the claims about which values mean the same.
+
+    Returns the schema with the agreed ones treated as one value, and a verdict
+    for each such claim. A pair is agreed when a quorum of voices says so and
+    more say so than deny it. Meaning isn't dated, so only each voice's latest
+    word counts. What means the same as the same thing means the same.
+    """
+    pairs: dict[tuple[str, str, str], list[Claim]] = defaultdict(list)
+    for c in claims:
+        if c.same_as:
+            a, b = sorted((schema.canonical(c.key, c.value), schema.canonical(c.key, c.same_as)))
+            pairs[text(c.key), a, b].append(c)
+    verdicts: dict[str, Kind] = {}
+    root: dict[tuple[str, str], str] = {}
+
+    def find(key: str, value: str) -> str:
+        while root.get((key, value), value) != value:
+            value = root[key, value]
+        return value
+
+    for (key, a, b), members in sorted(pairs.items(), key=lambda kv: kv[0]):
+        sides: dict[bool, _Votes] = {True: {}, False: {}}
+        for c in sorted(members, key=lambda c: (_learned(c), not (c.ended or c.never), c.id)):
+            name, counts = schema.voice(c)
+            yes, who = not (c.ended or c.never), same_voice(name)
+            sides[not yes].pop(who, None)
+            _cast(sides[yes], who, c, _learned(c), counts)
+        agreed = a != b and _votes(sides[True]) >= schema.attribute(key).quorum and \
+            _votes(sides[True]) > _votes(sides[False])
+        for c in members:
+            won = agreed != (c.ended or c.never)
+            verdicts[c.id] = Kind.UNMATCHED if a == b else Kind.SUBSTITUTION if agreed and won else Kind.PENDING
+        if agreed:
+            first, second = sorted((find(key, a), find(key, b)))
+            root[key, second] = first
+    if not root:
+        return schema, verdicts
+    return schema.saying({(key, value): find(key, value) for key, value in root}), verdicts
 
 
 def _overlay(trusted: Timeline, everyone: Timeline, strangers: set[str], schema: Schema) -> Timeline:

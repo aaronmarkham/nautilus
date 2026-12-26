@@ -27,7 +27,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from fractions import Fraction
@@ -66,9 +66,32 @@ def number(value: str) -> str:
     return "0" if parsed == 0 else format(parsed.normalize(), "f")
 
 
+_SHORT = [(r"\bwon't\b", "will not"), (r"\bcan't\b", "can not"), (r"\bcannot\b", "can not"), (r"n't\b", " not")]
+
+
+def wording(value: str) -> str:
+    """For statements: ignore "the", commas, quotes and short forms like "don't".
+
+    Only what cannot change the meaning is dropped, so this is safe to merge on.
+    """
+    while True:
+        out = text(value).replace("\u2019", "'").replace("\u2018", "'")
+        for short, full in _SHORT:
+            out = re.sub(short, full, out)
+        out = re.sub(r"(?<!\d),|,(?!\d)|[;:!\"\u201c\u201d'`]", " ", out)
+        out = re.sub(r"\bthe\b", " ", out)
+        out = " ".join(out.split()).rstrip(". ") or text(value)
+        if out == value:
+            return out
+        value = out
+
+
+# What an agent is told a value is. The names are spiritwriter's.
+KINDS = ("fact", "decision", "convention", "instruction", "preference")
+
 # Named rather than arbitrary callables, so a schema is plain data that two
 # observers can exchange and get the same answer from.
-NORMALIZERS = {"text": text, "number": number}
+NORMALIZERS = {"text": text, "number": number, "wording": wording}
 
 
 @dataclass(frozen=True)
@@ -83,10 +106,15 @@ class Attribute:
     # What a denial with no source counts for, 0 to 1. Unset, it is half a vote,
     # or a whole one where the quorum is 1 and a single source is trusted anyway.
     bare_denial: float | None = None
+    # What these are, one of KINDS. Anything but a fact is a learning: it is shown
+    # as what it is, and says so while only one voice has it.
+    kind: str = "fact"
 
     def __post_init__(self) -> None:
         if self.holds not in ("one", "many"):
             raise ValueError(f"holds must be 'one' or 'many', got {self.holds!r}")
+        if self.kind not in KINDS:
+            raise ValueError(f"unknown kind {self.kind!r}; use one of {', '.join(KINDS)}")
         if self.normalize not in NORMALIZERS:
             raise ValueError(
                 f"unknown normalizer {self.normalize!r}; use one of {sorted(NORMALIZERS)}"
@@ -188,6 +216,13 @@ class Schema:
             raise ValueError("a signer is declared twice")
         object.__setattr__(self, "signers", None if self.signers is None else dict(self.signers))
         object.__setattr__(self, "_owners", owners)
+        object.__setattr__(self, "_same", {})
+
+    def saying(self, same: dict[tuple[str, str], str]) -> Schema:
+        """This schema, with values that were found to mean the same treated as one."""
+        out = replace(self)
+        object.__setattr__(out, "_same", same)
+        return out
 
     def signer(self, claim: Claim) -> tuple[str, Signer]:
         """Whose trusted key signed it."""
@@ -229,14 +264,14 @@ class Schema:
         for sub in self.substitutions:
             if sub.key is None or text(sub.key) == text(key):
                 out = sub.apply(out)
-        return out
+        return self._same.get((text(key), out), out)
 
     def to_dict(self) -> dict[str, Any]:
         return {
             "attributes": {
                 name: {"holds": a.holds, "normalize": a.normalize, "quorum": a.quorum,
                        "fresh_for": a.fresh_for, "framings": a.framings,
-                       "resistance": a.resistance, "bare_denial": a.bare_denial}
+                       "resistance": a.resistance, "bare_denial": a.bare_denial, "kind": a.kind}
                 for name, a in sorted(self.attributes.items())
             },
             "substitutions": [

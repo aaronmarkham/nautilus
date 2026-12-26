@@ -7,6 +7,7 @@ Layered memory on top of the open-source `spiritwriter` package.
 - `reconcile.py`: pure function, claims to timeline. No I/O, no clock
 - `framings.py`: pure function, looks to findings. A survey speaks as one observer
 - `trust.py`: pure function, claims to scores. Advice only: no layer may depend on it
+- `wording.py`: suggests pairs that may mean the same. Never merges on a score
 - `log.py`: decisions, recalls and outcomes, as a spiritwriter trace. No layer may depend on it
 - `shell.py`: the store, layers, and reads
 - `cli.py`, `demo.py`

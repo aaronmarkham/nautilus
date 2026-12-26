@@ -116,6 +116,10 @@ class Claim:
     whatever they are called, and two sessions are two. ``task`` says what the
     session was doing, so agreement that all came from one task can be marked.
 
+    ``same_as`` makes it a claim about words: that ``value`` means the same as
+    this other value of the same key. Once enough voices say so, the two count as
+    one, along with everyone behind them.
+
     ``signed_by`` and ``signature`` come from :meth:`signed`. A claim checks its
     own signature when it is made, so one that exists with a signature is
     genuine. Whether that key is trusted is up to ``Schema.signers``.
@@ -133,6 +137,7 @@ class Claim:
     never: bool = False
     session: str | None = None
     task: str | None = None
+    same_as: str | None = None
     signed_by: str | None = None   # public key, hex
     signature: str | None = None   # hex
 
@@ -157,6 +162,11 @@ class Claim:
             object.__setattr__(self, "session", self.session.strip())
             if text(self.session).startswith("chain:"):
                 parse_trace_ref(self.session)  # refuses anything malformed
+        if self.same_as is not None:
+            if not isinstance(self.same_as, str) or not text(self.same_as):
+                raise ValueError(f"'same_as' must be non-empty text, got {self.same_as!r}")
+            if self.given:
+                raise ValueError("what words mean can't depend on a condition")
         instant(self.at)
         if self.observed_at is not None:
             instant(self.observed_at)
@@ -203,7 +213,7 @@ class Claim:
         """Everything except when it was learned, and where in the session."""
         return (self.entity, self.key, self.value, instant(self.at),
                 self.observer, self.ended, self.source, self.given, self.never,
-                self.session and self.voice, self.task, self.signed_by)
+                self.session and self.voice, self.task, self.same_as, self.signed_by)
 
     def stamped(self) -> Claim:
         return self if self.observed_at else replace(self, observed_at=now())
@@ -231,6 +241,8 @@ class Claim:
         if self.never:
             meta["never"] = True
         value, only = self.value, [f"only when {worded(self.given)}"] if self.given else []
+        if self.same_as:
+            only.append(f"not a claim that this holds, only that it means the same as: {self.same_as}")
         if form == 1:
             value = f"{'never ' if self.never else 'no longer ' if self.ended else ''}{value}"
             value += f" ({only[0]})" if only else ""
@@ -239,7 +251,7 @@ class Claim:
         native = dict(qualifiers=only, status=AtomStatus.DENIED if self.never else
                       AtomStatus.ENDED if self.ended else None) if form == 2 else {}
         came = {k: v for k, v in (
-            ("session", self.session), ("task", self.task), ("signed_by", signed_by)) if v}
+            ("session", self.session), ("task", self.task), ("same_as", self.same_as), ("signed_by", signed_by)) if v}
         meta |= came
         # As JSON, because assumptions can contain any words, "and" and "is" included.
         condition = f", given {json.dumps(self.given, ensure_ascii=False)}," if self.given else ""
