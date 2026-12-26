@@ -1,0 +1,163 @@
+<title>Nautilus Journeys</title>
+<meta name="claude:search" content="An interactive explainer of layered memory. Pick one of ten how-to jobs traced through AWS documentation, step through it, and watch a nautilus shell grow a chamber each time something stops being true. Then change how many readings must agree before a fact is replaced. Pale grey page, serif title, violet and amber shell.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#DCE0DC,#12181B);--card:light-dark(#EFF1EE,#1B2327);--ink:light-dark(#131C21,#EEF1EE);--body:light-dark(#2A363C,#CCD4D1);
+--soft:light-dark(#4B5955,#9DABA6);--rule:light-dark(#B0B9B4,#39464A);--now:light-dark(#3B3190,#9C91F2);--on-now:light-dark(#fff,#12181B);
+--pearl:light-dark(#F8F4EA,#2C363A);--dug:light-dark(#C9A54A,#C9A54A);--odd:light-dark(#8C2F1B,#E88468);--wall:light-dark(#6B5421,#8D7A4C)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--body);font:16.5px/1.55 "IBM Plex Sans",system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,56px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.in{max-width:1160px;margin:0 auto}
+h1,h2,.big{font-family:"Instrument Serif",Georgia,serif;font-weight:400;color:var(--ink);text-wrap:balance}
+h1{font-size:clamp(36px,5.4vw,52px);line-height:1.03;margin:0 0 12px;max-width:28ch}
+h2{font-size:clamp(28px,4vw,38px);line-height:1.08;margin:0 0 12px;max-width:24ch}
+h3{font-size:15px;font-weight:600;color:var(--ink);margin:16px 0 4px}
+p{margin:0 0 14px;max-width:66ch}a{color:var(--now)}
+.alt{background:var(--card)}
+.tool{display:grid;gap:clamp(18px,3vw,40px);margin-top:20px}
+@media(min-width:680px){.tool{grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);align-items:start}}
+#shell{display:block;width:100%;max-width:560px;margin:0 auto;height:auto;overflow:visible}
+#shell path{stroke:var(--wall);stroke-width:1.5;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+#shell .rest{fill:none;opacity:.35}#shell .c{fill:var(--pearl);cursor:pointer}#shell .body{fill:var(--now);cursor:pointer}
+#shell .read{fill:var(--dug)}#shell .at{stroke:var(--ink);stroke-width:3}
+#shell text{fill:var(--on-now);font-family:"Instrument Serif",Georgia,serif;text-anchor:middle;pointer-events:none}
+label{display:block;font-weight:500;color:var(--ink)}
+select,button{font:inherit;font-size:16px;min-height:44px;border-radius:6px;border:1px solid var(--ink);background:transparent;color:var(--ink);padding:8px 14px;cursor:pointer}
+select{width:100%;max-width:520px;margin-top:4px;background:var(--card);text-overflow:ellipsis}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+button:disabled{opacity:.4;cursor:default}
+:focus-visible{outline:3px solid var(--now);outline-offset:2px}
+input[type=range]{width:100%;height:44px;margin:0;accent-color:var(--now);cursor:pointer}
+#dig{accent-color:var(--dug)}
+.row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center}
+.event{min-height:4.7em;font-size:17px;color:var(--ink);margin:6px 0 0}
+.panel{border-top:3px solid var(--now);padding-top:12px}.panel.deep{border-color:var(--dug)}
+.panel .big{font-size:27px;line-height:1.15;margin:0 0 4px}
+.panel ul{list-style:none;margin:0;padding:0}.panel li{padding:6px 0;border-top:1px solid var(--rule);overflow-wrap:anywhere}
+.panel li small{display:block;font-size:14px;color:var(--soft)}
+.list{max-height:420px;overflow-y:auto;padding-right:8px}
+.goal{color:var(--ink);font-size:18px}
+.seg{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 18px}
+.cells{display:grid;grid-template-columns:repeat(auto-fill,minmax(44px,1fr));gap:5px}
+.cells button{padding:0;border:2px solid transparent;min-height:44px;background:var(--now);color:var(--on-now);font-size:15px}
+.cells .flag{background:transparent;border:2px dashed var(--soft);color:var(--ink)}.cells .odd{background:var(--odd);color:light-dark(#fff,#12181B)}
+.cells button[aria-pressed=true]{outline:3px solid var(--ink);outline-offset:1px}
+.split{display:grid;gap:clamp(20px,3vw,44px)}@media(min-width:760px){.split{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr)}}
+.reads{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}.reads div{border-top:3px solid var(--rule);padding-top:6px;color:var(--ink)}
+.reads small,.soft{display:block;font-size:14px;color:var(--soft)}
+.notes{columns:2 320px;column-gap:44px}.notes p{break-inside:avoid}.notes b{color:var(--ink)}
+</style>
+<main>
+<div class="band"><div class="in">
+<h1>Deep in the docs, the goal is still on the surface</h1>
+<p>You set out to do one job. The page needs something first, so you open another, and that one needs something too. Step through a real one. Whatever is still true stays in the outer chamber, however old it is. Each time something stops being true, the shell seals off a new wall.</p>
+<label for="job">The job</label><select id="job"></select>
+<div class="tool">
+<div>
+<svg id="shell" role="img" aria-labelledby="shell-d"></svg><p id="shell-d" class="soft" style="margin:8px auto 0;text-align:center"></p>
+<label for="step" id="step-l" style="margin-top:14px">Step</label>
+<div class="row"><button id="back" aria-label="Previous step">&larr;</button><input type="range" id="step" min="1" value="1"><button id="next" aria-label="Next step">&rarr;</button></div>
+<p class="event" id="event" aria-live="polite"></p>
+</div>
+<div>
+<label for="dig" id="dig-l">Dig</label><input type="range" id="dig" min="0" value="0">
+<div class="panel" id="panel"></div>
+</div>
+</div>
+</div></div>
+<div class="band alt"><div class="in">
+<h2>When the readings disagree, what gets buried?</h2>
+<p id="r-intro"></p>
+<div class="split"><div>
+<label id="q-l">Observers who must agree before a fact sinks</label>
+<div class="seg" role="group" aria-labelledby="q-l" id="quorum"></div>
+<p class="big" id="r-out" style="font-size:25px;line-height:1.2" aria-live="polite"></p>
+<div class="cells" id="cells"></div>
+<p class="soft" style="margin-top:10px">Each square is one disagreement. Solid: settled on what most readings said. Red: settled on the odd one out. Dashed: both answers kept, flagged.</p>
+</div><div class="panel" id="item"></div></div>
+</div></div>
+<div class="band"><div class="in">
+<h2>What this does and doesn't show</h2>
+<div class="notes">
+<p><b>The jobs are real, the walker isn't a person.</b> The pages and links come from AWS documentation as fetched in November 2026. A model listed what each page expects you to have, and the walk follows those links in reading order, up to three levels or twelve pages. Nobody's browsing was recorded.</p>
+<p><b>Everything on the shell came out of the library.</b> Each step was recorded as claims in Nautilus, and this page only filters the saved result by step.</p>
+<p><b>The three readings aren't independent.</b> The same model read each page three times. Two of them agreeing is weaker evidence than two different sources agreeing.</p>
+<p><b>Majority says is not the same as true.</b> Nobody has checked these 58 by hand. The squares show agreement, not accuracy.</p>
+<p id="aba"></p>
+<p><b>Read more.</b> The code is at <a href="https://github.com/aaronmarkham/nautilus">aaronmarkham/nautilus</a>. The journeys come from <a href="https://aaronmarkham.github.io/semantic-ruler/detour-map.html">The Detour Map</a>.</p>
+</div></div></div>
+</main>
+<script>
+{(async()=>{
+const $=id=>document.getElementById(id),esc=s=>String(s).replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
+let D;try{const r=await fetch('journeys.json');if(!r.ok)throw 0;D=await r.json()}catch{$('event').textContent='The journey data did not load. Reload the page to try again.';return}
+const s1=(n,w)=>`${n} ${w}${n===1?'':'s'}`;
+
+/* shell: a logarithmic spiral, tripling in width each turn. Angle runs back from the opening. */
+const BODY=112,EACH=20,grow=Math.log(3)/360,R=a=>300*Math.exp(-grow*a);
+const at=(a,r=R(a))=>{const t=(a+20)*Math.PI/180;return[r*Math.cos(t),-r*Math.sin(t)]};
+const pt=p=>p.map(v=>v.toFixed(1)).join(' ');
+const arc=(a,b,off=0)=>{const o=[],n=Math.max(2,Math.ceil(Math.abs(b-a)/5));for(let i=0;i<=n;i++){const x=a+(b-a)*i/n;o.push(pt(at(x,R(x+off))))}return o.join('L')};
+const wall=(a,out)=>{const mid=at(a+11,(R(a)+R(a+360))/2);return`Q${pt(mid)} ${pt(at(a,out?R(a):R(a+360)))}`};
+const cell=(a,b)=>`M${arc(a,b)}${wall(b,false)}L${arc(b,a,360)}${a?wall(a,true):''}Z`;
+{const p=[];for(let a=0;a<=360;a+=4)p.push(at(a));const x=p.map(q=>q[0]),y=p.map(q=>q[1]),m=6;
+$('shell').setAttribute('viewBox',`${Math.min(...x)-m} ${Math.min(...y)-m} ${Math.max(...x)-Math.min(...x)+2*m} ${Math.max(...y)-Math.min(...y)+2*m}`)}
+
+let J,step,dig=0;
+const view=()=>{const open=[],sunk=new Map;for(const f of J.facts){if(f[2]>step)continue;if(f[3]===null||f[3]>step)open.push(f);else{if(!sunk.has(f[3]))sunk.set(f[3],[]);sunk.get(f[3]).push(f)}}
+return{open,layers:[...sunk].sort((a,b)=>b[0]-a[0])}};
+const say=()=>{const e=J.steps[step-1],p=esc(J.pages[e.page].title),w=esc(e.what);return{
+start:`You open <b>${p}</b>.`,need:`<b>${p}</b> needs something first: ${w}`,open:`You follow the link and open <b>${p}</b>.`,
+back:`You finish that page and go back to <b>${p}</b>. Sorted: ${w}`,done:`The steps are right here on <b>${p}</b>. Sorted: ${w}`}[e.kind]};
+const need=v=>{const i=v.lastIndexOf(' · ');return`<li>${esc(v.slice(0,i))}<small>needed by ${esc(v.slice(i+3))}</small></li>`};
+const group=(fs,k,h,f=x=>`<li>${esc(x)}</li>`)=>{const m=fs.filter(x=>x[0]===k);return m.length?`<h3>${h}${m.length>1?` (${m.length})`:''}</h3><ul>${m.map(x=>f(x[1])).join('')}</ul>`:''};
+
+function draw(){
+ const{open,layers}=view();dig=Math.min(dig,layers.length);
+ $('step').value=step;$('dig').max=layers.length;$('dig').value=dig;$('dig').disabled=!layers.length;
+ $('back').disabled=step===1;$('next').disabled=step===J.steps.length;
+ $('step-l').textContent=`Step ${step} of ${J.steps.length}`;
+ $('dig-l').textContent=!layers.length?'Nothing buried yet':dig?`Dug ${s1(dig,'chamber')} down, costing ${dig+1} reads`:`At the surface, costing 1 read. Slide to dig.`;
+ $('event').innerHTML=say();
+ const end=BODY+layers.length*EACH;let h=`<path class="rest" d="M${arc(end,Math.max(end+30,1000))}"/>`;
+ layers.forEach((l,i)=>{h+=`<path class="c${i<dig?' read':''}${i+1===dig?' at':''}" data-d="${i+1}" d="${cell(BODY+i*EACH,BODY+(i+1)*EACH)}"/>`});
+ h+=`<path class="body${dig?'':' at'}" data-d="0" d="${cell(0,BODY)}"/>`;
+ const c=at(48,(R(48)+R(408))/2);h+=`<text x="${c[0]}" y="${c[1]}" font-size="74">${open.length}</text><text x="${c[0]}" y="${c[1]+30}" font-size="27">still true</text>`;
+ $('shell').innerHTML=h;
+ $('shell-d').textContent=`${s1(J.claims_by_step[step-1],'note')} taken so far. ${open.length} still true, in one read. ${s1(layers.length,'sealed chamber')} behind.`;
+ const P=$('panel');P.className='panel'+(dig?' deep':'');
+ if(!dig)P.innerHTML=`<p class="big">Still true right now</p><p class="goal">${esc(open.find(f=>f[0]==='goal')[1])}</p><p class="soft">The goal, noted at step 1${step>1?`, ${s1(step-1,'step')} ago`:''}</p><div class="list" tabindex="0" role="region" aria-label="Everything still true">${group(open,'reading','Reading now')}${group(open,'open page','Pages still open')}${group(open,'need','Still not sorted',need)}</div>`;
+ else{const[t,f]=layers[dig-1];P.innerHTML=`<p class="big">Stopped being true at step ${t}</p><p class="soft">${s1(step-t,'step')} ago</p><div class="list" tabindex="0" role="region" aria-label="What this chamber holds">${group(f,'reading','You were reading')}${group(f,'open page','Page closed')}${group(f,'need','Sorted',need)}</div>`}
+}
+function pick(i){J=D.journeys[i];$('step').max=J.steps.length;dig=0;
+ let best=0;for(let t=1;t<=J.steps.length;t++){const n=J.facts.filter(f=>f[0]==='open page'&&f[2]<=t&&(f[3]===null||f[3]>t)).length;if(n>=best){best=n;step=t}}draw()}
+$('job').innerHTML=D.journeys.map((j,i)=>`<option value="${i}">${esc(j.service)}: ${esc(j.goal)}</option>`).join('');
+$('job').onchange=e=>pick(+e.target.value);
+$('step').oninput=e=>{step=+e.target.value;dig=0;draw()};$('dig').oninput=e=>{dig=+e.target.value;draw()};
+$('back').onclick=()=>{step--;dig=0;draw()};$('next').onclick=()=>{step++;dig=0;draw()};
+$('shell').onclick=e=>{const d=e.target.dataset.d;if(d!==undefined){dig=+d;draw()}};
+
+/* readings */
+const X=D.readings.disputed,most=r=>r.said.find((s,i)=>r.said.indexOf(s)!==i),shape=r=>r.said[0]===r.said[1]?0:r.said[1]===r.said[2]?1:2;
+X.sort((a,b)=>shape(a)-shape(b));let q=2,cur=0;
+const fate=r=>{const o=r.outcomes[q].surface;return o.length>1?'flag':o[0]===most(r)?'':'odd'};
+$('r-intro').textContent=`A model read each how-to page three times and noted where the steps for each thing you need are: on this page, on another page, or nowhere. All three readings found the same ${D.readings.found} things. On ${X.length} of them, one reading gave a different answer from the other two.`;
+{const n=X.filter(r=>shape(r)===2).length;$('aba').innerHTML=`<b>An open question.</b> In ${n} of the ${X.length}, the first and third readings agree and the second differs. They stay flagged even when two must agree, because a sighting from before the question came up doesn't count as a vote. That guards against stale facts, but here it may be too cautious.`}
+$('quorum').innerHTML=[1,2,3].map(n=>`<button data-q="${n}">${n===1?'1, newest wins':n}</button>`).join('');
+function drawR(){
+ for(const b of $('quorum').children)b.setAttribute('aria-pressed',+b.dataset.q===q);
+ const n={'':0,odd:0,flag:0};X.forEach(r=>n[fate(r)]++);
+ $('r-out').textContent=q===1?`The newest reading always wins. In ${n.odd} of ${X.length}, that's the odd one out.`:q===2?`${n['']} replaced, each backed by two readings. The other ${n.flag} are kept and flagged. The odd one out never wins.`:`Nothing sinks. Only two readings come after the first, so three can never agree on a change.`;
+ $('cells').innerHTML=X.map((r,i)=>{const f=fate(r);return`<button data-i="${i}" class="${f}" aria-pressed="${i===cur}" aria-label="Disagreement ${i+1}, ${f==='flag'?'flagged':f?'odd one out won':'settled with the majority'}">${i+1}</button>`}).join('');
+ const r=X[cur],o=r.outcomes[q];
+ $('item').innerHTML=`<p class="big">Where are the steps for this?</p><p class="goal">${esc(r.what)}</p><p class="soft"><a href="${esc(r.url)}">The ${esc(r.service)} page</a></p><div class="reads">${r.said.map((s,i)=>`<div><small>Reading ${i+1}</small>${esc(s)}</div>`).join('')}</div><h3>On the surface${o.surface.length>1?', flagged':''}</h3><ul>${o.surface.map(s=>`<li>${esc(s)}</li>`).join('')}</ul>${o.buried.length?`<h3>Buried</h3><ul>${o.buried.map(b=>`<li>${esc(b[0])}<small>sank at reading ${b[1]}</small></li>`).join('')}</ul>`:''}`;
+}
+$('quorum').onclick=e=>{if(e.target.dataset.q){q=+e.target.dataset.q;drawR()}};
+$('cells').onclick=e=>{if(e.target.dataset.i){cur=+e.target.dataset.i;drawR();$('cells').children[cur].focus()}};
+pick(0);drawR();
+})()}
+</script>
