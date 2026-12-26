@@ -8,7 +8,7 @@ A nautilus builds a new chamber as it grows and seals the old ones behind it.
 They are still there, just behind a wall.
 
 Built on [spiritwriter](https://pypi.org/project/spiritwriter/). No LLM, no
-embeddings and no thresholds: the same claims always give the same layers.
+embeddings and no similarity scores: the same claims always give the same layers.
 
 ## Try it
 
@@ -91,7 +91,9 @@ declare it with `quorum=1`, or nothing about it will ever sink.
 **Fresh enough.** `fresh_for` says how long a sighting stays good: a number of
 days (90 by default), or `"evergreen"`. When a new value is proposed, earlier
 sightings of the old one still count as votes for it while they are fresh.
-`shell.due(place)` lists facts nobody has confirmed within their window. They stay
+The rule asks whether the new value has enough votes, not which side has more, so two
+fresh reports do replace a fact that ten observers backed last month. Raise `quorum`
+where that is too easy. `shell.due(place)` lists facts nobody has confirmed within their window. They stay
 on the surface, since unconfirmed is not the same as untrue.
 
 ```python
@@ -129,7 +131,7 @@ shell.as_of("bucket", "2026-02", given={"key": "leaked", "public access": "open"
 | `core` | held wherever it could be seen | yes |
 | `conditional` | depends on the assumptions in its label | yes, with them |
 | `glimpsed` | never denied, but seen from too few places | no, look again |
-| `disputed` | looks supposing the same thing disagree | no, look again |
+| `disputed` | seen, but a look supposing the same or more denies it | no, look again |
 
 A survey counts as **one observer**, however many looks are in it. It tests whether a
 fact is stable, and a source keeps its blind spots wherever it stands. For a second

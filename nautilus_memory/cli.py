@@ -8,6 +8,7 @@ from pathlib import Path
 import click
 
 from nautilus_memory import Claim, Schema, Nautilus, demo
+from nautilus_memory.shell import shown
 
 DEFAULT_STORE = Path.home() / ".nautilus"
 
@@ -55,7 +56,7 @@ def observe(store, claims):
     for kind, n in sorted(report.counts.items()):
         click.echo(f"{kind}: {n}")
     for entity, key in report.undeclared:
-        click.echo(f"note: {entity} / {key} holds several values and is not in the schema")
+        click.echo(shown(f"note: {entity} / {key}") + " holds several values and is not in the schema")
 
 
 @main.command()
@@ -74,7 +75,7 @@ def due(store, entity, at):
     """What nobody has confirmed about ENTITY within its window."""
     facts = Nautilus(store).due(entity, at)
     for f in facts:
-        click.echo(f"{f.key}: {f.value} (last seen {f.last_seen})")
+        click.echo(shown(f"{f.key}: {f.value} (last seen {f.last_seen})"))
     if not facts:
         click.echo("nothing is due a check")
 
@@ -100,7 +101,7 @@ def as_of(store, entity, at, known_at, given):
     """What was true about ENTITY at a given time."""
     if any("=" not in g for g in given):
         raise click.BadParameter("write it as NAME=VALUE", param_hint="--given")
-    supposed = dict(g.split("=", 1) for g in given) or None
+    supposed = tuple(tuple(g.split("=", 1)) for g in given) or None
     answer = Nautilus(store).as_of(entity, at, known_at, supposed)
     click.echo(answer.text())
     click.echo(f"({answer.reads} shards read)")

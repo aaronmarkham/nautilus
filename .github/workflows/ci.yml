@@ -1,8 +1,7 @@
 name: CI
 
 on:
-  pull_request:
-    branches: [main]
+  pull_request:  # any base, so stacked PRs are tested too
   push:
     branches: [main]
 

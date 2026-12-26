@@ -13,8 +13,9 @@ seen: it is core. Otherwise it is conditional, and is kept with its conditions.
 The labels are de Kleer's (An Assumption-based TMS, 1986), with one difference.
 He derives them from justifications, and here they are inferred from the looks
 that were made, so they are only as good as the framings tried.
-:meth:`Survey.untried` lists the ones that were not. Anything every look
-supposed stays in every label, since nobody checked what happens without it.
+:meth:`Survey.untried` lists the ones that were not. Whatever
+every look that could see a fact supposed stays in its label, since nobody
+checked what happens without it.
 
 A survey is a stability test, not a vote. However many looks it contains, it
 speaks as one observer, because one source keeps its blind spots wherever it
@@ -26,12 +27,13 @@ from __future__ import annotations
 from collections import defaultdict
 from dataclasses import dataclass
 from enum import Enum
-from itertools import combinations, product
+from itertools import combinations, islice, product
 from typing import Iterable, Mapping
 
 from nautilus_memory.claims import Claim, Given, assuming, worded
 from nautilus_memory.reconcile import Fact
 from nautilus_memory.schema import Schema, text
+from nautilus_memory.shell import shown
 
 #: Labels take time exponential in the assumptions of a single look.
 MAX_ASSUMPTIONS = 12
@@ -67,7 +69,7 @@ class Standing(str, Enum):
     CORE = "core"                # held wherever it could be seen
     CONDITIONAL = "conditional"  # depends on the assumptions in its label
     GLIMPSED = "glimpsed"        # never denied, but seen from too few places
-    DISPUTED = "disputed"        # looks supposing the same thing disagree
+    DISPUTED = "disputed"        # seen, but denied by a look supposing the same or more
 
 
 @dataclass(frozen=True)
@@ -85,7 +87,7 @@ class Finding:
         line = f"{self.key}: {self.value}"
         if self.standing is Standing.CONDITIONAL:
             line += ", if " + ", or if ".join(worded(g) for g in self.label)
-        return line
+        return shown(line)
 
 
 @dataclass(frozen=True)
@@ -110,8 +112,11 @@ class Survey:
             found[f.key] += 1
         return tuple(sorted(k for k, n in found.items() if n > 1 and not self.schema.declared(k)))
 
-    def untried(self) -> list[Given]:
-        """Combinations of the assumptions in play that nobody looked from."""
+    def untried(self, limit: int = 100) -> list[Given]:
+        """Combinations of the assumptions in play that nobody looked from.
+
+        At most ``limit`` of them, since the number grows very fast.
+        """
         values: dict[str, set[str]] = defaultdict(set)
         for look in self.looks:
             for name, value in look.given:
@@ -119,7 +124,7 @@ class Survey:
         names = sorted(values)
         tried = {look.given for look in self.looks}
         every = (tuple(zip(names, combo)) for combo in product(*(sorted(values[n]) for n in names)))
-        return [g for g in every if g not in tried and not _ruled_out(g, self.nogoods)]
+        return list(islice((g for g in every if g not in tried and not _ruled_out(g, self.nogoods)), limit))
 
     def claims(self, entity: str, at: str, observer: str,
                known: Iterable[Fact] = ()) -> list[Claim]:
@@ -147,7 +152,8 @@ class Survey:
                     if self.schema.attribute(key).holds == "one"}
         for f in known:
             key = text(f.key)
-            if ((key, f.canonical, f.given) in stated or (key, f.canonical) in unsure
+            covered = any(k == key and v == f.canonical and set(g) <= set(f.given) for k, v, g in stated)
+            if (covered or (key, f.canonical) in unsure
                     or (key, f.given) in replaced):
                 continue
             judges = {look.given for look in self._live() if set(look.given) >= set(f.given)
@@ -165,7 +171,7 @@ class Survey:
             Standing.CORE: "Core: held wherever it could be seen",
             Standing.CONDITIONAL: "Conditional: depends on what you suppose",
             Standing.GLIMPSED: "Glimpsed: never denied, but seen from too few places",
-            Standing.DISPUTED: "Disputed: looks supposing the same thing disagree",
+            Standing.DISPUTED: "Disputed: some looks supposing the same or more deny it",
         }
         lines = []
         for standing, title in titles.items():
@@ -174,7 +180,7 @@ class Survey:
                 lines += [title] + [f"  {f.text()}" + (
                     f"  (out of view from {len(f.blind)} of {len(f.seen) + len(f.denied) + len(f.blind)})"
                     if f.blind else "") for f in found]
-        lines += [f"note: {k} has several values and is not in the schema" for k in self.undeclared]
+        lines += [shown(f"note: {k} has several values and is not in the schema") for k in self.undeclared]
         return "\n".join(lines)
 
 
@@ -230,8 +236,6 @@ def survey(looks: Iterable[Look], schema: Schema | None = None) -> Survey:
     nogoods = tuple(sorted({x.given for x in ordered if x.impossible}))
     live = [x for x in ordered if not x.impossible and not _ruled_out(x.given, nogoods)]
 
-    always = _shared(x.given for x in live)
-
     names: dict[str, str] = {}
     wording: dict[tuple[str, str], str] = {}
     for look in live:
@@ -248,16 +252,17 @@ def survey(looks: Iterable[Look], schema: Schema | None = None) -> Survey:
                     else denied if _in_view(look, key, canonical, schema) else blind)
             side.add(look.given)
         label, disputed = _label(seen, denied)
+        always = _shared(seen | denied)
         label = tuple(sorted({tuple(sorted(always | set(env))) for env in label},
                              key=lambda g: (len(g), g)))
         if disputed:
             standing = Standing.DISPUTED
+        elif not denied and len(seen) < schema.attribute(key).quorum:
+            standing = Standing.GLIMPSED
         elif label != ((),):
             standing = Standing.CONDITIONAL
-        elif len(seen) >= schema.attribute(key).quorum:
-            standing = Standing.CORE
         else:
-            standing = Standing.GLIMPSED
+            standing = Standing.CORE
         findings.append(Finding(names[key], value, canonical, standing, label,
                                 *(tuple(sorted(s)) for s in (seen, denied, blind - seen - denied))))
     return Survey(ordered, schema, tuple(findings), nogoods)

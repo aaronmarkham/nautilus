@@ -34,7 +34,7 @@ from nautilus_memory.schema import Schema, text
 
 # Bump when the same claims would give different layers. Stores built under
 # older rules rebuild themselves when opened.
-RULES = 3
+RULES = 4
 
 
 class Kind(str, Enum):
@@ -156,10 +156,14 @@ class _Track:
         self.backers: dict[str, dict[str, datetime]] = defaultdict(dict)
         self.enders: dict[str, set[str]] = defaultdict(set)
         self.incumbents: set[str] = set()
+        self.abandoned: set[str] = set()  # values whose last backer changed their mind
 
     def _finish(self, canonical: str, end: str | None = None, why: str | None = None):
         h = self.held.pop(canonical)
-        self.backers.pop(canonical, None)  # votes for a sunk value are spent
+        # Votes about a sunk value are spent, whichever way they went.
+        self.backers.pop(canonical, None)
+        self.enders.pop(canonical, None)
+        self.abandoned.discard(canonical)
         self.done.append(Fact(
             fact_id=fact_id(self.entity, self.key, canonical, self.given), key=self.key,
             canonical=canonical, renderings=tuple(h.renderings), start=h.start,
@@ -194,21 +198,30 @@ class _Track:
 
     def _take_sides(self, asserted: _Side, ended: _Side, now: datetime) -> None:
         """Record where each observer stands. Only their latest word counts."""
+        def leave(canonical: str, observer: str) -> None:
+            if self.backers[canonical].pop(observer, None) and not self.backers[canonical]:
+                self.abandoned.add(canonical)
+
         for canonical, claims in ended.items():
             for c in claims:
-                self.backers[canonical].pop(text(c.observer), None)
-                self.enders[canonical].add(text(c.observer))
+                leave(canonical, text(c.observer))
+                if canonical in self.held or canonical in asserted:
+                    self.enders[canonical].add(text(c.observer))
         choices: dict[str, set[str]] = defaultdict(set)
         for canonical, claims in asserted.items():
             for c in claims:
                 choices[text(c.observer)].add(canonical)
         for observer, chosen in choices.items():
-            for others in self.backers.values():
-                others.pop(observer, None)
-            if len(chosen) == 1:  # naming two values at once backs neither
+            for other in list(self.backers):
+                leave(other, observer)
+            unsaid = {v for v in chosen if any(text(c.observer) == observer for c in ended.get(v, ()))}
+            for canonical in chosen:
+                self.enders[canonical].discard(observer)
+            # Naming two values at once, or saying and unsaying one, backs nothing.
+            if len(chosen) == 1 and not unsaid:
                 (canonical,) = chosen
                 self.backers[canonical][observer] = now
-                self.enders[canonical].discard(observer)
+                self.abandoned.discard(canonical)
 
     def step(self, group: list[Claim]) -> None:
         """Advance to one instant.
@@ -229,8 +242,11 @@ class _Track:
             self.enders = defaultdict(set)
             self.opened_at = now
             self.incumbents = set(self.held)
+            self.abandoned = set()
         self._take_sides(asserted, ended, now)
         disputed = len(asserted) > 1 or bool(asserted.keys() & ended.keys())
+        # Everyone who proposed these has since changed their mind.
+        withdrawn = self.abandoned - self.incumbents - set(asserted)
         quorum = self.schema.attribute(self.key).quorum
 
         for canonical, claims in ended.items():
@@ -240,6 +256,9 @@ class _Track:
                 kind = Kind.UNMATCHED
             elif len(self.enders[canonical]) >= quorum:
                 self._finish(canonical, when, "ended")
+                kind = Kind.EVENT
+            elif canonical in withdrawn:
+                self._finish(canonical, when, "withdrawn")
                 kind = Kind.EVENT
             else:
                 kind = Kind.PENDING
@@ -257,16 +276,15 @@ class _Track:
                 h.renderings.append((when, wording))
 
         sank = decided = False
+        for canonical in sorted(withdrawn & set(self.held)):
+            self._finish(canonical, when, "withdrawn")
+            sank = True
         if asserted and not disputed:
             (winner,) = asserted
             decided = self._votes(winner, now) >= quorum
-            for other in [v for v in self.held if v != winner]:
-                if decided:
+            if decided:
+                for other in [v for v in self.held if v != winner]:
                     self._finish(other, when, "replaced")
-                    sank = True
-                elif other not in self.incumbents and not self.backers[other]:
-                    # Everyone who proposed it has since changed their mind.
-                    self._finish(other, when, "withdrawn")
                     sank = True
 
         self.unsettled = not decided and (
