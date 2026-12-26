@@ -13,6 +13,7 @@ from spiritwriter.fabric.shard import generate_signing_keypair
 from nautilus_memory import Claim, Schema, Signer, Nautilus, demo
 from nautilus_memory.claims import shown, worded
 from nautilus_memory.schema import text
+from nautilus_memory.share import Folder
 from nautilus_memory.trust import REMEMBERS
 
 DEFAULT_STORE = Path.home() / ".nautilus"
@@ -74,8 +75,9 @@ def keygen(path):
 @click.argument("name")
 @click.argument("public_key")
 @click.option("--sessions", is_flag=True, help="This key runs sessions. Count each as a voice.")
+@click.option("--about", multiple=True, metavar="PATTERN", help='Only about these places, such as "build*". Repeatable.')
 @click.pass_obj
-def trust(store, name, public_key, sessions):
+def trust(store, name, public_key, sessions, about):
     """Give NAME a vote when they sign with PUBLIC_KEY.
 
     From the first one on, claims without a trusted signature get no vote. Run it
@@ -84,7 +86,8 @@ def trust(store, name, public_key, sessions):
     shell = Nautilus(store)
     signers = shell.schema.signers or {}
     known = signers.get(name)
-    signer = Signer((public_key, *(known.keys if known else ())), sessions or bool(known and known.sessions))
+    signer = Signer((public_key, *(known.keys if known else ())), sessions or bool(known and known.sessions),
+                    about or (known.about if known else ("*",)))
     _set_signers(shell, {**signers, name: signer})
 
 
@@ -272,6 +275,8 @@ def _told(e):
         f", when {worded(tuple(f['given'].items()))}" if f.get("given") else "")
     if e["type"] == "rules_changed":
         yield "the rules or the schema changed, and every layer was rebuilt"
+    elif e["type"] == "claims_fetched":
+        yield f"{e['new']} claims fetched" + (f" from {e['publisher']}" if e["publisher"] else "")
     elif e["type"] == "shard_resolved":
         yield f"{e['resolved_by']} was shown {e['entity']}"
     elif e["type"] == "memory_outcome":
@@ -304,6 +309,45 @@ def credibility(store, remembers):
             for e, f, odds in rows:
                 when = f", when {worded(f.given)}" if f.given else ""
                 click.echo("  " + shown(f"{e} / {f.key}: {f.value}{when} ({odds:.2f})"))
+
+
+def _carrier(where):
+    if not where.startswith("s3://"):
+        return Folder(where)
+    from spiritwriter.fabric.backends.s3 import S3Backend, S3Config
+
+    bucket, _, prefix = where[len("s3://"):].partition("/")
+    return S3Backend(S3Config(bucket=bucket, prefix=prefix))
+
+
+@main.command()
+@click.argument("where")
+@click.argument("entities", nargs=-1)
+@click.option("--as", "publisher", default="", help="Who is sharing.")
+@click.pass_obj
+def share(store, where, entities, publisher):
+    """Put claims at WHERE, a shared folder or s3://bucket/prefix. All, or about ENTITIES."""
+    click.echo(Nautilus(store).share(_carrier(where), entities or None, publisher))
+
+
+@main.command()
+@click.argument("where")
+@click.argument("refs", nargs=-1)
+@click.option("--about", multiple=True, metavar="ENTITY", help="Only about this. Repeatable.")
+@click.option("--unsigned", is_flag=True, help="Give everyone fetched a vote. Only without signers.")
+@click.pass_obj
+def fetch(store, where, refs, about, unsigned):
+    """Add claims from WHERE. From a folder, everything shared there unless REFS are given."""
+    shell, carrier = Nautilus(store), _carrier(where)
+    if not refs and not isinstance(carrier, Folder):
+        raise click.ClickException("give the ref that `nautilus share` printed")
+    got = [shell.fetch(carrier, ref, about or None, unsigned) for ref in refs or carrier.manifests()]
+    click.echo(f"{sum(len(g.new) for g in got)} new")
+    for what, n in (("without a trusted signature, so recorded without a vote", sum(len(g.unverified) for g in got)),
+                    ("listed but not there yet", len({i for g in got for i in g.missing})),
+                    ("refused, as they were damaged or not claims", len({i for g in got for i in g.refused}))):
+        if n:
+            click.echo(f"note: {n} {what}")
 
 
 @main.command("as-of")
