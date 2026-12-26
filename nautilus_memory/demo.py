@@ -1,0 +1,59 @@
+"""Harrow: a field, then a settlement, then a town."""
+
+from __future__ import annotations
+
+import tempfile
+
+import click
+
+from nautilus_memory import Attribute, Claim, Schema, Substitution, Nautilus
+
+SCHEMA = Schema(
+    attributes={
+        "population": Attribute(holds="one", normalize="number"),
+        "land use": Attribute(holds="one"),
+        "has": Attribute(holds="many"),
+    },
+    substitutions=(Substitution("Mill Lane", "Station Road"),),
+)
+
+
+def _c(key, value, at, observer="survey", **kw):
+    return Claim("Harrow", key, value, at, observer, **kw)
+
+
+CLAIMS = [
+    _c("has", "a river ford", "1600"),
+    _c("land use", "field", "1600"),
+    _c("has", "a wooden fort", "1720"),
+    _c("land use", "settlement", "1720"),
+    _c("population", "200", "1720"),
+    _c("has", "a wooden fort", "1810", ended=True),
+    _c("has", "a market", "1810"),
+    _c("has", "a market on Mill Lane", "1815"),
+    _c("land use", "town", "1890"),
+    _c("population", "5000", "1890"),
+    # None of these should add a layer.
+    _c("population", "5,000", "1895", "census"),
+    _c("has", "a market on Station Road", "1901", "gazetteer"),
+    _c("has", "A river ford.", "1901", "gazetteer"),
+    # Two observers, same moment, different answers.
+    _c("population", "5200", "1901", "gazetteer"),
+    _c("population", "6100", "1901", "census"),
+]
+
+
+def run() -> None:
+    with tempfile.TemporaryDirectory() as root:
+        shell = Nautilus(root, SCHEMA)
+        report = shell.observe(CLAIMS)
+        click.echo("Verdicts")
+        for v in report.verdicts:
+            verb = "ended" if v.claim.ended else "is"
+            click.echo(f"  {v.kind.value:<13}{v.claim.at}  {v.claim.key} {verb} {v.claim.value}")
+        click.echo("\nDigging down")
+        for layer in shell.dig("Harrow"):
+            click.echo(f"\n[layer {layer.depth}] {layer.text()}")
+        for year in ("1905", "1850", "1650"):
+            answer = shell.as_of("Harrow", year)
+            click.echo(f"\n{answer.text()}\n  ({answer.reads} shards read)")

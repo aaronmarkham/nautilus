@@ -1,0 +1,134 @@
+"""What the caller declares in advance, so reconciliation never has to guess.
+
+Two declarations matter:
+
+* **Attributes.** ``one`` means a place holds a single value at a time
+  (population), so a different value replaces the old one. ``many`` means
+  values accumulate (has a market, has a mill), so nothing sinks unless a
+  claim says it ended. Undeclared attributes are ``many``: burying something
+  true is the worse mistake, so sinking has to be opted into.
+* **Substitutions.** Known swaps (a rename, a version bump). If a declared
+  swap turns the old value into the new one exactly, nothing happened.
+"""
+
+from __future__ import annotations
+
+import re
+import unicodedata
+from dataclasses import dataclass, field
+from decimal import Decimal, InvalidOperation
+from typing import Any
+
+_GROUPED = re.compile(r"[+-]?\d{1,3}(,\d{3})+(\.\d+)?")
+
+
+def text(value: str) -> str:
+    """Fold case, Unicode form, whitespace and a trailing full stop."""
+    folded = unicodedata.normalize("NFKC", value).casefold()
+    return " ".join(folded.split()).rstrip(".").rstrip()
+
+
+def number(value: str) -> str:
+    """``5,000`` and ``5000.0`` are the same number. Anything else is text."""
+    raw = text(value)
+    if _GROUPED.fullmatch(raw):
+        raw = raw.replace(",", "")
+    try:
+        parsed = Decimal(raw)
+    except InvalidOperation:
+        return raw
+    if not parsed.is_finite():
+        return raw
+    return "0" if parsed == 0 else format(parsed.normalize(), "f")
+
+
+# Named rather than arbitrary callables, so a schema is plain data that two
+# observers can exchange and get the same answer from.
+NORMALIZERS = {"text": text, "number": number}
+
+
+@dataclass(frozen=True)
+class Attribute:
+    holds: str = "many"      # "one" value at a time, or "many"
+    normalize: str = "text"  # a key of NORMALIZERS
+
+    def __post_init__(self) -> None:
+        if self.holds not in ("one", "many"):
+            raise ValueError(f"holds must be 'one' or 'many', got {self.holds!r}")
+        if self.normalize not in NORMALIZERS:
+            raise ValueError(
+                f"unknown normalizer {self.normalize!r}; use one of {sorted(NORMALIZERS)}"
+            )
+
+
+@dataclass(frozen=True)
+class Substitution:
+    """A swap that is not a change. ``key=None`` applies to every attribute."""
+
+    old: str
+    new: str
+    key: str | None = None
+
+    def __post_init__(self) -> None:
+        if not text(self.old):
+            raise ValueError("a substitution needs a non-empty 'old'")
+
+    def apply(self, value: str) -> str:
+        # Whole tokens only: 1.2 must not match inside 1.2.3 or 11.2.
+        pattern = rf"(?<!\w)(?<!\d\.){re.escape(text(self.old))}(?!\w)(?!\.\d)"
+        return re.sub(pattern, lambda _: text(self.new), value)
+
+
+@dataclass(frozen=True)
+class Schema:
+    attributes: dict[str, Attribute] = field(default_factory=dict)
+    substitutions: tuple[Substitution, ...] = ()
+
+    def __post_init__(self) -> None:
+        folded: dict[str, Attribute] = {}
+        for name, attribute in self.attributes.items():
+            if text(name) in folded:
+                raise ValueError(f"attribute {name!r} is declared twice")
+            folded[text(name)] = attribute
+        object.__setattr__(self, "attributes", folded)
+        object.__setattr__(self, "substitutions", tuple(self.substitutions))
+
+    def declared(self, key: str) -> bool:
+        return text(key) in self.attributes
+
+    def attribute(self, key: str) -> Attribute:
+        return self.attributes.get(text(key), Attribute())
+
+    def plain(self, key: str, value: str) -> str:
+        """Normalized, before substitutions."""
+        return NORMALIZERS[self.attribute(key).normalize](value)
+
+    def canonical(self, key: str, value: str) -> str:
+        """Normalized, with every declared swap applied in declared order.
+
+        Being a function of the value alone, "same canonical form" is a true
+        equivalence, so arrival order cannot change what counts as the same.
+        """
+        out = self.plain(key, value)
+        for sub in self.substitutions:
+            if sub.key is None or text(sub.key) == text(key):
+                out = sub.apply(out)
+        return out
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "attributes": {
+                name: {"holds": a.holds, "normalize": a.normalize}
+                for name, a in sorted(self.attributes.items())
+            },
+            "substitutions": [
+                {"old": s.old, "new": s.new, "key": s.key} for s in self.substitutions
+            ],
+        }
+
+    @classmethod
+    def from_dict(cls, d: dict[str, Any]) -> Schema:
+        return cls(
+            attributes={k: Attribute(**v) for k, v in d.get("attributes", {}).items()},
+            substitutions=tuple(Substitution(**s) for s in d.get("substitutions", [])),
+        )

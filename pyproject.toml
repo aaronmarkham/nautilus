@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "nautilus-memory"
+version = "0.1.0"
+description = "Layered memory: what is still true stays on the surface, what was replaced sinks, and digging costs effort. Built on spiritwriter."
+readme = "README.md"
+license = {text = "Apache-2.0"}
+requires-python = ">=3.10"
+authors = [{name = "Aaron Markham"}]
+keywords = ["agent-memory", "temporal", "knowledge-base", "content-addressed", "bitemporal"]
+dependencies = [
+    "spiritwriter>=0.12.3",  # 0.12.3 made index writes safe across processes
+    "click>=8.1.0",
+]
+
+[project.urls]
+Repository = "https://github.com/aaronmarkham/nautilus-memory"
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0", "hypothesis>=6.100"]
+
+[project.scripts]
+nautilus = "nautilus_memory.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["nautilus_memory*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

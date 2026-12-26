@@ -1,0 +1,292 @@
+"""The store: an append-only ledger of claims, and layers built from it.
+
+A nautilus builds a new chamber as it grows and seals the old ones behind it.
+They are still there, just behind a wall.
+
+The surface is one shard holding everything still true, however old. Below it,
+one shard per moment at which something stopped being true, each naming the
+address of the next one down. Seeing the present costs one read. Digging costs
+one read per layer, and a layer exists only where something actually sank, so
+restatements never make the past harder to reach.
+
+Claims are the record. Layers are derived and can always be rebuilt.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import tempfile
+from collections import Counter, defaultdict
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Iterable, Iterator
+
+from spiritwriter.fabric.shard import AtomKind, DecayClass, MemoryShard, ShardAtom
+from spiritwriter.fabric.store import ShardStore
+
+from nautilus_memory.claims import Claim, claims_scope, instant
+from nautilus_memory.reconcile import Fact, Kind, Timeline, reconcile
+from nautilus_memory.schema import Schema, text
+
+_REF = "surface/"
+
+
+class SchemaMismatch(ValueError):
+    """The store was built with a different schema. See :meth:`Nautilus.migrate`."""
+
+
+@dataclass(frozen=True)
+class Verdict:
+    claim: Claim
+    kind: Kind
+
+
+@dataclass(frozen=True)
+class Report:
+    """What one call to :meth:`Nautilus.observe` amounted to."""
+
+    verdicts: tuple[Verdict, ...]
+    undeclared: tuple[tuple[str, str], ...]  # (entity, key) worth declaring
+
+    @property
+    def counts(self) -> dict[str, int]:
+        return dict(Counter(v.kind.value for v in self.verdicts))
+
+
+@dataclass(frozen=True)
+class Layer:
+    entity: str
+    depth: int                  # 0 is the surface
+    sank: str | None            # when these stopped being true
+    facts: tuple[Fact, ...]
+    shard_id: str
+    below: str | None           # address of the next layer down
+    below_sank: str | None      # so a dig knows when to stop without reading it
+
+    def text(self) -> str:
+        head = f"{self.entity}, now" if self.depth == 0 else f"{self.entity}, until {self.sank}"
+        return "\n".join([head] + [f"  {_describe(f)}" for f in self.facts])
+
+
+@dataclass(frozen=True)
+class AsOf:
+    entity: str
+    at: str
+    facts: tuple[Fact, ...]
+    reads: int                  # shards read to answer: the cost of the dig
+
+    def text(self) -> str:
+        lines = [f"{self.entity}, as of {self.at}"]
+        for f in self.facts:
+            mark = "  [contested]" if f.contested_at(self.at) else ""
+            lines.append(f"  {f.key}: {f.value_at(self.at)}{mark}")
+        return "\n".join(lines)
+
+
+@dataclass(frozen=True)
+class Leg:
+    """A moment where the place changed. Everything between legs is unchanged."""
+
+    at: str
+    opened: tuple[Fact, ...]
+    sank: tuple[Fact, ...]
+
+
+def _describe(f: Fact) -> str:
+    span = f"since {f.start}" if f.end is None else f"{f.start} to {f.end}, {f.closed_by}"
+    return f"{f.key}: {f.value} ({span})" + ("  [contested]" if f.contested else "")
+
+
+def _digest(record: dict[str, Any]) -> str:
+    raw = json.dumps(record, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
+def _layer_shard(record: dict[str, Any], facts: Iterable[Fact]) -> MemoryShard:
+    # meta is outside the content address, so an atom carries its digest. That
+    # also chains each layer to the one below, which the record names.
+    atoms = [ShardAtom(text=f"{record['entity']} / {_describe(f)}", kind=AtomKind.FACT,
+                       entity=record["entity"], key=f.key, value=f.value) for f in facts]
+    atoms.append(ShardAtom(text=f"layer {record['depth']}, record {_digest(record)}",
+                           kind=AtomKind.CONTEXT))
+    return MemoryShard(atoms=atoms, scope=f"nautilus:layers:{text(record['entity'])}",
+                       origin="nautilus-memory", decay_class=DecayClass.PERMANENT,
+                       parent_shard_id=record["below"], meta={"record": record})
+
+
+class Nautilus:
+    """Layered memory in a directory."""
+
+    def __init__(self, root: str | Path, schema: Schema | None = None):
+        self.root = Path(root)
+        self.store = ShardStore(self.root)
+        self._schema_path = self.root / "nautilus-schema.json"
+        if self._schema_path.exists():
+            saved = Schema.from_dict(json.loads(self._schema_path.read_text("utf-8")))
+            if schema is not None and schema.to_dict() != saved.to_dict():
+                raise SchemaMismatch(
+                    f"{self.root} was built with a different schema; open it without "
+                    "one and call migrate(new_schema) to rebuild its layers")
+            self.schema = saved
+        else:
+            self.schema = schema or Schema()
+            self._save_schema()
+
+    def _save_schema(self) -> None:
+        fd, tmp = tempfile.mkstemp(dir=self.root, prefix="nautilus-schema.", suffix=".tmp")
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(self.schema.to_dict(), f, indent=2, ensure_ascii=False)
+        os.replace(tmp, self._schema_path)
+
+    # ── writing ──────────────────────────────────────────────────────
+
+    def observe(self, claims: Claim | Iterable[Claim]) -> Report:
+        """Record claims, reconcile the places they touch, report verdicts."""
+        incoming = [c.stamped() for c in ([claims] if isinstance(claims, Claim) else claims)]
+        by_entity: dict[str, list[Claim]] = defaultdict(list)
+        for c in incoming:
+            by_entity[text(c.entity)].append(c)
+
+        kinds: dict[int, Kind] = {}
+        undeclared: list[tuple[str, str]] = []
+        for entity, batch in by_entity.items():
+            earliest: dict[tuple, str] = {}
+            for c in self.claims(entity):
+                seen = earliest.get(c.said())
+                if seen is None or instant(c.observed_at) < instant(seen):
+                    earliest[c.said()] = c.observed_at
+            for c in batch:
+                seen = earliest.get(c.said())
+                if seen is not None and instant(seen) <= instant(c.observed_at):
+                    # The same observer repeating itself. Already on record.
+                    kinds[id(c)] = Kind.RESTATEMENT
+                    continue
+                self.store.put(c.to_shard())
+                earliest[c.said()] = c.observed_at
+            timeline = self.rebuild(entity)
+            for c in batch:
+                if id(c) not in kinds:
+                    kinds[id(c)] = timeline.verdicts[c.id]
+            undeclared += [(timeline.entity, key) for key in timeline.undeclared]
+        return Report(tuple(Verdict(c, kinds[id(c)]) for c in incoming), tuple(undeclared))
+
+    def rebuild(self, entity: str) -> Timeline:
+        """Recompute an entity's layers from its claims."""
+        claims = self.claims(entity)
+        if not claims:
+            raise KeyError(entity)
+        while True:
+            timeline = reconcile(claims, self.schema)
+            self._write_layers(timeline)
+            # Another process may have added a claim since we read. Whoever
+            # points the ref last re-reads after doing so, so none is missed.
+            latest = self.claims(entity)
+            if {c.id for c in latest} == {c.id for c in claims}:
+                return timeline
+            claims = latest
+
+    def migrate(self, schema: Schema) -> None:
+        """Adopt a schema and rebuild every place under it."""
+        self.schema = schema
+        for entity in self.entities():
+            self.rebuild(entity)
+        self._save_schema()  # last, so an interrupted migration can be rerun
+
+    def _write_layers(self, timeline: Timeline) -> None:
+        buried: dict[Any, list[Fact]] = defaultdict(list)
+        surface = []
+        for f in timeline.facts:
+            if f.end is None:
+                surface.append(f)
+            else:
+                buried[instant(f.end)].append(f)
+        below, below_sank = None, None
+        moments = sorted(buried)
+        for i, moment in enumerate(moments):  # deepest first
+            sank = min(f.end for f in buried[moment])
+            below = self._write_layer(timeline.entity, len(moments) - i, sank,
+                                      buried[moment], below, below_sank)
+            below_sank = sank
+        top = self._write_layer(timeline.entity, 0, None, surface, below, below_sank)
+        self.store.set_ref(_REF + text(timeline.entity), top)
+
+    def _write_layer(self, entity, depth, sank, facts, below, below_sank) -> str:
+        record = {
+            "entity": entity, "depth": depth, "sank": sank, "below": below,
+            "below_sank": below_sank, "facts": [f.to_dict() for f in facts],
+        }
+        return self.store.put(_layer_shard(record, facts)).shard_id
+
+    # ── reading ──────────────────────────────────────────────────────
+
+    def entities(self) -> list[str]:
+        return [name[len(_REF):] for name in self.store.list_refs(_REF)]
+
+    def claims(self, entity: str) -> list[Claim]:
+        """Everything anyone said about it. The full record, not a cheap read."""
+        return [Claim.from_shard(s) for s in self.store.by_scope(claims_scope(entity))]
+
+    def _read(self, shard_id: str) -> Layer:
+        shard = self.store.get(shard_id)
+        if shard is None:
+            raise LookupError(f"layer {shard_id} is missing; rebuild the entity")
+        record = shard.meta["record"]
+        facts = tuple(Fact.from_dict(f) for f in record["facts"])
+        if _layer_shard(record, facts).shard_id != shard_id:
+            raise ValueError(f"layer {shard_id} does not match its own address")
+        return Layer(record["entity"], record["depth"], record["sank"], facts,
+                     shard_id, record["below"], record["below_sank"])
+
+    def surface(self, entity: str) -> Layer:
+        """Everything still true, whatever its age. One read."""
+        top = self.store.get_ref(_REF + text(entity))
+        if not top:
+            raise KeyError(entity)
+        return self._read(top)
+
+    def dig(self, entity: str, depth: int | None = None) -> Iterator[Layer]:
+        """Yield layers from the surface down, reading each only when asked."""
+        layer = self.surface(entity)
+        yield layer
+        while layer.below and (depth is None or layer.depth < depth):
+            layer = self._read(layer.below)
+            yield layer
+
+    def as_of(self, entity: str, at: str, known_at: str | None = None) -> AsOf:
+        """What was true then.
+
+        With ``known_at``, what we would have answered at that time, using only
+        claims already observed. That replays the ledger, so it costs more.
+        """
+        if known_at is not None:
+            claims = self.claims(entity)
+            if not claims:
+                raise KeyError(entity)
+            known = [c for c in claims if instant(c.observed_at) <= instant(known_at)]
+            facts = reconcile(known, self.schema).facts
+            held = tuple(f for f in facts if f.held_at(at))
+            return AsOf(min(c.entity for c in claims), at, held, len(claims))
+
+        found: list[Fact] = []
+        reads = 0
+        for layer in self.dig(entity):
+            reads += 1
+            found += [f for f in layer.facts if f.held_at(at)]
+            if layer.below_sank is None or instant(layer.below_sank) <= instant(at):
+                break  # everything deeper had already sunk by then
+        found.sort(key=lambda f: (text(f.key), instant(f.start), f.canonical))
+        return AsOf(layer.entity, at, tuple(found), reads)
+
+    def legs(self, entity: str) -> list[Leg]:
+        """Every moment something changed, oldest first. Digs to the bottom."""
+        opened, sank, label = defaultdict(list), defaultdict(list), {}
+        for layer in self.dig(entity):
+            for f in layer.facts:
+                opened[instant(f.start)].append(f)
+                label[instant(f.start)] = min(label.get(instant(f.start), f.start), f.start)
+                if f.end is not None:
+                    sank[instant(f.end)].append(f)
+                    label[instant(f.end)] = min(label.get(instant(f.end), f.end), f.end)
+        return [Leg(label[t], tuple(opened[t]), tuple(sank[t])) for t in sorted(label)]

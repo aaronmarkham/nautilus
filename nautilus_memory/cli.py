@@ -1,0 +1,92 @@
+"""``nautilus``: observe, look, dig."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import click
+
+from nautilus_memory import Claim, Schema, Nautilus, demo
+
+DEFAULT_STORE = Path.home() / ".nautilus"
+
+
+class _Group(click.Group):
+    def invoke(self, ctx):
+        try:
+            return super().invoke(ctx)
+        except KeyError as e:
+            raise click.ClickException(f"nothing is recorded about {e.args[0]!r}") from e
+        except (ValueError, TypeError, LookupError) as e:
+            raise click.ClickException(str(e)) from e
+
+
+@click.group(cls=_Group)
+@click.option("--store", type=click.Path(path_type=Path), envvar="NAUTILUS_STORE",
+              default=DEFAULT_STORE, show_default=True)
+@click.pass_context
+def main(ctx, store):
+    """Layered memory. What is still true stays on the surface."""
+    ctx.obj = store
+
+
+@main.command("demo")
+def demo_command():
+    """Watch a field become a town. Uses a temporary store."""
+    demo.run()
+
+
+@main.command()
+@click.argument("schema", type=click.File(encoding="utf-8"))
+@click.pass_obj
+def schema(store, schema):
+    """Set the schema from a JSON file and rebuild every layer under it."""
+    Nautilus(store).migrate(Schema.from_dict(json.load(schema)))
+
+
+@main.command()
+@click.argument("claims", type=click.File(encoding="utf-8"))
+@click.pass_obj
+def observe(store, claims):
+    """Record claims from a JSONL file, or - for stdin."""
+    batch = [Claim.from_dict(json.loads(line)) for line in claims if line.strip()]
+    report = Nautilus(store).observe(batch)
+    for kind, n in sorted(report.counts.items()):
+        click.echo(f"{kind}: {n}")
+    for entity, key in report.undeclared:
+        click.echo(f"note: {entity} / {key} holds several values and is not in the schema")
+
+
+@main.command()
+@click.argument("entity")
+@click.pass_obj
+def surface(store, entity):
+    """Everything still true about ENTITY."""
+    click.echo(Nautilus(store).surface(entity).text())
+
+
+@main.command()
+@click.argument("entity")
+@click.option("--depth", type=click.IntRange(min=0), help="Stop after this many layers.")
+@click.pass_obj
+def dig(store, entity, depth):
+    """Go down through what used to be true."""
+    for layer in Nautilus(store).dig(entity, depth):
+        click.echo(f"[layer {layer.depth}] {layer.text()}")
+
+
+@main.command("as-of")
+@click.argument("entity")
+@click.argument("at")
+@click.option("--known-at", help="Use only what had been observed by this time.")
+@click.pass_obj
+def as_of(store, entity, at, known_at):
+    """What was true about ENTITY at a given time."""
+    answer = Nautilus(store).as_of(entity, at, known_at)
+    click.echo(answer.text())
+    click.echo(f"({answer.reads} shards read)")
+
+
+if __name__ == "__main__":
+    main()

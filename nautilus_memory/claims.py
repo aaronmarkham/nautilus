@@ -1,0 +1,112 @@
+"""Claims: what an observer said, kept forever and never edited."""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, replace
+from datetime import datetime, timezone
+from typing import Any
+
+from spiritwriter.fabric.shard import AtomKind, DecayClass, MemoryShard, ShardAtom
+
+from nautilus_memory.schema import text
+
+_YEAR = re.compile(r"\d{4}")
+_MONTH = re.compile(r"\d{4}-\d{2}")
+
+
+def instant(when: str) -> datetime:
+    """Parse ISO time of any precision to its first moment, in UTC.
+
+    ``1850`` means the start of 1850, so it equals ``1850-01-01``.
+    """
+    raw = when.strip()
+    if _YEAR.fullmatch(raw):
+        raw += "-01-01"
+    elif _MONTH.fullmatch(raw):
+        raw += "-01"
+    if raw.endswith(("Z", "z")):
+        raw = raw[:-1] + "+00:00"
+    parsed = datetime.fromisoformat(raw)
+    if parsed.tzinfo is None:
+        return parsed.replace(tzinfo=timezone.utc)
+    return parsed.astimezone(timezone.utc)
+
+
+def now() -> str:
+    return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+
+
+def claims_scope(entity: str) -> str:
+    return f"nautilus:claims:{text(entity)}"
+
+
+@dataclass(frozen=True)
+class Claim:
+    """``entity``'s ``key`` was ``value`` as of ``at``, says ``observer``.
+
+    ``ended=True`` says the opposite: from ``at`` on, that value no longer
+    holds. ``at`` is when it was true in the world; ``observed_at`` is when we
+    learned it, and is filled in on arrival if left out.
+    """
+
+    entity: str
+    key: str
+    value: str
+    at: str
+    observer: str
+    ended: bool = False
+    observed_at: str | None = None
+    source: str | None = None
+
+    def __post_init__(self) -> None:
+        for name in ("entity", "key", "value", "observer"):
+            if not isinstance(getattr(self, name), str) or not text(getattr(self, name)):
+                raise ValueError(f"claim needs a non-empty string {name!r}")
+        instant(self.at)
+        if self.observed_at is not None:
+            instant(self.observed_at)
+
+    def said(self) -> tuple:
+        """Everything except when it was learned."""
+        return (self.entity, self.key, self.value, instant(self.at),
+                self.observer, self.ended, self.source)
+
+    def stamped(self) -> Claim:
+        return self if self.observed_at else replace(self, observed_at=now())
+
+    @property
+    def id(self) -> str:
+        return self.to_shard().shard_id
+
+    def to_shard(self) -> MemoryShard:
+        # shard_id covers atoms, scope and origin but not meta. Every field is
+        # therefore in the atom or origin, and from_shard re-derives the id.
+        verb = "no longer" if self.ended else "is"
+        return MemoryShard(
+            atoms=[ShardAtom(
+                text=f"As of {self.at}, {self.entity} / {self.key} {verb} "
+                     f"{self.value} (observed {self.observed_at})",
+                kind=AtomKind.FACT, entity=self.entity, key=self.key,
+                value=self.value, source_ref=self.source,
+            )],
+            scope=claims_scope(self.entity),
+            origin=self.observer,
+            decay_class=DecayClass.PERMANENT,
+            meta={"at": self.at, "ended": self.ended, "observed_at": self.observed_at},
+        )
+
+    @classmethod
+    def from_shard(cls, shard: MemoryShard) -> Claim:
+        atom = shard.atoms[0]
+        claim = cls(
+            entity=atom.entity or "", key=atom.key or "", value=atom.value or "",
+            observer=shard.origin, source=atom.source_ref, **shard.meta,
+        )
+        if claim.id != shard.shard_id:
+            raise ValueError(f"claim {shard.shard_id} does not match its own address")
+        return claim
+
+    @classmethod
+    def from_dict(cls, d: dict[str, Any]) -> Claim:
+        return cls(**d)
