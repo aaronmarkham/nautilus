@@ -73,7 +73,7 @@ def test_two_sessions_must_agree_that_two_wordings_are_one():
     assert fact.agreement == 2 and fact.observers == ("session s1", "session s2")
 
 
-@pytest.mark.parametrize("a, b, d", permutations((PIN, PIN2, PIN3)))
+@pytest.mark.parametrize("a, b, d", list(permutations((PIN, PIN2, PIN3))))
 def test_it_carries_through_a_chain(a, b, d):
     links = [same(x, y, s) for x, y in ((a, b), (b, d)) for s in ("s4", "s5")]
     fact, = facts(c(PIN, "s1"), c(PIN2, "s2"), c(PIN3, "s3"), *links).values()
