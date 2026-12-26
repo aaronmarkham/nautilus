@@ -29,7 +29,7 @@ p{margin:0 0 14px;max-width:66ch}a{color:var(--now)}
 svg .rest{fill:none;opacity:.35}svg .c{fill:var(--pearl);cursor:pointer}svg .body{fill:var(--now);cursor:pointer}
 #shell .read{fill:var(--dug)}#shell .at{stroke:var(--ink);stroke-width:3}
 .dot{fill:var(--pearl);stroke:var(--now);stroke-width:2.5;cursor:pointer}.dot.goal{stroke-width:4}.dot.later{opacity:.25}.dot.on{fill:var(--dug);stroke:var(--ink);stroke-width:4}
-.voter{fill:var(--ink)}.voter.no{fill:transparent;stroke:var(--soft);stroke-width:2;stroke-dasharray:4 4}#mini .num{fill:var(--bg);font:600 19px "IBM Plex Sans",sans-serif}#mini .num.no{fill:var(--soft)}#mini .tally{fill:var(--ink);font:600 21px "IBM Plex Sans",sans-serif}#mini .gone{fill:var(--ink)}#shell .tag{font-size:25px}.dot.hot{fill:var(--dug);stroke:var(--wall)}
+.voter{fill:var(--ink)}.voter.no{fill:transparent;stroke:var(--soft);stroke-width:2;stroke-dasharray:4 4}#mini .num{fill:var(--bg);font:600 19px "IBM Plex Sans",sans-serif}#mini .num.no{fill:var(--soft)}#mini .tally{fill:var(--ink);font:600 21px "IBM Plex Sans",sans-serif}#mini .gone{fill:var(--ink)}#shell .tag{font-size:27px;text-anchor:end}.dot.hot{fill:var(--dug);stroke:var(--wall)}
 .glow{fill:var(--dug);opacity:.45;transform-box:fill-box;transform-origin:center;animation:glow 1.6s ease-in-out infinite alternate}@keyframes glow{from{transform:scale(.7);opacity:.6}to{transform:scale(1.25);opacity:.2}}@media(prefers-reduced-motion:reduce){.glow{animation:none}}
 svg text{fill:var(--on-now);font-family:"Instrument Serif",Georgia,serif;text-anchor:middle;pointer-events:none}
 label{display:block;font-weight:500;color:var(--ink)}
@@ -158,8 +158,8 @@ function picture(){
  const rim=spots.map(({f,p:[x,y]})=>`<circle class="dot${f[0]==='goal'?' goal':''}${past&&f[2]>ask?' later':''}${tapped===f?' on':''}" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${(f[0]==='goal'?13:6)+(tapped===f?5:0)}"/>`).join('');
  /* what just stopped being true drops off the wall into the new chamber */
  const to=spot(BODY+EACH/2+4,.5),fall=g<1?before.filter(s=>s.f[3]===step).filter((s,i,l)=>once(l.map(x=>x.f))(s.f)).map(({p:[x,y]})=>`<circle class="dot on" cx="${x+(to[0]-x)*g}" cy="${y+(to[1]-y)*g}" r="${11-4*g}"/>`).join(''):'';
- const c=spot(52,.44),t=spot(15,.62),big=past||sealed?lit+1:open.length,small=past||sealed?(lit?'reads':'read'):'still true';
- $('shell').innerHTML=shell(L.length,lit,sealed,`<text x="${c[0]}" y="${c[1]}" font-size="74">${big}</text><text x="${c[0]}" y="${c[1]+30}" font-size="27">${small}</text><text class="tag" x="${t[0]}" y="${t[1]+6}">goal</text>${rim}${fall}`,g,EACH,{holds:L.map(l=>l[1].filter(once(l[1])).length),fresh:L[0]?.[0]===step?1:0,hov:L.findIndex(l=>l[0]===hov)+1});
+ const c=spot(52,.44),t=at(3),big=past||sealed?lit+1:open.length,small=past||sealed?(lit?'reads':'read'):'still true';
+ $('shell').innerHTML=shell(L.length,lit,sealed,`<text x="${c[0]}" y="${c[1]}" font-size="74">${big}</text><text x="${c[0]}" y="${c[1]+30}" font-size="27">${small}</text><text class="tag" x="${t[0]-21}" y="${t[1]+3}">Goal</text>${rim}${fall}`,g,EACH,{holds:L.map(l=>l[1].filter(once(l[1])).length),fresh:L[0]?.[0]===step?1:0,hov:L.findIndex(l=>l[0]===hov)+1});
 }
 /* closing a page and no longer reading it are one thing to a reader */
 const once=fs=>f=>f[0]!=='reading'||!fs.some(x=>x[0]==='open page'&&x[1]===f[1]);
