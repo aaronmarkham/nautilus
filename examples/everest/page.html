@@ -1,5 +1,5 @@
 <title>The Everest argument</title>
-<meta name="claude:search" content="An interactive simulation of 170 years of argument about how tall Mount Everest is. Step through real surveys, watch a summit diagram and a nautilus shell update, and flip two rules to see how the record would have gone wrong. Mountain picture, violet shell.">
+<meta name="claude:search" content="An interactive simulation of 170 years of argument about how tall Mount Everest is. It plays itself on one screen: a summit diagram shows each claimed height and who backs it, while a nautilus shell seals off what was replaced. Switch off either of two rules and watch the record go wrong. Mountain picture, violet shell, timeline with play and pause.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
 <style>
@@ -9,52 +9,56 @@
 --sky:light-dark(#7FA9C4,#16243A);--sky2:light-dark(#D5E3E6,#33475C);--rock:light-dark(#5B5F68,#3D434D);--rock2:light-dark(#454953,#2C313A);--snow:light-dark(#FBFCFC,#C9D4DC);--snow2:light-dark(#CBDCE6,#93A7B7);--k:light-dark(#8D7F86,#5A525C);--k2:light-dark(#74676F,#463F49)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--body);font:17px/1.5 "IBM Plex Sans",system-ui,sans-serif;overflow-x:clip}
-main{max-width:1120px;margin:0 auto;padding-block:clamp(20px,3vw,40px);padding-left:max(4vw,16px,env(safe-area-inset-left,0px));padding-right:max(4vw,16px,env(safe-area-inset-right,0px))}
+body{margin:0;background:var(--bg);color:var(--body);font:16px/1.42 "IBM Plex Sans",system-ui,sans-serif;overflow-x:clip}
+main{max-width:1180px;margin:0 auto;padding-left:max(3vw,16px,env(safe-area-inset-left,0px));padding-right:max(3vw,16px,env(safe-area-inset-right,0px))}
 h2,h3{font-family:"Instrument Serif",Georgia,serif;font-weight:400;color:var(--ink);margin:0}
-h1{font-size:19px;font-weight:600;color:var(--ink);margin:0}
-h2{font-size:clamp(32px,5vw,48px);line-height:1.05;margin:8px 0;text-wrap:balance}h3{font-size:29px;line-height:1.1;margin:0 0 10px}
-#said{font-size:clamp(18px,2.1vw,20px);line-height:1.42;color:var(--ink);max-width:58ch;margin:0}#src{font-size:15px;margin:6px 0 0}
-#tale{min-height:14.5em}@media(min-width:760px){#tale{min-height:11em}}
-nav{display:flex;align-items:center;gap:10px;margin:12px 0 10px}
-button{font:inherit;min-height:44px;border-radius:8px;border:1.5px solid var(--ink);background:transparent;color:var(--ink);padding:7px 16px;cursor:pointer}
-nav button{font-weight:600}#next{background:var(--now);border-color:var(--now);color:var(--on-now)}button:disabled{opacity:.35;cursor:default}
-#years{display:flex;gap:6px;overflow-x:auto;padding:3px;margin:0 -3px 14px}#years button{flex:none;padding:4px 11px;font-size:15px;border-color:transparent;color:var(--soft)}#years button[aria-current=step]{background:var(--ink);color:var(--bg)}
+#app{display:grid;grid-template-rows:auto minmax(0,1fr) auto auto;gap:8px;height:calc(100svh - env(safe-area-inset-top,0px));min-height:600px;max-height:860px;padding-block:12px 0}
+h1{font-size:15px;font-weight:600;color:var(--soft);margin:0;display:flex;justify-content:space-between;gap:12px}#when{color:var(--ink)}
+h2{font-size:clamp(29px,4.4vw,42px);line-height:1.04;margin:0 0 3px}h3{font-size:29px;line-height:1.1;margin:0 0 10px}
+#said{color:var(--ink);margin:0;max-width:88ch;min-height:2.84em}
+.stage{display:grid;gap:14px;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr)}
+.pic{position:relative;min-height:0}.pic svg{position:absolute;inset:0;width:100%;height:100%;display:block}#peak{border-radius:10px}#shell{overflow:visible}
+#never{text-align:right;position:absolute;right:0;bottom:0;margin:0;font-size:14px;color:var(--soft)}#never s{color:var(--ink)}
+#did{margin:0;color:var(--ink);min-height:2.84em;display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center}
+button{font:inherit;min-height:44px;border-radius:22px;border:1.5px solid var(--ink);background:transparent;color:var(--ink);padding:4px 16px;cursor:pointer}
+#did button{font-weight:600;border-color:var(--now);color:var(--now)}
+.dock{position:sticky;bottom:0;z-index:2;background:var(--bg);display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:2px 16px;align-items:center;padding:2px 0 max(8px,env(safe-area-inset-bottom,0px))}
+#play{background:var(--now);border-color:var(--now);color:var(--on-now);font-weight:600;min-width:7.4em;display:flex;gap:8px;align-items:center;justify-content:center}#play svg{width:14px;height:14px;fill:currentColor}
+#track{position:relative;display:grid;grid-template-columns:repeat(10,minmax(0,1fr))}#track::before{content:"";position:absolute;left:5%;right:5%;top:21px;height:2px;background:var(--soft);opacity:.45}
+#track button{position:relative;border:0;border-radius:8px;padding:35px 0 0;min-height:56px;font-size:13px;line-height:1.2;color:var(--soft);text-align:center}
+#track i{position:absolute;left:50%;top:22px;width:14px;height:14px;margin:-7px;border-radius:50%;background:var(--bg);border:2px solid var(--soft)}#track .past i{background:var(--soft)}
+#track [aria-current] {color:var(--ink);font-weight:600}#track [aria-current] i{background:var(--now);border-color:var(--now);transform:scale(1.35)}#track .off i{box-shadow:0 0 0 3px var(--bg),0 0 0 6px var(--gold)}
+#bar{position:absolute;left:5%;top:21px;height:2px;width:90%;background:var(--now);transform-origin:left;transform:scaleX(0)}
+.rules{display:flex;gap:4px 18px;font-size:15px}.rules label{display:flex;gap:8px;align-items:center;min-height:44px;color:var(--ink);font-weight:500;cursor:pointer}
+.rules input{appearance:none;margin:0;flex:none;width:36px;height:22px;border-radius:11px;background:var(--gold);position:relative;cursor:pointer}.rules input::after{content:"";position:absolute;width:16px;height:16px;border-radius:50%;background:#fff;top:3px;left:3px}.rules input:checked{background:var(--now)}.rules input:checked::after{left:17px}
 :focus-visible{outline:3px solid var(--now);outline-offset:2px}a{color:var(--now)}
-.rules{display:flex;flex-wrap:wrap;gap:4px 26px;margin:0 0 6px}
-.rules label{display:flex;gap:11px;align-items:center;min-height:44px;color:var(--ink);font-weight:500;cursor:pointer}
-.rules input{appearance:none;margin:0;flex:none;width:46px;height:26px;border-radius:13px;background:var(--soft);position:relative;cursor:pointer}.rules input::after{content:"";position:absolute;width:20px;height:20px;border-radius:50%;background:var(--card);top:3px;left:3px}.rules input:checked{background:var(--now)}.rules input:checked::after{left:23px}
-#hint{min-height:1.5em;margin:0 0 14px;color:var(--soft);font-size:16px}#hint b{color:var(--ink)}
-.stage{display:grid;gap:18px}@media(min-width:760px){.stage{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:32px;align-items:center}}
-svg{display:block;width:100%;height:auto}#peak{border-radius:10px}#shell{max-width:440px;margin:0 auto;overflow:visible}
-#peak text{font-family:"IBM Plex Sans",sans-serif;font-weight:600;font-size:18px}#k2{transition:transform 1.1s ease-in,opacity .4s}.mark{transition:opacity .4s}
+@media(max-width:1000px){.dock{grid-template-columns:auto 1fr}#track{grid-column:1/-1;grid-row:1}.rules{justify-self:end}}
+@media(max-width:599px){#app{min-height:700px;gap:6px}.stage{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) minmax(0,1.15fr);gap:8px}#said{min-height:5.68em}#did{min-height:4.26em}#track button{font-size:0;min-height:40px}#play{min-width:44px;width:44px;padding:0}#play span{position:absolute;clip-path:inset(50%)}.dock{gap:2px 10px}.rules{gap:4px 12px;font-size:13.5px}.rules label{gap:6px;white-space:nowrap}#never span{display:block}#did span{flex:1 0 100%}#did button{font-size:14.5px;padding:4px 14px}}
+#peak text{font-family:"IBM Plex Sans",sans-serif;font-weight:600;font-size:15px}#peak .w{font-weight:400;font-size:12.5px}
+#k2{transition:transform 1s cubic-bezier(.2,.8,.3,1),opacity .3s}.m{transition:transform .7s cubic-bezier(.3,.8,.3,1),opacity .4s}.m rect{transition:fill .4s}
 .glow{fill:var(--gold);opacity:.5;transform-box:fill-box;transform-origin:center;animation:glow 1.5s ease-in-out infinite alternate}@keyframes glow{from{transform:scale(.75)}to{transform:scale(1.35);opacity:.15}}
-#shell path{stroke:var(--wall);stroke-width:2;stroke-linejoin:round}.rest{fill:none;opacity:.3}.c{fill:var(--pearl)}.b{fill:var(--now)}
-#shell text{font-family:"Instrument Serif",Georgia,serif;fill:var(--on-now)}#shell .in{fill:var(--ink);text-anchor:middle}
-#did{background:var(--card);border-radius:10px;padding:14px 18px;margin:18px 0 0;min-height:5.6em;color:var(--ink)}#did b{display:block;margin-bottom:2px}
-.more{display:grid;gap:22px 40px;margin-top:44px;border-top:1px solid var(--soft);padding-top:26px}@media(min-width:760px){.more{grid-template-columns:1fr 1fr}}.more p{margin:0 0 12px;max-width:62ch}.more b{color:var(--ink)}
-@media(prefers-reduced-motion:reduce){.glow{animation:none}#k2,.mark{transition:none}}
+#shell path{stroke:var(--wall);stroke-width:2;stroke-linejoin:round}.rest{fill:none;opacity:.3}.c{fill:var(--pearl);cursor:pointer}.c:hover,.c.on{fill:var(--gold)}.b{fill:var(--now)}.c:focus{outline:none!important}.c:focus-visible{stroke:var(--now)!important;stroke-width:5!important}
+#shell text{font-family:"Instrument Serif",Georgia,serif;fill:var(--on-now);pointer-events:none}#shell .in{fill:var(--ink);text-anchor:middle}#shell .on+.in,#shell .on~.x{fill:#131C21}
+.more{display:grid;gap:22px 40px;margin-top:26px;border-top:1px solid var(--soft);padding-block:24px 40px;font-size:17px;line-height:1.5}@media(min-width:760px){.more{grid-template-columns:1fr 1fr}}.more p{margin:0 0 12px;max-width:62ch}.more b{color:var(--ink)}
+@media(prefers-reduced-motion:reduce){.glow{animation:none}#k2,.m,.m rect{transition:none}}
 </style>
 <main>
-<h1>The Everest argument</h1>
-<div id="tale" aria-live="polite"><h2 id="head"></h2><p id="said"></p><p id="src"></p></div>
-<nav aria-label="Story"><button id="back">Back</button><button id="next">Next</button></nav>
-<div id="years" role="group" aria-label="Jump to a year"></div>
-<div class="rules"><label><input type="checkbox" id="votes" checked>Two must agree to replace a fact</label><label><input type="checkbox" id="labels" checked>Say what was measured</label></div>
-<p id="hint"></p>
+<section id="app" aria-label="The story">
+<div id="tale"><h1><span>The Everest argument</span><span id="when"></span></h1><h2 id="head"></h2><p id="said"></p></div>
 <div class="stage">
-<svg id="peak" viewBox="0 0 640 420" role="img" aria-labelledby="peak-t"><title id="peak-t"></title>
+<div class="pic"><svg id="peak" role="img" aria-labelledby="peak-t"><title id="peak-t"></title>
 <defs><linearGradient id="s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--sky)"/><stop offset="1" stop-color="var(--sky2)"/></linearGradient></defs>
-<path d="M0 0H640V420H0Z" fill="url(#s)"/>
-<g id="k2"><path d="M430 420 500 160 524 62 566 170 640 330V420Z" fill="var(--k)"/><path d="M524 62 566 170 640 330V420H556L534 240Z" fill="var(--k2)"/><text x="524" y="48" text-anchor="middle" fill="var(--ink)">K2, 8,859 m?</text></g>
-<g id="rock"></g><g id="cap"></g><g id="marks"></g></svg>
-<svg id="shell" role="img" aria-labelledby="shell-t"></svg>
+<rect width="100%" height="100%" fill="url(#s)"/><g id="k2"></g><g id="rock"></g><g id="marks"></g></svg></div>
+<div class="pic"><svg id="shell" role="group" aria-label="The shell"></svg><p id="never"></p></div>
 </div>
-<p id="did" aria-live="polite"></p>
+<div id="did" aria-live="polite"></div>
+<div class="dock"><button id="play"></button><div id="track" role="group" aria-label="Dates"></div>
+<div class="rules"><label><input type="checkbox" id="votes" checked>Two must agree</label><label><input type="checkbox" id="labels" checked>Say snow or rock</label></div></div>
+</section>
 <div class="more"><div><h3>What the two rules do</h3>
 <p><b>Two must agree.</b> With this off, the newest claim always wins. One mistaken measurement makes K2 the tallest mountain on record for five months.</p>
 <p><b>Say what was measured.</b> With this off, the same claims go in with “snow” and “rock” removed. From 1999 until 2020, the record can’t settle on a height, even in 2010 when both countries say there was never really a dispute.</p>
-<p>Each switch replays the whole history through the <a href="https://github.com/aaronmarkham/nautilus">Nautilus library</a>. The page only shows what it held. New here? Start with <a id="start" href="index.html">the short version</a>.</p></div>
+<p>Each switch replays the whole history through the <a href="https://github.com/aaronmarkham/nautilus">Nautilus library</a>. The page only shows what it held. With a rule off, the gold-ringed dates are where the record differs from the real one. New here? Start with <a id="start" href="index.html">the short version</a>.</p></div>
 <div><h3>What’s simplified</h3>
 <p>Heights are rounded to whole metres, which is about what the older surveys can bear.</p>
 <p>The 1856 survey is filed as a snow height. The sources don’t say which it was.</p>
@@ -69,56 +73,84 @@ const wall=(a,out)=>`Q${p(at(a+14,(R(a)+R(a+360))/2))} ${p(at(a,out?R(a):R(a+360
 const cell=(a,b)=>`M${arc(a,b)}${wall(b)}L${arc(b,a,360)}${a?wall(a,1):''}Z`,spot=(a,f=.5)=>at(a,R(a+360)+(R(a)-R(a+360))*f);
 {const q=[];for(let a=0;a<=360;a+=4)q.push(at(a));const x=q.map(v=>v[0]),y=q.map(v=>v[1]);$('shell').setAttribute('viewBox',`${Math.min(...x)-26} ${Math.min(...y)-26} ${Math.max(...x)-Math.min(...x)+52} ${Math.max(...y)-Math.min(...y)+40}`)}
 
-const num=v=>Number(v).toLocaleString('en-US'),isT=f=>f.key==='tallest mountain',name=f=>isT(f)?f.value:`${num(f.value)} m${f.to?` (${f.to})`:''}`;
-const list=a=>a.length<2?a.join(''):a.slice(0,-1).join(', ')+' and '+a[a.length-1];
-let step=0;
-const run=()=>D.runs[`${$('votes').checked?'votes':'newest'}-${$('labels').checked?'labels':'bare'}`];
-const Y=m=>420-(m-8834.5)*14.4;
-const ROCKSIDE=['8850','8844'];
+const num=v=>Number(v).toLocaleString('en-US'),isT=f=>f.key==='tallest mountain',name=f=>isT(f)?f.value:`${num(f.value)} m${f.to?` (${f.to})`:''}`,id=f=>f.key[0]+f.value+f.to;
+const join=(a,w)=>a.length<2?a.join(''):a.slice(0,-1).join(', ')+` ${w} `+a[a.length-1],list=a=>join(a,'and');
+const SHORT={'Survey of India':'India','American expedition':'US team','George Wallerstein':'Wallerstein','Ardito Desio':'Desio'},LAST=D.steps.length-1;
+const calm=matchMedia('(prefers-reduced-motion:reduce)');
+let step=0,playing=0,raf,picked=null,old={};
+const run=()=>D.runs[`${$('votes').checked?'votes':'newest'}-${$('labels').checked?'labels':'bare'}`],real=()=>$('votes').checked&&$('labels').checked;
+const same=(a,b)=>a.key===b.key&&a.value===b.value&&a.to===b.to,look=s=>s.open.map(f=>f.value+f.flagged).sort().join();
+const off=i=>!real()&&look(run()[i])!==look(D.runs['votes-labels'][i]);
+function dots(n,x,y,c){const need=$('votes').checked?2:1;return Array.from({length:need},(_,i)=>`<circle cx="${x+i*12}" cy="${y}" r="4" fill="${i<n?c:'none'}" stroke="${c}" stroke-width="1.5"/>`).join('')}
 function mountain(s){
- const top=Y(8844.4),snow=Y(8848);
- $('rock').innerHTML=`<path d="M60 420 210 ${top+58} 300 ${top}H322L420 ${top+70} 560 420Z" fill="var(--rock)"/><path d="M322 ${top} 420 ${top+70} 560 420H372L340 ${top+84}Z" fill="var(--rock2)"/>`;
- $('cap').innerHTML=`<path d="M210 ${top+58}Q262 ${top+6} 296 ${snow+9}Q311 ${snow-3} 328 ${snow+9}Q372 ${top+18} 420 ${top+70}L372 ${top+50} 346 ${top+72} 322 ${top+36} 296 ${top+62} 268 ${top+38}Z" fill="var(--snow)"/><path d="M328 ${snow+9}Q372 ${top+18} 420 ${top+70}L372 ${top+50} 346 ${top+72} 330 ${top+44}Z" fill="var(--snow2)"/><path d="M262 ${top+50} 300 ${top}H322L368 ${top+42}" fill="none" stroke="var(--rock)" stroke-width="2.5" stroke-dasharray="3 6" stroke-linecap="round"/>`;
- const k=s.open.some(f=>f.value==='K2');$('k2').style.transform=k?'none':'translateY(400px)';$('k2').style.opacity=k?1:0;
- const h=s.open.filter(f=>!isT(f));
- $('marks').innerHTML=h.map(f=>{const y=Y(+f.value),r=ROCKSIDE.includes(f.value),x=r?434:10,w=196,t=`${num(f.value)} m${f.to?` ${f.to}`:''}`;
-  return`<g class="mark"><path d="M${r?311:x+w} ${y}H${r?x:311}" stroke="var(--ink)" stroke-width="2" stroke-dasharray="5 5"/>${f.flagged?`<circle class="glow" cx="311" cy="${y}" r="15"/>`:''}<circle cx="311" cy="${y}" r="6" fill="${f.flagged?'var(--gold)':'var(--now)'}" stroke="var(--ink)" stroke-width="2"/><rect x="${x}" y="${y-15}" width="${w}" height="30" rx="5" fill="${f.flagged?'var(--gold)':'var(--now)'}"/><text x="${x+w/2}" y="${y+6.5}" text-anchor="middle" fill="${f.flagged?'#131C21':'var(--on-now)'}">${esc(t)}${f.flagged?' ?':''}</text></g>`}).join('');
- $('peak-t').textContent=`The summit of Everest with ${h.length?list(h.map(name)):'no height yet'} marked`;
+ const W=$('peak').clientWidth,H=$('peak').clientHeight;if(!W||!H)return;
+ const k=(H*.8-44)/19,Y=m=>44+(8859-m)*k,cx=W/2,u=k/14.4,wx=Math.max(1,W/560/u),t=Y(8844.4),sn=Y(8848),P=(...a)=>a.reduce((o,v,i)=>o+(i%2?' ':i?' L':'')+(i%2?(t+v*u):(cx+v*u*wx)).toFixed(1),'M');
+ const peak=(sn-t)/u,b=(H-t)/u;
+ $('rock').innerHTML=`<path d="${P(-270,b,-100,58,-11,0,11,0,110,70,270,b)}Z" fill="var(--rock)"/><path d="${P(11,0,110,70,270,b,60,b,30,84)}Z" fill="var(--rock2)"/><path d="${P(-100,58,-42,12,-14,peak+7,0,peak,16,peak+7,56,16,110,70,60,50,36,72,11,36,-15,62,-43,38)}Z" fill="var(--snow)"/><path d="${P(16,peak+7,56,16,110,70,60,50,36,72,20,44)}Z" fill="var(--snow2)"/><path d="${P(-49,50,-11,0,11,0,57,42)}" fill="none" stroke="var(--rock)" stroke-width="2" stroke-dasharray="3 6" stroke-linecap="round"/>`;
+ const K=s.open.find(f=>f.value==='K2'),kx=W*.82,top=Y(8859);
+ $('k2').innerHTML=`<path d="M${kx-W*.27} ${H} ${kx-W*.12} ${top+H*.42} ${kx-W*.05} ${top+H*.14} ${kx} ${top} ${kx+W*.06} ${top+H*.16} ${kx+W*.12} ${top+H*.36} ${W*1.1} ${H}Z" fill="var(--k)"/><path d="M${kx} ${top} ${kx+W*.06} ${top+H*.16} ${kx+W*.12} ${top+H*.36} ${W*1.1} ${H}H${kx+W*.05}L${kx-W*.02} ${top+H*.5} ${kx+W*.025} ${top+H*.2}Z" fill="var(--k2)"/>`+(()=>{const w=150,x=Math.min(W-w-6,kx-w/2),c=K&&K.flagged?'#131C21':'var(--on-now)';return`<rect x="${x}" y="3" width="${w}" height="36" rx="6" fill="${K&&K.flagged?'var(--gold)':'var(--now)'}"/><text x="${x+9}" y="18" fill="${c}">K2, 8,859 m</text><text class="w" x="${x+9}" y="33" fill="${c}">Wallerstein</text>${dots(K?K.votes:1,x+w-($('votes').checked?24:14),14,c)}`})();
+ $('k2').style.transform=K?'none':`translateY(${H}px)`;$('k2').style.opacity=K?1:0;
+ const h=s.open.filter(f=>!isT(f)).map(f=>({f,y:Y(+f.value),r:['8850','8844'].includes(f.value)})),w=Math.min(168,W/2-24);
+ for(const r of[true,false]){const g=h.filter(m=>m.r===r).sort((a,b)=>a.y-b.y);g.forEach((m,i)=>m.l=i?Math.max(m.y,g[i-1].l+42):m.y);const over=g.length>1?(g[g.length-1].l-g[g.length-1].y)/2:0;g.forEach(m=>m.l=Math.min(H-20,m.l-over))}
+ const now={};$('marks').innerHTML=h.map(m=>{const f=m.f,x=m.r?W-w-6:6,c=f.flagged?'#131C21':'var(--on-now)',bg=f.flagged?'var(--gold)':'var(--now)';now[id(f)]=1;
+  return`<g class="m" data-id="${esc(id(f))}"><path d="M${cx} ${m.y}L${m.r?x:x+w} ${m.l}" stroke="var(--ink)" stroke-width="1.5" stroke-dasharray="4 4"/>${f.flagged?`<circle class="glow" cx="${cx}" cy="${m.y}" r="13"/>`:''}<circle cx="${cx}" cy="${m.y}" r="5" fill="${bg}" stroke="var(--ink)" stroke-width="1.5"/><rect x="${x}" y="${m.l-18}" width="${w}" height="36" rx="6" fill="${bg}"/><text x="${x+9}" y="${m.l-3}" fill="${c}">${num(f.value)} m${f.to?' '+esc(f.to):''}</text><text class="w" x="${x+9}" y="${m.l+12}" fill="${c}">${esc((f.who.length?f.who:f.before).map(n=>SHORT[n]||n).join(', ')+(f.who.length?'':', earlier'))}</text>${dots(f.votes,x+w-($('votes').checked?24:14),m.l-8,c)}</g>`}).join('');
+ if(!calm.matches)for(const g of $('marks').children)if(!old[g.dataset.id]){g.style.transition='none';g.style.transform='translateY(-46px)';g.style.opacity=0;g.getBoundingClientRect();g.style.transition='';g.style.transform='';g.style.opacity=''}
+ old=now;$('peak-t').textContent=`The summit of Everest with ${h.length?list(h.map(m=>name(m.f))):'no height yet'} marked`;
 }
+const order=s=>[...s.sealed].sort((a,b)=>a.end<b.end?1:-1);
 function shell(s,g){
- const z=[...s.sealed].sort((a,b)=>a.end<b.end?1:-1),n=z.length,end=B+Math.max(0,n-1+g)*E;let o=`<title id="shell-t">Open chamber: ${esc(list(s.open.map(name)))}. Sealed: ${esc(list(z.map(name))||'nothing')}.</title><path class="rest" d="M${arc(Math.max(B,end),1000)}"/>`;
- z.forEach((f,i)=>{const a=i?B+(i-1+g)*E:B,b=B+(i+g)*E;if(b-a<2)return;o+=`<path class="c" d="${cell(a,b)}"/>`;if(b-a>E*.7){const c=spot((a+b)/2+5),q=i<2?24:i<4?20:17,l=isT(f)?[f.value]:[num(f.value)+' m',...(f.to?[f.to]:[])];o+=l.map((t,j)=>`<text class="in" x="${c[0]}" y="${c[1]+(j-(l.length-1)/2)*q*.92+6}" font-size="${q}">${esc(t)}</text>`).join('')}});
+ const z=order(s),n=z.length,end=B+Math.max(0,n-1+g)*E;let o=`<path class="rest" d="M${arc(Math.max(B,end),1000)}"/>`;
+ z.forEach((f,i)=>{const a=i?B+(i-1+g)*E:B,b=B+(i+g)*E;if(b-a<2)return;o+=`<path class="c${picked===i?' on':''}" data-i="${i}" tabindex="0" role="button" aria-label="${esc(name(f))}, sealed. Why?" d="${cell(a,b)}"/>`;if(b-a>E*.7){const c=spot((a+b)/2+5),q=i<2?28:i<4?23:19,l=isT(f)?[f.value]:[num(f.value),...(f.to?[f.to]:[])];o+=l.map((t,j)=>`<text class="in"${picked===i?' style="fill:#131C21"':''} x="${c[0]}" y="${c[1]+(j-(l.length-1)/2)*q*.9+7}" font-size="${q}">${esc(t)}</text>`).join('')}});
  o+=`<path class="b" d="${cell(0,B)}"/>`;
- const rows=[...s.open].sort((a,b)=>isT(b)-isT(a)||b.value-a.value),c=spot(rows.length>4?60:66,rows.length>4?.4:.5),gap=rows.length>4?26:31,size=rows.length>4?25:28;
- rows.forEach((f,i)=>{const y=c[1]+(i-(rows.length-1)/2)*gap+8,x=c[0]-(rows.length>4?62:78);o+=`${f.flagged?`<circle class="glow" cx="${x-17}" cy="${y-8}" r="13"/>`:''}<circle cx="${x-17}" cy="${y-8}" r="6" fill="${f.flagged?'var(--gold)':'var(--pearl)'}"/><text x="${x}" y="${y}" font-size="${size}">${esc(isT(f)?`Tallest: ${f.value}`:`${num(f.value)} m${f.to?` ${f.to}`:''}`)}</text>`});
- $('shell').innerHTML=o;
+ const rows=[...s.open].sort((a,b)=>isT(b)-isT(a)||b.value-a.value),many=rows.length>4,c=spot(many?60:66,many?.4:.5),gap=many?26:34,size=many?26:32;
+ rows.forEach((f,i)=>{const y=c[1]+(i-(rows.length-1)/2)*gap+8,x=c[0]-(many?62:82);o+=`${f.flagged?`<circle class="glow" cx="${x-17}" cy="${y-8}" r="13"/>`:''}<circle cx="${x-17}" cy="${y-8}" r="6" fill="${f.flagged?'var(--gold)':'var(--pearl)'}"/><text x="${x}" y="${y}" font-size="${size}">${esc(isT(f)?`Tallest: ${f.value}`:`${num(f.value)} m${f.to?` ${f.to}`:''}`)}</text>`});
+ $('shell').innerHTML=o;$('shell').setAttribute('aria-label',`On record: ${list(s.open.map(name))}. Sealed: ${list(z.map(name))||'nothing'}.`);
+ $('never').innerHTML=s.struck.length?`<span>Never true:</span> <s>${esc(s.struck.map(x=>x.value).join(', '))}</s>`:'';
 }
 function told(){
- const R=run(),s=R[step],p=step?R[step-1]:{open:[],sealed:[],struck:[]},same=(a,b)=>a.key===b.key&&a.value===b.value&&a.to===b.to,out=[];
- for(const x of s.struck)if(!p.struck.some(y=>y.value===x.value))out.push(`${x.value} is struck out. It was never true, so it isn’t kept as history.`);
+ const R=run(),s=R[step],p=step?R[step-1]:{open:[],sealed:[],struck:[]},out=[];
+ for(const x of s.struck)if(!p.struck.some(y=>y.value===x.value))out.push(`${x.value} is struck out, not sealed, because it was never true.`);
  const gone=s.sealed.filter(f=>!p.sealed.some(q=>same(f,q)&&f.end===q.end)),by={};gone.forEach(f=>(by[f.key+f.to]??=[]).push(f));
- for(const fs of Object.values(by)){const who=fs[0].who,w=isT(fs[0])?fs[0].by:`${num(fs[0].by)} m`;out.push(`${list(fs.map(name))} ${fs.length>1?'are':'is'} sealed. ${who.length>1?`${list(who)} agree on ${w}.`:`${who[0]} says ${w}, and one voice is enough under this rule.`}`)}
- const fl={};s.open.filter(f=>f.flagged).forEach(f=>(fl[f.key+f.to]??=[]).push(f));
- for(const fs of Object.values(fl))out.push(`${list(fs.map(name))} all stay, flagged.`.replace('all stay',fs.length===2?'both stay':'all stay')+(fs.length>2&&!$('labels').checked?' Without labels, they look like rivals.':' Nobody has settled it yet.'));
- const fresh=s.open.filter(f=>!f.flagged&&!p.open.some(q=>same(f,q))&&!gone.some(g=>g.key===f.key&&g.to===f.to));
- if(fresh.length)out.push(`${list(fresh.map(f=>isT(f)?`${f.value} as the tallest`:name(f)))} ${fresh.length>1?'go':'goes'} on record. Nothing disputes ${fresh.length>1?'them':'it'}.`);
- $('did').innerHTML=`<b>What Nautilus does</b>${esc(out.join(' ')||'Nothing changes.')}`;
+ for(const fs of Object.values(by)){const who=fs[0].who,w=isT(fs[0])?fs[0].by:`${num(fs[0].by)} m`;out.push(`${list(fs.map(name))} ${fs.length>1?'are':'is'} sealed. ${who.length>1?`${list(who)} agree on ${w}.`:`One voice, ${who[0]}, is enough for ${w}.`}`)}
+ const fl={};s.open.filter(f=>f.flagged).forEach(f=>(fl[f.key+f.to]??=[]).push(f));const q=Object.values(fl);
+ if(q.length)out.push(`Not settled: ${q.map(fs=>join(fs.map(f=>isT(f)?f.value:num(f.value)),'or')+(fs[0].to?` to the ${fs[0].to}`:'')).join(', and ')}. ${q[0].length>2?'Without “snow” and “rock”, they all look like rivals.':'Everything stays until two agree.'}`);
+ const fresh=s.open.filter(f=>!f.flagged&&!p.open.some(o=>same(f,o))&&!gone.some(g=>g.key===f.key&&g.to===f.to));
+ if(fresh.length&&!out.length)out.push(`${list(fresh.map(f=>isT(f)?`${f.value} as the tallest`:name(f)))} ${fresh.length>1?'go':'goes'} on record. Nothing disputes ${fresh.length>1?'them':'it'}.`);
+ return out.join(' ')||'Nothing changes.';
 }
-const HINT={4:()=>$('votes').checked?'<b>Try it:</b> switch off “Two must agree” and see which mountain wins.':'K2 is on record as the world’s tallest mountain, on one measurement.',8:()=>$('labels').checked?'<b>Try it:</b> switch off “Say what was measured” and see if the argument still ends.':'Same claims, same agreement. But without “snow” and “rock”, nothing is settled.'};
-const calm=matchMedia('(prefers-reduced-motion:reduce)');let raf;
+function why(f){return`${name(f)} was sealed in ${D.steps[D.when.indexOf(f.end)].label}, replaced by ${isT(f)?f.by:num(f.by)+' m'}. That took ${f.who.length>1?`${f.who.length} votes: ${list(f.who)}`:`one voice: ${f.who[0]}`}.`}
+function caption(){
+ const s=run()[step],f=picked===null?null:order(s)[picked],end=step===LAST&&!playing&&!f;
+ $('did').innerHTML=end?(real()?'<span>Now switch off a rule:</span><button data-x="votes">One voice is enough</button><button data-x="labels">No “snow” or “rock”</button>':'<span>The gold-ringed dates are where the record went wrong.</span><button data-x="real">Put the rules back</button>'):`<span>${esc(f?why(f):told())}</span>`;
+}
+function controls(){
+ $('play').innerHTML=playing?'<svg viewBox="0 0 14 14" aria-hidden="true"><path d="M2 1h4v12H2zM8 1h4v12H8z"/></svg><span>Pause</span>':`<svg viewBox="0 0 14 14" aria-hidden="true"><path d="M2 0l11 7-11 7z"/></svg><span>${step===LAST?'Play again':'Play'}</span>`;
+ [...$('track').querySelectorAll('button')].forEach((b,i)=>{b.className=(i<step?'past':'')+(off(i)?' off':'');i===step?b.setAttribute('aria-current','step'):b.removeAttribute('aria-current')});
+}
+const pace=()=>2600+D.steps[step].said.length*32+told().length*16;
+function fill(){const b=$('bar'),at=i=>`scaleX(${i/LAST})`;b.getAnimations().forEach(a=>a.cancel());b.style.transform=at(step);if(playing&&step<LAST&&!calm.matches)b.animate([{transform:at(step)},{transform:at(step+1)}],{duration:pace(),fill:'forwards'})}
 function draw(grow){
  cancelAnimationFrame(raf);const d=D.steps[step],s=run()[step];
- $('head').textContent=d.head;$('said').textContent=d.said;$('src').innerHTML=`${esc(d.label)}. Source: <a href="${esc(d.source[1])}">${esc(d.source[0])}</a>`;
- $('back').disabled=!step;$('next').textContent=step===D.steps.length-1?'Start again':'Next';
- [...$('years').children].forEach((b,i)=>i===step?b.setAttribute('aria-current','step'):b.removeAttribute('aria-current'));
- $('hint').innerHTML=HINT[step]?.()||'';mountain(s);told();
+ $('when').textContent=d.label;$('head').textContent=d.head;$('said').innerHTML=`${esc(d.said)} <a href="${esc(d.source[1])}" title="${esc(d.source[0])}">Source</a>`;
+ mountain(s);controls();caption();fill();
  if(grow&&!calm.matches){const t0=performance.now(),f=t=>{const m=Math.min(1,Math.max(0,(t-t0)/750));shell(s,1-(1-m)**3);if(m<1)raf=requestAnimationFrame(f)};shell(s,0);raf=requestAnimationFrame(f)}else shell(s,1);
 }
-function go(to){const R=run(),grow=to===step+1&&R[to].sealed.length>R[step].sealed.length;step=to;draw(grow);const b=$('years').children[step];$('years').scrollTo({left:b.offsetLeft-$('years').offsetLeft-60})}
-$('years').innerHTML=D.steps.map((d,i)=>`<button data-i="${i}">${esc(d.label)}</button>`).join('');
-$('years').onclick=e=>{if(e.target.dataset.i)go(+e.target.dataset.i)};
-$('next').onclick=()=>go((step+1)%D.steps.length);$('back').onclick=()=>go(step-1);
-$('votes').onchange=$('labels').onchange=()=>draw(false);
-document.addEventListener('keydown',e=>{if(e.target.matches('input'))return;if(e.key==='ArrowRight'&&step<D.steps.length-1)go(step+1);if(e.key==='ArrowLeft'&&step)go(step-1)});
-draw(false)}
+function go(to){const R=run(),grow=to===step+1&&R[to].sealed.length>R[step].sealed.length;step=to;picked=null;draw(grow)}
+function stop(){clearTimeout(playing);playing=0}
+function pause(){stop();controls();caption();fill()}
+function play(from){if(from!==undefined)step=from;else if(step===LAST)step=0;picked=null;stop();const on=()=>{playing=setTimeout(()=>{if(step+1>=LAST){stop();go(LAST)}else{go(step+1);on();fill()}},pace())};on();draw(false)}
+const START={votes:3,labels:5};
+function flip(k){$('did').blur?.();if(k==='real'){$('votes').checked=$('labels').checked=true;stop();draw(false);return}
+ $(k).checked=false;$(k==='votes'?'labels':'votes').checked=true;play(START[k])}
+$('track').innerHTML='<span id="bar"></span>'+D.steps.map((d,i)=>`<button data-i="${i}" aria-label="${esc(d.label)}: ${esc(d.head)}"><i></i>${esc(d.label)}</button>`).join('');
+$('track').onclick=e=>{const b=e.target.closest('button');if(b){stop();go(+b.dataset.i)}};
+$('play').onclick=()=>playing?pause():play();
+$('did').onclick=e=>{const b=e.target.closest('button');if(b)flip(b.dataset.x)};
+for(const k of['votes','labels'])$(k).onchange=()=>$(k).checked||off(step)?(stop(),picked=null,draw(false)):play(START[k]);
+const pick=e=>{const c=e.target.closest('.c');if(!c)return;const i=+c.dataset.i;stop();picked=picked===i?null:i;controls();fill();caption();shell(run()[step],1);$('shell').querySelector(`[data-i="${i}"]`)?.focus({preventScroll:true})};
+$('shell').onclick=pick;$('shell').onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();pick(e)}};
+document.addEventListener('keydown',e=>{if(e.key==='ArrowRight'&&step<LAST){stop();go(step+1)}if(e.key==='ArrowLeft'&&step){stop();go(step-1)}});
+new ResizeObserver(()=>mountain(run()[step])).observe($('peak'));
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&playing)pause()});
+draw(false);if(!calm.matches&&!document.hidden)play(0)}
 </script>

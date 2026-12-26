@@ -86,16 +86,33 @@ def fact(f) -> dict:
     return {"key": f.key, "value": f.value, "to": dict(f.given).get("measured to", "")}
 
 
+def backing(f, ledger: list[Claim]) -> dict:
+    """Who stands behind an open fact now, and how many of them count.
+
+    Once it is in dispute, only what was said since then is current: these
+    surveys are decades apart. Someone who gives two answers at once backs neither.
+    """
+    since = f.disputes[-1][0] if f.contested else f.start
+    last: dict[str, tuple[str, set[str]]] = {}
+    for c in ledger:
+        if (c.key, c.given) == (f.key, f.given) and not c.never and c.at >= since:
+            when, said = last.get(c.observer, ("", set()))
+            last[c.observer] = (c.at, {c.value} | (said if c.at == when else set()))
+    who = [n for n, (_, said) in last.items() if f.value in said]
+    return {"who": sorted(who), "before": [] if who else list(f.observers), "votes": sum(len(last[n][1]) == 1 for n in who)}
+
+
 def run(root: Path, votes: bool, labels: bool) -> list[dict]:
     shell = Nautilus(root, schema(votes))
-    out = []
+    out, ledger = [], []
     for when, *_, claims in STEPS:
         if not labels:
             claims = [Claim(**{**vars(c), "given": ()}) for c in claims]
         shell.observe(claims)
+        ledger += claims
         layers = list(shell.dig("Everest"))
         out.append({
-            "open": [{**fact(f), "flagged": f.contested} for f in layers[0].facts],
+            "open": [{**fact(f), "flagged": f.contested, **backing(f, ledger)} for f in layers[0].facts],
             "sealed": [{**fact(f), "why": f.closed_by, "by": f.replaced_by, "who": list(f.closed_by_whom),
                         "end": f.end} for x in layers[1:] for f in x.facts],
             "struck": [{"key": s.key, "value": s.value, "who": list(s.struck_by)} for s in shell.struck("Everest")],
@@ -113,7 +130,7 @@ def fragment() -> str:
         runs = story(Path(root))
     steps = [{"label": label, "head": head, "said": said, "source": SOURCES[source]}
              for _, label, head, said, source, _ in STEPS]
-    data = json.dumps({"steps": steps, "runs": runs}, ensure_ascii=False, separators=(",", ":"))
+    data = json.dumps({"when": [s[0] for s in STEPS], "steps": steps, "runs": runs}, ensure_ascii=False, separators=(",", ":"))
     return (HERE / "page.html").read_text("utf-8").replace("/*DATA*/null/*END*/", data.replace("</", "<\\/"))
 
 
