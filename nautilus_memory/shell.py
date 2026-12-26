@@ -30,6 +30,7 @@ from spiritwriter.fabric.store import ShardStore
 from nautilus_memory.claims import Claim, assuming, claims_scope, instant, now, shown, worded
 from nautilus_memory.reconcile import RULES, Fact, Kind, Struck, Timeline, reconcile
 from nautilus_memory.schema import Schema, text
+from nautilus_memory.trust import REMEMBERS, Credibility, credibility
 
 if TYPE_CHECKING:
     from nautilus_memory.framings import Survey
@@ -422,6 +423,13 @@ class Nautilus:
                     and instant(c.at) <= instant(when):
                 missed[c.given].append((c.key, c.value))
         return survey((Look(g, saw[g], missed[g]) for g in {*saw, *missed}), self.schema)
+
+    def credibility(self, remembers: int | str = REMEMBERS) -> Credibility:
+        """How reliable each observer seems, judged across every place on record.
+
+        Advice only: it reads the whole ledger and changes nothing.
+        """
+        return credibility((c for e in self.entities() for c in self.claims(e)), self.schema, remembers)
 
     def struck(self, entity: str) -> tuple[Struck, ...]:
         """What was once on record but turned out never to have been true.

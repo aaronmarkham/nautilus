@@ -235,6 +235,69 @@ claims, never their order. And learned reliability would let a claim about one p
 the layers of another, which today can't happen, so that needs designing first. The code to
 replace is `_votes` and `_against` in `reconcile.py`.
 
+## Scoring observers
+
+`trust.py` estimates how reliable each observer is and how likely each value is, together,
+since each depends on the other. It reads the whole ledger and changes nothing.
+
+**What it is built from**
+
+- [Latent Credibility Analysis](https://archives.iw3c2.org/www2013/proceedings/p1009.pdf)
+  (Pasternack and Roth, WWW 2013). We use SimpleLCA for attributes that hold one value: an
+  observer names the truth with some probability, or else any other value. Saying nothing is
+  not a vote. The paper has no notion of time, and lists copying as future work.
+- [A Bayesian Approach to Discovering Truth from Conflicting Sources](https://arxiv.org/abs/1203.0058)
+  (Zhao et al., 2012), for attributes that hold many values, each present or absent. It also
+  uses Gibbs sampling, and shows why a prior is needed: without one, the model can call
+  everyone a liar and fit the claims just as well. Unlike theirs, ours has one score per
+  observer, not one each for missing things and making them up.
+- [On the Discovery of Evolving Truth](https://pmc.ncbi.nlm.nih.gov/articles/PMC4688022/) (Li et
+  al., 2015), for letting old hits and misses fade. Theirs measures numeric error and only
+  looks back, so we took the idea and not the formula.
+
+**What we added.** Facts and observers are both chains through time. Between two sightings a
+fact stays as it was, or changes, with a chance that grows with the gap next to `fresh_for`. An
+observer's reliability does the same over `remembers` days. Observers citing one source share
+a vote, and so do one voice's repeats. An agent keeps one record across its sessions.
+
+**How it is worked out.** Gibbs sampling: draw every fact's history given how reliable people
+are, then how reliable they are given those histories, and repeat. Each history is drawn whole,
+which mixes much better than one moment at a time. Four separate runs are compared, and the
+result says so if they disagree. The random numbers are seeded from the claims, so the same
+claims give the same scores. On a small case the sampler matches an exact sum over every
+possibility.
+
+**How well it does.** On made-up worlds where the truth is known (`examples/credibility/run.py`),
+the share of facts it gets right, averaged over 12 worlds each:
+
+| World | Most voices | Scores that never fade | Scores |
+|---|---|---|---|
+| Some observers are poor | 89% | 99% | 99% |
+| And the facts change | 75% | 84% | 84% |
+| And the observers change | 71% | 76% | 83% |
+| Five copy each other, and say so | 36% | 90% | 90% |
+| Five copy each other, and don't | 36% | 39% | 39% |
+
+These worlds are ours and suit the model, so they show that it works as intended, not how it
+does on real claims.
+
+**What it can't do**
+
+- See undeclared copying. [Reliable Truth Discovery for Dynamic and Dependent Sources](https://ieeexplore.ieee.org/document/11239509/)
+  (Zhang et al., TKDE 2026) uses hidden Markov models for copying that changes over time. It is
+  the closest thing we know of to what is missing. We have read only its abstract.
+- Know that a denial with a source is better than one without, or that two facts depend on each
+  other.
+- Be quick. It is plain Python: a second or two for 500 claims.
+- Promise the last digit. Different machines can round logarithms differently, which could
+  send a run another way.
+
+**Why it doesn't vote yet.** Scores are learned across places, so using them in `reconcile`
+would let a claim about one place change the layers of another. Today that can't happen, and
+layers can be checked one place at a time. A score would also have to be frozen and named in
+the layer that used it. That should be decided on its own, after trying the scores on real
+claims.
+
 ## Limits
 
 - Changing the past rewrites every layer above it, and the superseded shards stay

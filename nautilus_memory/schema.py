@@ -189,6 +189,10 @@ class Schema:
         object.__setattr__(self, "signers", None if self.signers is None else dict(self.signers))
         object.__setattr__(self, "_owners", owners)
 
+    def signer(self, claim: Claim) -> tuple[str, Signer]:
+        """Whose trusted key signed it."""
+        return self._owners[claim.signed_by]
+
     def voice(self, claim: Claim) -> tuple[str, bool]:
         """Who a claim counts as, and whether it gets a vote.
 

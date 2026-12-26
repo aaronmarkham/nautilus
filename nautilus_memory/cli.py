@@ -11,7 +11,8 @@ import click
 from spiritwriter.fabric.shard import generate_signing_keypair
 
 from nautilus_memory import Claim, Schema, Signer, Nautilus, demo
-from nautilus_memory.claims import shown
+from nautilus_memory.claims import shown, worded
+from nautilus_memory.trust import REMEMBERS
 
 DEFAULT_STORE = Path.home() / ".nautilus"
 
@@ -191,6 +192,29 @@ def struck(store, entity):
 def pattern(store, entity, at):
     """What ENTITY's recorded states seem to depend on."""
     click.echo(Nautilus(store).pattern(entity, at).text() or "nothing is recorded under conditions")
+
+
+@main.command()
+@click.option("--remembers", default=str(REMEMBERS), show_default=True, metavar="DAYS",
+              help="Days until a track record has mostly faded, or 'evergreen'.")
+@click.pass_obj
+def credibility(store, remembers):
+    """How reliable each observer seems, and where that disagrees with the surface.
+
+    Advice only. Nothing on record changes.
+    """
+    shell = Nautilus(store)
+    scored = shell.credibility(int(remembers) if remembers.isdigit() else remembers)
+    click.echo(scored.text())
+    on_top = [(e, f, scored.belief(e, f.key, f.canonical, f.given))
+              for e in shell.entities() for f in shell.surface(e).facts]
+    for title, rows in (("Disputed, and how likely each side looks", [r for r in on_top if r[1].contested and r[2] is not None]),
+                        ("Settled, but looks unlikely", [r for r in on_top if not r[1].contested and r[2] is not None and r[2] < 0.5])):
+        if rows:
+            click.echo(f"\n{title}")
+            for e, f, odds in rows:
+                when = f", when {worded(f.given)}" if f.given else ""
+                click.echo("  " + shown(f"{e} / {f.key}: {f.value}{when} ({odds:.2f})"))
 
 
 @main.command("as-of")
