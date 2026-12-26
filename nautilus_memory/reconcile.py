@@ -49,7 +49,7 @@ from nautilus_memory.schema import Attribute, Schema, text
 
 # Bump when the same claims would give different layers. Stores built under
 # older rules rebuild themselves when opened.
-RULES = 8
+RULES = 9
 
 
 class Kind(str, Enum):

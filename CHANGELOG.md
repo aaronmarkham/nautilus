@@ -39,6 +39,9 @@
   `Fact.doubted_by` marks a correction still short of the votes it needs.
 
 ### Changed
+- Needs spiritwriter 0.12.5. Conditions, disputes, denials and sessions use its own
+  `qualifiers`, `status` and `session` instead of our stand-ins. An older spiritwriter can't
+  read shards written this way. Older claims still open, signed ones included.
 - **Behaviour change:** the quorum defaults to 2, where one claim used to be
   enough. Declare `quorum=1` for attributes with a single source. Existing stores
   rebuild their layers when next opened.

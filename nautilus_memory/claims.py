@@ -6,18 +6,26 @@ import json
 import re
 from dataclasses import dataclass, replace
 from datetime import datetime, timezone
+from functools import lru_cache
 from typing import Any, Mapping
 
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-from spiritwriter.fabric.shard import (AtomKind, DecayClass, MemoryShard, ShardAtom,
+from spiritwriter.fabric.emitter import parse_trace_ref
+from spiritwriter.fabric.shard import (AtomKind, AtomStatus, DecayClass, MemoryShard, ShardAtom,
                                        pubkey_thumbprint)
 
 from nautilus_memory.schema import text
 
 _YEAR = re.compile(r"\d{4}")
 _MONTH = re.compile(r"\d{4}-\d{2}")
-_TRACE = re.compile(r"chain:(.+)#[0-9a-f]{64}")  # what TraceEmitter.current_trace_ref() gives
+
+# How claims have been written, newest first. Old ones still open, and a signed
+# one stays in the form it was signed in.
+#   2  status, qualifiers and session are spiritwriter's own (0.12.5)
+#   1  the value spelled out "no longer" and "only when"
+#   0  neither was in the value
+FORMS = (2, 1, 0)
 
 
 def instant(when: str) -> datetime:
@@ -147,8 +155,8 @@ class Claim:
                 raise ValueError(f"{name!r} must be non-empty text, got {said!r}")
         if self.session:
             object.__setattr__(self, "session", self.session.strip())
-            if text(self.session).startswith("chain:") and not _TRACE.fullmatch(self.session):
-                raise ValueError(f"not a trace ref: {self.session!r}")
+            if text(self.session).startswith("chain:"):
+                parse_trace_ref(self.session)  # refuses anything malformed
         instant(self.at)
         if self.observed_at is not None:
             instant(self.observed_at)
@@ -158,10 +166,7 @@ class Claim:
     def _check_signature(self) -> None:
         if not isinstance(self.signature, str) or self.observed_at is None:
             raise ValueError("a signed claim needs its key, its signature and 'observed_at'")
-        try:
-            self.to_shard().verify(public_key(self.signed_by))
-        except (InvalidSignature, ValueError) as e:
-            raise ValueError("this claim's signature does not match what it says") from e
+        _form_signed(self)
 
     def signed(self, key: bytes | str) -> Claim:
         """This claim, signed with a private key (32 bytes, or hex).
@@ -172,7 +177,7 @@ class Claim:
         seed = bytes.fromhex(key) if isinstance(key, str) else key
         draft = replace(self, signed_by=None, signature=None).stamped()
         pub = Ed25519PrivateKey.from_private_bytes(seed).public_key().public_bytes_raw().hex()
-        shard = draft._shard(signed_by=pub)
+        shard = draft._shard(FORMS[0], signed_by=pub)
         shard.sign(seed)
         return replace(draft, signed_by=pub, signature=shard.signature)
 
@@ -186,8 +191,13 @@ class Claim:
             # So that someone called "session 7" is not taken for session 7.
             borrowed = text(self.observer).startswith("session ")
             return f"observer {self.observer}" if borrowed else self.observer
-        trace = _TRACE.fullmatch(self.session)
-        return f"session {trace[1] if trace else self.session}"
+        return f"session {self._run}"
+
+    @property
+    def _run(self) -> str | None:
+        """The session's id, out of a trace ref if that is what we have."""
+        traced = self.session and self.session.startswith("chain:")
+        return parse_trace_ref(self.session).run_id if traced else self.session
 
     def said(self) -> tuple:
         """Everything except when it was learned, and where in the session."""
@@ -202,32 +212,32 @@ class Claim:
     def id(self) -> str:
         return self.to_shard().shard_id
 
-    def to_shard(self, plain: bool = False) -> MemoryShard:
-        """``plain`` is how denials and conditional claims were written before 0.2.
+    def to_shard(self) -> MemoryShard:
+        return self._stamped_shard(_form_signed(self) if self.signature else FORMS[0])
 
-        Readers that build context from an atom's value would take "no longer a
-        river" for "a river", so the value now says so itself.
-        """
-        shard = self._shard(plain, self.signed_by)
+    def _stamped_shard(self, form: int) -> MemoryShard:
+        shard = self._shard(form, self.signed_by)
         if self.signature:
             shard.created_by = pubkey_thumbprint(public_key(self.signed_by))
             shard.signature = self.signature
         return shard
 
-    def _shard(self, plain: bool = False, signed_by: str | None = None) -> MemoryShard:
-        # shard_id covers atoms, scope and origin but not meta. Every field is
-        # therefore in the atom or origin, and from_shard re-derives the id.
+    def _shard(self, form: int, signed_by: str | None = None) -> MemoryShard:
+        # shard_id covers atoms, scope, origin and session but not meta. Every field
+        # is therefore in one of those, and from_shard re-derives the id.
         meta = {"at": self.at, "ended": self.ended, "observed_at": self.observed_at}
         if self.given:
             meta["given"] = dict(self.given)
         if self.never:
             meta["never"] = True
-        value = self.value
-        if not plain:
+        value, only = self.value, [f"only when {worded(self.given)}"] if self.given else []
+        if form == 1:
             value = f"{'never ' if self.never else 'no longer ' if self.ended else ''}{value}"
-            value += f" (only when {worded(self.given)})" if self.given else ""
+            value += f" ({only[0]})" if only else ""
         if value != self.value:
             meta["value"] = self.value
+        native = dict(qualifiers=only, status=AtomStatus.DENIED if self.never else
+                      AtomStatus.ENDED if self.ended else None) if form == 2 else {}
         came = {k: v for k, v in (
             ("session", self.session), ("task", self.task), ("signed_by", signed_by)) if v}
         meta |= came
@@ -240,13 +250,14 @@ class Claim:
                      f"{self.value} (observed {self.observed_at})"
                      + (f" {json.dumps(came, ensure_ascii=False)}" if came else ""),
                 kind=AtomKind.FACT, entity=self.entity, key=self.key,
-                value=value, source_ref=self.source,
+                value=value, source_ref=self.source, **native,
             )],
             scope=claims_scope(self.entity),
             origin=self.observer,
             decay_class=DecayClass.PERMANENT,
             created_at=self.observed_at or now(),  # signed too, so it has to come out the same
-            trace_ref=self.session if self.session and _TRACE.fullmatch(self.session) else None,
+            trace_ref=self.session if self._run != self.session else None,
+            session=self._run if form == 2 else None,
             meta=meta,
         )
 
@@ -257,10 +268,23 @@ class Claim:
             "entity": atom.entity or "", "key": atom.key or "", "value": atom.value or "",
             "observer": shard.origin, "source": atom.source_ref, "signature": shard.signature, **shard.meta,
         })
-        if shard.shard_id not in (claim.id, claim.to_shard(plain=True).shard_id):
+        if shard.shard_id not in {claim._shard(form, claim.signed_by).shard_id for form in FORMS}:
             raise ValueError(f"claim {shard.shard_id} does not match its own address")
         return claim
 
     @classmethod
     def from_dict(cls, d: dict[str, Any]) -> Claim:
         return cls(**d)
+
+
+@lru_cache(maxsize=1 << 16)
+def _form_signed(claim: Claim) -> int:
+    """The form its signature fits. A signature covers how a claim was written down."""
+    key = public_key(claim.signed_by)
+    for form in FORMS:
+        try:
+            claim._stamped_shard(form).verify(key)
+            return form
+        except (InvalidSignature, ValueError):
+            continue
+    raise ValueError("this claim's signature does not match what it says")

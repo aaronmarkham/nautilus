@@ -12,7 +12,7 @@ requires-python = ">=3.10"
 authors = [{name = "Aaron Markham"}]
 keywords = ["agent-memory", "temporal", "knowledge-base", "content-addressed", "bitemporal"]
 dependencies = [
-    "spiritwriter>=0.12.3",  # 0.12.3 made index writes safe across processes
+    "spiritwriter>=0.12.5",  # qualifiers, status and session on shards
     "click>=8.1.0",
     "cryptography>=41.0.0",
 ]
