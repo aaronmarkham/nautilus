@@ -50,6 +50,10 @@ class Log:
         shared = emitter.fcntl is not None
         try:
             with nullcontext() if shared else self._lock():
+                torn = self._mend()
+                if torn:
+                    logger.warning("the last line of %s was cut short, so it was moved to %s", self.path, torn)
+                    self.add("log_mended", moved_to=torn.name)
                 last = latest_trace_ref(str(self.path))
                 if last is None:
                     said = json.dumps([kind, fields], sort_keys=True, default=str)
@@ -65,6 +69,26 @@ class Log:
             logger.warning("could not write to %s: %s", self.path, e)
             return None
 
+    def _mend(self) -> Path | None:
+        """Move a last line that was never finished out of the way, so the log can go on.
+
+        Whoever was writing it has died: a live writer holds the lock.
+        """
+        if not self.path.exists():
+            return None
+        with open(self.path, "r+b") as f:
+            if emitter.fcntl is not None:
+                emitter.fcntl.flock(f.fileno(), emitter.fcntl.LOCK_EX)  # let go of on closing
+            raw = f.read()
+            keep = raw.rfind(b"\n") + 1
+            if keep == len(raw):
+                return None
+            aside = self.path.with_suffix(".torn")
+            with open(aside, "ab") as g:
+                g.write(raw[keep:] + b"\n")
+            f.truncate(keep)
+            return aside
+
     def events(self) -> list[dict[str, Any]]:
         """Everything logged, oldest first. A line still being written is left out."""
         if not self.path.exists():
@@ -78,15 +102,19 @@ class Log:
                 return event
         raise ValueError(f"nothing in this store's log matches {ref!r}")
 
-    def intact(self) -> bool:
-        """Has nothing been edited, dropped or put in since it was written?
+    def intact(self, since: str | None = None) -> bool:
+        """Does every event still follow from the one before?
 
-        Cutting whole events off the end can't be seen from the file alone. Keep
-        the latest ref somewhere else if that matters.
+        That catches damage and careless edits. It can't catch someone who works
+        out the hashes again, or who deletes the end or the whole file, as the
+        hashes have no key. To catch those, keep a ref from this log somewhere
+        else and pass it as ``since``: everything up to it must still be there.
         """
         if not self.path.exists():
-            return True
+            return since is None
         try:
+            if since is not None:
+                self.find(since)
             return self.path.read_bytes()[-1:] in (b"", b"\n") and verify_trace_chain(self.events())
         except ValueError:
             return False

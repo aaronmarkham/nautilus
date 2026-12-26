@@ -80,12 +80,15 @@ def wording(value: str) -> str:
     """For statements: ignore "the", commas, quotes and short forms like "don't".
 
     Only what cannot change the meaning is dropped, so this is safe to merge on.
+    Punctuation goes where prose has it, after a word, and not in "!= 200" or "1:2".
     """
     while True:
         out = text(value).replace("\u2019", "'").replace("\u2018", "'")
         for short, full in _SHORT:
             out = re.sub(short, full, out)
-        out = re.sub(r"(?<!\d),|,(?!\d)|[;:!\"\u201c\u201d'`]", " ", out)
+        out = out.replace("\u201c", '"').replace("\u201d", '"')
+        out = re.sub(r"(?<![^\s(])([\"'`])(?=\S)([^\"'`]*[^\s\"'`])\1(?!\w)", r"\2", out)  # around words, in pairs
+        out = re.sub(r"(?<=[^\W\d_])[,;:!](?=\s|$)", " ", out)                       # after a word
         out = re.sub(r"\bthe\b", " ", out)
         out = " ".join(out.split()).rstrip(". ") or text(value)
         if out == value:
@@ -238,6 +241,7 @@ class Schema:
         """This schema, with values that were found to mean the same treated as one."""
         out = replace(self)
         object.__setattr__(out, "_same", same)
+        object.__setattr__(out, "_unjoined", self)
         return out
 
     def signer(self, claim: Claim) -> tuple[str, Signer]:
@@ -283,6 +287,10 @@ class Schema:
             if sub.key is None or text(sub.key) == text(key):
                 out = sub.apply(out)
         return self._same.get((text(key), out), out)
+
+    def reworded(self, key: str, value: str) -> bool:
+        """Is this another way of putting a value that is better known in other words?"""
+        return bool(self._same) and self._unjoined.canonical(key, value) != self.canonical(key, value)
 
     def to_dict(self) -> dict[str, Any]:
         return {

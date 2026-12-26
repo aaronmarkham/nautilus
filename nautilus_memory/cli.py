@@ -254,14 +254,21 @@ def outcome(store, ref, helped, by, about, note):
 @main.command()
 @click.argument("entity", required=False)
 @click.option("--check", is_flag=True, help="Only say whether the log is intact.")
+@click.option("--since", metavar="REF", help="With --check: a ref you kept, which must still be in the log.")
 @click.pass_obj
-def log(store, entity, check):
+def log(store, entity, check, since):
     """What was decided, and what became of it. All of it, or about ENTITY."""
     book = Nautilus(store).log
     if check:
-        if not book.intact():
+        if not book.intact(since):
             raise click.ClickException("the log has been changed or cut short")
         click.echo("the log is intact")
+        events = book.events()
+        if events:
+            click.echo(f"latest: chain:{events[-1]['run_id']}#{events[-1]['hash']}")
+        if since is None:
+            click.echo("Someone who rewrote it with care wouldn't show. To rule that out, keep the latest ref "
+                       "somewhere else and pass it next time with --since.")
         return
     for e in book.events():
         if entity and text(e.get("entity", "")) != text(entity):
@@ -277,6 +284,8 @@ def _told(e):
         yield "the rules or the schema changed, and every layer was rebuilt"
     elif e["type"] == "claims_fetched":
         yield f"{e['new']} claims fetched" + (f" from {e['publisher']}" if e["publisher"] else "")
+    elif e["type"] == "log_mended":
+        yield f"the log was cut short here, and the broken line was moved to {e['moved_to']}"
     elif e["type"] == "shard_resolved":
         yield f"{e['resolved_by']} was shown {e['entity']}"
     elif e["type"] == "memory_outcome":

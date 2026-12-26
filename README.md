@@ -273,12 +273,13 @@ got = shell.recall("api", by="builder", session="session-43")
 shell.outcome(got, helped=False, by="builder", about=["retry limit"], note="still timed out")
 ```
 
-Those reports count toward who tends to be right in `credibility`. A vague one, about a recall
+Those reports count toward who tends to be right in `credibility`, except on an agent's own claims. A vague one, about a recall
 of several facts, is logged but blames nobody.
 
 **What was decided, and why.** Every time something is sealed, struck, disputed or settled, the
 store logs it with the claims that did it. `nautilus log Harrow` shows the story, and `nautilus
-log --check` says whether the log has been tampered with. It is a Spiritwriter trace, so its
+log --check` finds damage and careless edits. Someone who redoes the hashes can still rewrite it,
+so keep the latest ref somewhere else and pass it with `--since` to rule that out. It is a Spiritwriter trace, so its
 tools can read it too.
 
 ## Learnings
@@ -299,8 +300,10 @@ shell.observe(Claim("build", "learning", "Pin the numpy version", at="2026-12-26
 them, and `shell.context("build", settled=True)` leaves them out. When another session finds the
 same thing, even months later, it has its second voice.
 
+Three agents who read the same post are one voice too, if they cite it.
+
 **The same thing in other words.** `"wording"` ignores only what can't change the meaning, such
-as punctuation, "the", and "don't" for "do not". Beyond that, nothing is merged on how alike it
+as a comma or colon after a word, "the", and "don't" for "do not". Beyond that, nothing is merged on how alike it
 looks: "retry limit is 3" and "retry limit is 5" are 94% the same text. `shell.similar("build")`
 suggests pairs and says what makes them doubtful. If two do mean the same, say so:
 
@@ -309,7 +312,7 @@ Claim("build", "learning", "Lock numpy to one version", same_as="Pin the numpy v
       at="2026-12-27", observer="claude", session="s2")
 ```
 
-That is a claim like any other, so it takes a quorum, it can be disputed or taken back, and it
+That is a claim like any other, so it takes a quorum, or more if both are well supported. It can be disputed or taken back, and it
 is on record who said it. To compare by meaning instead of spelling, pass your own `score`, for
 example with embeddings.
 

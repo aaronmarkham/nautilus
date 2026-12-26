@@ -31,6 +31,9 @@
 - `credibility`, `Nautilus.credibility` and `nautilus credibility`: how reliable each observer
   has been lately, and how likely each value is. Both facts and observers can change over time.
   Advice only: the layers don't depend on it.
+- `Fact.voices`: like `agreement`, but people citing one source count once.
+- `nautilus log --check --since REF` checks that a ref you kept is still in the log. A line that
+  was cut short is moved aside, and the log goes on.
 - `Nautilus.share` and `Nautilus.fetch` pass claims between stores, through a `Folder` or any
   spiritwriter network backend. `Signer.about` limits a key to some places.
 - Learnings: `Attribute.kind` shows a value to agents as a decision, convention, instruction or

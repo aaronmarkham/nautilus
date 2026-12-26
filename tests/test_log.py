@@ -77,9 +77,12 @@ def test_a_broken_log_never_stops_a_claim(shell, caplog):
     with caplog.at_level(logging.WARNING):
         shell.observe([c("900", "1890"), c("900", "1890", "bob")])
     assert [f.value for f in shell.surface("Harrow").facts] == ["900"]
-    if emitter.fcntl:
-        assert "could not write" in caplog.text
-    assert not shell.log.intact()
+    assert "cut short" in caplog.text
+    # The broken line is put aside, and the log goes on.
+    assert shell.log.intact() and [e["type"] for e in shell.log.events()] == [
+        "shard_created", "log_mended", "shard_superseded"]
+    assert shell.log.path.with_suffix(".torn").read_bytes() == b'{"half": \n'
+    assert shell.recall("Harrow", by="b").ref
 
 
 def test_the_layers_do_not_depend_on_the_log(shell):

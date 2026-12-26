@@ -26,6 +26,9 @@ _MONTH = re.compile(r"\d{4}-\d{2}")
 #   1  the value spelled out "no longer" and "only when"
 #   0  neither was in the value
 FORMS = (2, 1, 0)
+# Older versions took trace refs that spiritwriter now refuses, such as a run id
+# with a tab in it. They still have to open.
+_OLD_TRACE = re.compile(r"chain:(.+)#[0-9a-f]{64}")
 
 
 def instant(when: str) -> datetime:
@@ -161,7 +164,7 @@ class Claim:
         if self.session:
             object.__setattr__(self, "session", self.session.strip())
             if text(self.session).startswith("chain:"):
-                parse_trace_ref(self.session)  # refuses anything malformed
+                self._run  # refuses anything malformed
         if self.same_as is not None:
             if not isinstance(self.same_as, str) or not text(self.same_as):
                 raise ValueError(f"'same_as' must be non-empty text, got {self.same_as!r}")
@@ -206,8 +209,15 @@ class Claim:
     @property
     def _run(self) -> str | None:
         """The session's id, out of a trace ref if that is what we have."""
-        traced = self.session and self.session.startswith("chain:")
-        return parse_trace_ref(self.session).run_id if traced else self.session
+        if not self.session or not text(self.session).startswith("chain:"):
+            return self.session
+        try:
+            return parse_trace_ref(self.session).run_id
+        except ValueError:
+            old = _OLD_TRACE.fullmatch(self.session)
+            if old is None:
+                raise
+            return old[1]
 
     def said(self) -> tuple:
         """Everything except when it was learned, and where in the session."""
