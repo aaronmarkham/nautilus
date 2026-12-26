@@ -30,8 +30,9 @@ Two of his ideas matter here:
 - A set of assumptions that leads to a contradiction is recorded as a *nogood*, so
   nobody has to rediscover that it fails.
 
-Nautilus does not do this yet. It tracks *when* a fact held and *who* said so, and de
-Kleer tracks *under which assumptions* it holds. See the first open question.
+`survey` borrows the labels. The difference is where they come from: de Kleer derives
+them from justifications, and `survey` infers them from the looks that were made. They
+are only as good as the framings tried, so `untried()` lists the gaps.
 
 - J. Doyle, "A Truth Maintenance System", *Artificial Intelligence* 12 (1979), 231-272.
 - J. de Kleer, "[An Assumption-based TMS](https://www.dekleer.org/Publications/An%20Assumption-Based%20TMS.pdf)",
@@ -48,6 +49,27 @@ price is that writing to a place re-reads every claim about it.
 are applied, and the results are compared. Because that is a function of the
 value alone, sameness is a true equivalence. Fact ids are hashes of the
 canonical form, so stores that never communicated agree on them.
+
+**Not seeing is not denying.** Silence in the ledger was never a vote. A look goes
+further and says what was in view, so "I couldn't tell from here" and "I looked and it
+wasn't there" are different answers, and only the second counts against a fact.
+
+**A survey is one observer.** Looking from many places tests stability. It does not add
+independent witnesses, because one source has the same blind spots in every pass. Nor is
+polling different models a substitute: on subjective questions they flip often enough
+that disagreement says more about the models than the fact. Independence should come
+from different evidence.
+
+**States are recorded, causes are read.** A door seen open at noon in summer and shut at
+night in winter could depend on the hour or the season. Recording either would be a
+guess, and recording both would make the door open and shut at once. So the record says
+what was seen and in which state, and `pattern` infers what it seems to depend on when
+asked. The one generalization stored is `core`, which has its own setting, `framings`,
+because how many places a fact was checked from is a different question from how many
+observers agree.
+
+**Whatever every look that could see a fact supposed stays in its label.** Nobody
+checked what happens without it, so it cannot be called core.
 
 **Two clocks.** `at` is when something was true, and `observed_at` is when we
 learned it. `as_of(at)` answers from the layers. `as_of(at, known_at)` replays
@@ -91,13 +113,9 @@ own address when read.
 
 ## Open questions
 
-1. **Observers that start from different assumptions.** On a hard subject such as
-   security, one model could go through the facts several times, each time supposing
-   something different, and each pass would be an observation. What comes out the same
-   under every supposition is the core. What changes is conditional, and should be
-   kept with the supposition it came from. That needs claims to carry their
-   assumptions, as in de Kleer's labels. It does not settle independence, because one
-   model can have the same blind spot in every pass.
+1. **Assumptions that interact over time.** Conditional facts under different
+   assumptions never compete. Should a specific one override a general one when
+   both apply?
 2. **Independence.** The quorum counts names. Could shared lineage (same model, same
    prompt, same source document) be recorded and counted once?
 3. **Cost beyond depth.** Some buried facts explain a lot of what sits above

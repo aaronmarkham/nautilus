@@ -5,6 +5,7 @@ Layered memory on top of the open-source `spiritwriter` package.
 - `schema.py`: what the caller declares (one/many, substitutions)
 - `claims.py`: the append-only record
 - `reconcile.py`: pure function, claims to timeline. No I/O, no clock
+- `framings.py`: pure function, looks to findings. A survey speaks as one observer
 - `shell.py`: the store, layers, and reads
 - `cli.py`, `demo.py`
 

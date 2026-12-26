@@ -8,7 +8,7 @@ from pathlib import Path
 import click
 
 from nautilus_memory import Claim, Schema, Nautilus, demo
-from nautilus_memory.shell import shown
+from nautilus_memory.claims import shown
 
 DEFAULT_STORE = Path.home() / ".nautilus"
 
@@ -90,14 +90,28 @@ def dig(store, entity, depth):
         click.echo(f"[layer {layer.depth}] {layer.text()}")
 
 
+@main.command()
+@click.argument("entity")
+@click.option("--at", help="Read the states as they stood at this time.")
+@click.pass_obj
+def pattern(store, entity, at):
+    """What ENTITY's recorded states seem to depend on."""
+    click.echo(Nautilus(store).pattern(entity, at).text() or "nothing is recorded under conditions")
+
+
 @main.command("as-of")
 @click.argument("entity")
 @click.argument("at")
 @click.option("--known-at", help="Use only what had been observed by this time.")
+@click.option("--given", multiple=True, metavar="NAME=VALUE",
+              help="Suppose this, and show only what holds. Repeatable.")
 @click.pass_obj
-def as_of(store, entity, at, known_at):
+def as_of(store, entity, at, known_at, given):
     """What was true about ENTITY at a given time."""
-    answer = Nautilus(store).as_of(entity, at, known_at)
+    if any("=" not in g for g in given):
+        raise click.BadParameter("write it as NAME=VALUE", param_hint="--given")
+    supposed = tuple(tuple(g.split("=", 1)) for g in given) or None
+    answer = Nautilus(store).as_of(entity, at, known_at, supposed)
     click.echo(answer.text())
     click.echo(f"({answer.reads} shards read)")
 

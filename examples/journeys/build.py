@@ -1,0 +1,230 @@
+"""Run real documentation journeys through Nautilus and save what it remembers.
+
+    python examples/journeys/build.py PATH_TO_SEMANTIC_RULER
+
+Reads two result files from github.com/aaronmarkham/semantic-ruler (Apache 2.0):
+
+* ``experiments/explainer/trail.json``: ten how-to jobs, with every page the
+  prerequisites lead to, up to three levels or twelve pages.
+* ``experiments/doc_ordering/``: three separate model readings of each page.
+
+Writes ``docs/journeys.json``, and ``docs/index.html`` from ``page.html``. The page only filters what is in that file by
+step, so every fact on it, and when it sank, came out of the library.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import sys
+import tempfile
+from collections import Counter
+from pathlib import Path
+
+from nautilus_memory import Attribute, Claim, Nautilus, Schema
+
+DOCS = Path(__file__).resolve().parents[2] / "docs"
+OUT = DOCS / "journeys.json"
+ON_PAGE, OTHER_PAGE, NOWHERE = 0, 1, 2
+
+# There is one walker, so one observer has to be enough here.
+WALK = Schema({
+    "goal": Attribute("one", quorum=1),
+    "reading": Attribute("one", quorum=1),
+    "open page": Attribute("many", quorum=1),
+    "need": Attribute("many", quorum=1),
+})
+
+
+def moment(step: int) -> str:
+    """Steps are stored as years, so the library's clock can order them."""
+    return f"{step:04d}"
+
+
+def walk(chain: dict) -> tuple[list[Claim], list[dict]]:
+    """Read each page top to bottom, following a link where it is needed."""
+    nodes, claims, steps = chain["nodes"], [], []
+    seen = Counter(n["t"] for n in nodes)
+    titles = [n["t"] if seen[n["t"]] == 1 else f"{n['t']} ({i + 1})" for i, n in enumerate(nodes)]
+
+    def step(kind: str, node: int, what: str = "") -> str:
+        steps.append({"kind": kind, "page": node, "what": what})
+        return moment(len(steps))
+
+    def say(key: str, value: str, at: str, ended: bool = False) -> None:
+        claims.append(Claim("journey", key, value, at, "walker", ended, observed_at=at))
+
+    def read(i: int, at: str) -> None:
+        say("reading", titles[i], at)
+        say("open page", titles[i], at)
+        for item in nodes[i]["items"]:
+            label = f"{item['w']} \u00b7 {titles[i]}"  # the same words on two pages are two needs
+            say("need", label, step("need", i, item["w"]))
+            if item["c"] >= 0:
+                child = item["c"]
+                read(child, step("open", child, item["w"]))
+                at = step("back", i, item["w"])
+                say("open page", titles[child], at, ended=True)
+                say("reading", titles[i], at)
+                say("need", label, at, ended=True)
+            elif item["k"] == ON_PAGE:
+                say("need", label, step("done", i, item["w"]), ended=True)
+
+    first = step("start", 0)
+    say("goal", chain["g"], first)
+    read(0, first)
+    return claims, steps
+
+
+def remember(root: Path, name: str, claims: list[Claim], schema: Schema):
+    shell = Nautilus(root / name, schema)
+    shell.observe(claims)
+    return shell
+
+
+def journeys(trail: dict, root: Path) -> list[dict]:
+    out = []
+    for n, chain in enumerate(trail["chains"]):
+        claims, steps = walk(chain)
+        shell = remember(root, f"walk-{n}", claims, WALK)
+        facts = [[f.key, f.value, int(f.start), int(f.end) if f.end else None]
+                 for layer in shell.dig("journey") for f in layer.facts]
+        facts.sort(key=lambda f: (f[2], f[0], f[1]))
+        # What the page will derive by filtering must match what the library says.
+        for t in range(1, len(steps) + 1):
+            answer = shell.as_of("journey", moment(t))
+            expected = sorted((k, v) for k, v, a, b in facts if a <= t and (b is None or t < b))
+            assert sorted((f.key, f.value) for f in answer.facts) == expected
+            sank = {b for _, _, _, b in facts if b is not None and b > t}
+            assert answer.reads == 1 + len(sank)
+        out.append({
+            "service": chain["s"], "goal": chain["g"], "claims": len(claims),
+            "claims_by_step": [sum(int(c.at) <= t for c in claims) for t in range(1, len(steps) + 1)],
+            "pages": [{"title": p["t"], "url": p["u"], "depth": p["depth"]} for p in chain["nodes"]],
+            "steps": steps, "facts": facts,
+        })
+    return out
+
+
+# ── three readings of the same page ─────────────────────────────────────
+
+WHERE = {"on_page": "on this page", "other_page": "on another page", "none": "nowhere"}
+
+
+def words(s: str) -> set[str]:
+    return {w for w in re.findall(r"[a-z0-9]+", s.lower()) if len(w) > 2}
+
+
+def match(a: list[dict], b: list[dict]) -> dict[int, int]:
+    """Pair prerequisites between readings. Same rule as semantic-ruler's stability.py."""
+    scored = []
+    for i, p in enumerate(a):
+        for j, q in enumerate(b):
+            if p["type"] == q["type"]:
+                x, y = words(p["what"]), words(q["what"])
+                scored.append((len(x & y) / max(1, len(x | y)), i, j))
+    pairs: dict[int, int] = {}
+    for score, i, j in sorted(scored, reverse=True):
+        lone = (sum(p["type"] == a[i]["type"] for p in a) == 1
+                and sum(q["type"] == b[j]["type"] for q in b) == 1)
+        if i not in pairs and j not in pairs.values() and (score >= 0.2 or lone):
+            pairs[i] = j
+    return pairs
+
+
+def readings(folder: Path) -> list[dict]:
+    """Every prerequisite that all three readings of a how-to page found."""
+    def load(name: str) -> dict:
+        return json.loads((folder / name).read_text("utf-8"))
+
+    first = {**load("extractions_all.json"), **load("extractions.json")}
+    some, rest = load("extractions_runs.json"), load("extractions_all_runs.json")
+    second, third = ({**some.get(k, {}), **rest.get(k, {})} for k in ("2", "3"))
+    out = []
+    for url, one in sorted(first.items()):
+        if url not in second or url not in third or not one.get("is_procedure"):
+            continue
+        a, b, c = (r[url]["prerequisites"] for r in (first, second, third))
+        ab, ac = match(a, b), match(a, c)
+        for i in sorted(ab.keys() & ac.keys()):
+            out.append({"service": one["service"], "url": url, "what": a[i]["what"],
+                        "said": [WHERE[x["instructions"]] for x in (a[i], b[ab[i]], c[ac[i]])]})
+    return out
+
+
+def decide(found: list[dict], root: Path) -> dict:
+    """Feed the readings in, first to third, under each quorum.
+
+    ``fresh`` lets the first reading vote once a rival turns up, and ``stale``
+    does not. All three readings were made within days of each other, so the
+    library's 90-day default treats them as fresh.
+    """
+    disputed = [r for r in found if len(set(r["said"])) > 1]
+    for r in disputed:
+        r["outcomes"] = {"fresh": {}, "stale": {}}
+    for mode, fresh_for in (("fresh", "evergreen"), ("stale", 0)):
+        for quorum in (1, 2, 3):
+            shell = Nautilus(root / f"{mode}-{quorum}", Schema(
+                {"steps are": Attribute("one", quorum=quorum, fresh_for=fresh_for)}))
+            shell.observe([
+                Claim(f"item {n}", "steps are", said, moment(t), f"reading {t}", observed_at=moment(t))
+                for n, r in enumerate(disputed) for t, said in enumerate(r["said"], 1)])
+            for n, r in enumerate(disputed):
+                sunk = [f for x in shell.dig(f"item {n}") for f in x.facts if f.end]
+                after = r["outcomes"][mode][quorum] = []
+                for t in (1, 2, 3):  # what memory held after each reading
+                    now = shell.as_of(f"item {n}", moment(t)).facts
+                    after.append({
+                        "surface": [f.value for f in now],
+                        "flagged": any(f.contested_at(moment(t)) for f in now),
+                        "buried": [[f.value, int(f.end)] for f in sunk if int(f.end) <= t],
+                    })
+    return {"found": len(found), "disputed": disputed}
+
+
+def site() -> str:
+    """The page as GitHub Pages serves it."""
+    return (
+        '<!doctype html>\n<html lang="en">\n<meta charset="utf-8">\n'
+        '<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">\n'
+        + Path(__file__).with_name("page.html").read_text("utf-8"))
+
+
+def check_links(data: dict) -> None:
+    """The page turns these into links, so nothing but https gets through."""
+    urls = [p["url"] for j in data["journeys"] for p in j["pages"]]
+    urls += [r["url"] for r in data["readings"]["disputed"]]
+    bad = [u for u in urls if not u.startswith("https://")]
+    if bad:
+        raise ValueError(f"not an https link: {bad[0]!r}")
+
+
+def main() -> None:
+    ruler = Path(sys.argv[1])
+    trail = json.loads((ruler / "experiments/explainer/trail.json").read_text("utf-8"))
+    with tempfile.TemporaryDirectory() as tmp:
+        data = {"journeys": journeys(trail, Path(tmp)),
+                "readings": decide(readings(ruler / "experiments/doc_ordering"), Path(tmp))}
+    check_links(data)
+    OUT.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), "utf-8")
+    (DOCS / "index.html").write_text(site(), "utf-8")
+    for j in data["journeys"]:
+        last = len(j["steps"])
+        live = sum(b is None for *_, b in j["facts"])
+        print(f"{j['service']:<20}{len(j['pages']):>3} pages {last:>4} steps {j['claims']:>4} claims "
+              f"{live:>3} still true {len({b for *_, b in j['facts'] if b}):>3} layers")
+    r = data["readings"]
+    print(f"{r['found']} matched, {len(r['disputed'])} disputed; patterns",
+          Counter("".join("ABC"[sorted(set(x["said"]), key=x["said"].index).index(s)] for s in x["said"])
+                  for x in r["disputed"]))
+    for mode in ("fresh", "stale"):
+        for q in (1, 2, 3):
+            ends = [(x["said"], x["outcomes"][mode][q][-1]["surface"]) for x in r["disputed"]]
+            print(f"{mode} quorum {q}: settled {sum(len(v) == 1 for _, v in ends)},",
+                  f"flagged {sum(len(v) > 1 for _, v in ends)},",
+                  f"odd one out won {sum(len(v) == 1 and said.count(v[0]) == 1 for said, v in ends)}")
+    print(f"wrote {OUT} ({OUT.stat().st_size // 1024} KB)")
+
+
+if __name__ == "__main__":
+    main()
