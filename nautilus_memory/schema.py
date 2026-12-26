@@ -7,7 +7,8 @@ Two declarations matter:
   values accumulate (has a market, has a mill), so nothing sinks unless
   observers say it ended. ``quorum`` is how many distinct observers must agree
   before anything sinks; set it to 1 when there is only one source.
-  ``fresh_for`` is how long a sighting stays good: some days, or ``evergreen``.
+  Well-supported facts take more: a challenge must also exceed ``resistance``,
+  a share of the observers who back the fact and are still fresh. ``fresh_for`` is how long a sighting stays good: some days, or ``evergreen``.
   After that the fact is due a check, and the sighting no longer counts as a
   vote when a rival turns up later. Votes cast since the rival appeared always
   count, however slowly they come in. Undeclared attributes are ``many``: burying something
@@ -23,6 +24,7 @@ import unicodedata
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from decimal import Decimal, InvalidOperation
+from fractions import Fraction
 from typing import Any
 
 EVERGREEN = "evergreen"
@@ -68,6 +70,7 @@ class Attribute:
     fresh_for: int | str = 90  # days a sighting stays good, or "evergreen"
 
     framings: int = 2        # different framings it must hold in to be core
+    resistance: float = 0.5  # share of a fact's fresh backers a challenge must exceed
 
     def __post_init__(self) -> None:
         if self.holds not in ("one", "many"):
@@ -76,6 +79,8 @@ class Attribute:
             raise ValueError(
                 f"unknown normalizer {self.normalize!r}; use one of {sorted(NORMALIZERS)}"
             )
+        if type(self.resistance) not in (int, float) or not 0 <= self.resistance <= 100:
+            raise ValueError(f"resistance must be a number from 0 to 100, got {self.resistance!r}")
         if type(self.framings) is not int or self.framings < 1:
             raise ValueError(f"framings must be a whole number from 1, got {self.framings!r}")
         if type(self.quorum) is not int or self.quorum < 1:
@@ -84,6 +89,11 @@ class Attribute:
                 type(self.fresh_for) is not int or not 0 <= self.fresh_for <= MAX_DAYS):
             raise ValueError(
                 f"fresh_for must be 0 to {MAX_DAYS} days or {EVERGREEN!r}, got {self.fresh_for!r}")
+
+    def needed(self, backers: int) -> int:
+        """Votes it takes to sink a fact with this many fresh backers."""
+        # Through str, so 0.29 means 29/100 and not the nearest binary float.
+        return max(self.quorum, backers * Fraction(str(self.resistance)) // 1 + 1)
 
     def fresh(self, seen: datetime, when: datetime) -> bool:
         """Is something seen then still good now, or does it need checking?"""
@@ -148,7 +158,8 @@ class Schema:
         return {
             "attributes": {
                 name: {"holds": a.holds, "normalize": a.normalize, "quorum": a.quorum,
-                       "fresh_for": a.fresh_for, "framings": a.framings}
+                       "fresh_for": a.fresh_for, "framings": a.framings,
+                       "resistance": a.resistance}
                 for name, a in sorted(self.attributes.items())
             },
             "substitutions": [

@@ -170,7 +170,9 @@ class Nautilus:
     def observe(self, claims: Claim | Iterable[Claim]) -> Report:
         """Record claims, reconcile the places they touch, report verdicts."""
         self._reload_schema()
-        incoming = [c.stamped() for c in ([claims] if isinstance(claims, Claim) else claims)]
+        given = [claims] if isinstance(claims, Claim) else list(claims)
+        incoming = [c.stamped() for c in given]
+        dated = {id(new) for old, new in zip(given, incoming) if old.observed_at is not None}
         by_entity: dict[str, list[Claim]] = defaultdict(list)
         for c in incoming:
             by_entity[text(c.entity)].append(c)
@@ -179,14 +181,22 @@ class Nautilus:
         undeclared: list[tuple[str, str]] = []
         for entity, batch in by_entity.items():
             earliest: dict[tuple, str] = {}
-            for c in self.claims(entity):
+            ledger = self.claims(entity)
+            known = {c.id for c in ledger}
+            corrected = {(text(c.key), self.schema.canonical(c.key, c.value))
+                         for c in ledger + batch if c.never}
+            for c in ledger:
                 seen = earliest.get(c.said())
                 if seen is None or instant(c.observed_at) < instant(seen):
                     earliest[c.said()] = c.observed_at
             for c in batch:
                 seen = earliest.get(c.said())
-                if seen is not None and instant(seen) <= instant(c.observed_at):
-                    # The same observer repeating itself. Already on record.
+                # The same observer repeating itself is already on record. But a
+                # new sighting, dated by the caller or following a correction, is
+                # new evidence even when the words are the same.
+                evidence = id(c) in dated or (text(c.key), self.schema.canonical(c.key, c.value)) in corrected
+                if c.id in known or (
+                        not evidence and seen is not None and instant(seen) <= instant(c.observed_at)):
                     kinds[id(c)] = Kind.RESTATEMENT
                     continue
                 self.store.put(c.to_shard())

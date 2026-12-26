@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>How Nautilus remembers</title>
-<meta name="claude:search" content="A short illustrated story explaining layered memory in six steps. A field by a river becomes a village and then a town, while a nautilus shell beside it seals off what stopped being true. Press Next to move through it. Simple picture-book landscape, violet shell.">
+<meta name="claude:search" content="A short illustrated story explaining layered memory in seven steps. A field by a river becomes a village and then a town, while a nautilus shell beside it seals off what stopped being true. Press Next to move through it. Simple picture-book landscape, violet shell.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
 <style>
@@ -62,6 +62,7 @@ svg{display:block;width:100%;height:auto}
 <g data-in="town"><path d="M196 356Q318 282 456 332L456 350Q318 304 204 376Z" fill="var(--stone)"/></g>
 <g data-in="hill"><path d="M430 400Q470 296 556 300T640 356V400Z" fill="var(--land2)"/><g fill="var(--ink)"><use href="#who" x="300" y="322"/><use href="#who" x="196" y="396"/><use href="#who" x="612" y="396"/></g><path class="sight" d="M308 300Q340 300 356 330M212 366 250 372"/><path class="sight" d="M598 366 566 352"/><path d="M552 340l12 12m0 -12l-12 12" stroke="var(--roof)" stroke-width="5" stroke-linecap="round"/></g>
 <g data-in="doubt"><g fill="var(--ink)"><use href="#who" x="300" y="322"/></g><path d="M196 196h200a12 12 0 0 1 12 12v32a12 12 0 0 1 -12 12h-80l-14 22 -8 -22h-98a12 12 0 0 1 -12 -12v-32a12 12 0 0 1 12 -12Z" fill="var(--pearl)" stroke="var(--ink)" stroke-width="2"/><text x="296" y="231" text-anchor="middle" font-size="20" font-family="IBM Plex Sans,sans-serif" fill="var(--ink)">“The river’s gone.”</text></g>
+<g data-in="crowd"><g fill="var(--now)"><use href="#who" x="28" y="392"/><use href="#who" x="54" y="396"/><use href="#who" x="80" y="391"/><use href="#who" x="106" y="396"/><use href="#who" x="132" y="392"/><use href="#who" x="158" y="396"/><use href="#who" x="184" y="391"/><use href="#who" x="66" y="372"/><use href="#who" x="118" y="372"/><use href="#who" x="170" y="371"/></g><g fill="var(--roof)"><use href="#who" x="470" y="384"/><use href="#who" x="500" y="388"/></g><path d="M430 276h136a11 11 0 0 1 11 11v26a11 11 0 0 1 -11 11h-66l-14 18 -8 -18h-48a11 11 0 0 1 -11 -11v-26a11 11 0 0 1 11 -11Z" fill="var(--pearl)" stroke="var(--ink)" stroke-width="2"/><text x="498" y="307" text-anchor="middle" font-size="20" font-family="IBM Plex Sans,sans-serif" fill="var(--ink)">“It’s gone.”</text></g>
 <g data-in="past"><path d="M0 0H640V400H0Z" fill="#8A6A3A" opacity=".34"/><path d="M9 9H631V391H9Z" fill="none" stroke="var(--pearl)" stroke-width="18"/></g>
 <g><rect id="tag" x="24" y="24" height="40" fill="var(--ink)"/><text id="year" x="40" y="52" font-size="22" font-weight="600" font-family="IBM Plex Sans,sans-serif" fill="var(--bg)"></text></g>
 </svg>
@@ -70,14 +71,16 @@ svg{display:block;width:100%;height:auto}
 <p id="more">Every step here ran through the Nautilus library. For the deep dive, see it <a id="deep" href="journeys.html">follow ten real how-to jobs</a>, or <a href="https://github.com/aaronmarkham/nautilus">read the code</a>.</p>
 </main>
 <script>
-{const M=[{"year":"1600","open":[{"name":"river","flagged":false},{"name":"field","flagged":false}],"sealed":[],"reads":0},{"year":"1720","open":[{"name":"river","flagged":false},{"name":"village","flagged":false}],"sealed":[{"name":"field"}],"reads":0},{"year":"1890","open":[{"name":"river","flagged":false},{"name":"town","flagged":false}],"sealed":[{"name":"village"},{"name":"field"}],"reads":0},{"year":"1890, looking back to 1600","open":[{"name":"river","flagged":false},{"name":"town","flagged":false}],"sealed":[{"name":"village"},{"name":"field"}],"reads":3},{"year":"1900","open":[{"name":"river","flagged":false},{"name":"town","flagged":false}],"sealed":[{"name":"village"},{"name":"field"}],"reads":0},{"year":"1901","open":[{"name":"river","flagged":true},{"name":"town","flagged":false}],"sealed":[{"name":"village"},{"name":"field"}],"reads":0}];
+{const M=[{"year":"1600","open":[{"name":"river","flagged":false},{"name":"field","flagged":false}],"sealed":[],"votes":"","needed":0,"reads":0},{"year":"1720","open":[{"name":"river","flagged":false},{"name":"village","flagged":false}],"sealed":[{"name":"field"}],"votes":"","needed":0,"reads":0},{"year":"1890","open":[{"name":"river","flagged":false},{"name":"town","flagged":false}],"sealed":[{"name":"village"},{"name":"field"}],"votes":"","needed":0,"reads":0},{"year":"1890, looking back to 1600","open":[{"name":"river","flagged":false},{"name":"town","flagged":false}],"sealed":[{"name":"village"},{"name":"field"}],"votes":"","needed":0,"reads":3},{"year":"1900","open":[{"name":"river","flagged":false},{"name":"town","flagged":false}],"sealed":[{"name":"village"},{"name":"field"}],"votes":"","needed":0,"reads":0},{"year":"1901","open":[{"name":"river","flagged":true},{"name":"town","flagged":false}],"sealed":[{"name":"village"},{"name":"field"}],"votes":"","needed":0,"reads":0},{"year":"1902","open":[{"name":"river","flagged":true},{"name":"town","flagged":false}],"sealed":[{"name":"village"},{"name":"field"}],"votes":"2 of 6 votes","needed":6,"reads":0}];
+const words=['zero','one','two','three','four','five','six','seven','eight','nine','ten','eleven'];
 const T=[
 ['Start with what’s true','A river runs past a field. Both are true, so both sit in the shell’s open chamber.',['field']],
 ['Replaced things get sealed in','A village is built on the field. The field is history now, so the shell seals it behind a wall. The river is still there, so it stays in the open.',['village']],
 ['Old isn’t the same as buried','The village grows into a town. The river is the oldest fact here, and still the easiest one to find.',['town']],
 ['Looking back takes effort','It’s still 1890. What was here back in 1600? The field, but it’s behind two walls now. The more that has changed since, the further you dig.',['field','past']],
 ['Not seeing isn’t denying','Two people see the river. The third is behind a hill. She can’t see it from there, so her silence doesn’t count against it.',['town','hill']],
-['One voice can’t bury a fact','Someone looks straight at the river and says it’s gone. Nautilus keeps it, and flags it. It’s only sealed away if a second person agrees.',['town','doubt']]];
+['One voice can’t bury a fact','Someone looks straight at the river and says it’s gone. Nautilus keeps it, and flags it. Burying a fact always takes at least two people.',['town','doubt']],
+['The better known, the harder to bury',m=>`Ten people have seen the river lately, so two saying it’s gone aren’t enough. It would take ${words[m.needed]}. But rivers do dry up: once nobody has seen it for a while, two will do.`,['town','crowd']]];
 const $=i=>document.getElementById(i),calm=matchMedia('(prefers-reduced-motion:reduce)');
 const B=130,E=62,k=Math.log(3)/360,R=a=>300*Math.exp(-k*a),at=(a,r=R(a))=>{const t=(a+20)*Math.PI/180;return[r*Math.cos(t),-r*Math.sin(t)]},p=q=>q.map(v=>v.toFixed(1)).join(' ');
 const arc=(a,b,o=0)=>{const n=Math.max(2,Math.ceil(Math.abs(b-a)/5)),l=[];for(let i=0;i<=n;i++){const x=a+(b-a)*i/n;l.push(p(at(x,R(x+o))))}return l.join('L')};
@@ -93,12 +96,13 @@ function shell(grow,lit){
  h+=`<path class="b" d="${cell(0,B)}"/>`;
  m.open.forEach((f,i)=>{const a=m.open.length>1?[102,42][i]:70,[x,y]=at(a),t=spot(a-(i?2:8),i?.52:.6);h+=`${f.flagged?`<circle class="glow" cx="${x}" cy="${y}" r="30"/>`:''}<circle class="dot${f.flagged?' hot':''}" cx="${x}" cy="${y}" r="13"/><text x="${t[0]}" y="${t[1]}" font-size="33">${esc(cap(f.name))}</text>`});
  if(m.reads){const c=spot(66,.2);h+=`<text x="${c[0]}" y="${c[1]}" font-size="27">${lit+1} ${lit?'reads':'read'}</text>`}
+ if(m.votes){const c=spot(66,.2);h+=`<text x="${c[0]}" y="${c[1]}" font-size="27">${esc(m.votes)}</text>`}
  $('shell').innerHTML=h;
 }
 function go(to){
  const from=step;step=to;clearInterval(tick);cancelAnimationFrame(raf);
  const m=M[step],[head,say,scene]=T[step];
- $('head').textContent=head;$('say').textContent=say;$('year').textContent=m.year;$('tag').setAttribute('width',32+m.year.length*(m.reads?11.2:12.6));$('town-t').textContent=`${m.year}: ${scene.filter(s=>s!=='past').join(', ')} beside the river`;
+ $('head').textContent=head;$('say').textContent=typeof say==='string'?say:say(m);$('year').textContent=m.year;$('tag').setAttribute('width',32+m.year.length*(m.reads?11.2:12.6));$('town-t').textContent=`${m.year}: ${scene.filter(s=>['field','village','town'].includes(s)).join(', ')} beside the river`;
  for(const g of document.querySelectorAll('#town [data-in]'))g.classList.toggle('out',!scene.includes(g.dataset.in));
  $('back').disabled=!step;$('next').textContent=step===T.length-1?'Start again':'Next';
  $('pips').innerHTML=T.map((_,i)=>`<i class="${i===step?'on':''}"></i>`).join('');
