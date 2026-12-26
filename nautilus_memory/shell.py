@@ -21,12 +21,12 @@ import tempfile
 from collections import Counter, defaultdict
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Iterable, Iterator
+from typing import Any, Iterable, Iterator, Mapping
 
 from spiritwriter.fabric.shard import AtomKind, DecayClass, MemoryShard, ShardAtom
 from spiritwriter.fabric.store import ShardStore
 
-from nautilus_memory.claims import Claim, claims_scope, instant, now
+from nautilus_memory.claims import Claim, assuming, claims_scope, instant, now, worded
 from nautilus_memory.reconcile import RULES, Fact, Kind, Timeline, reconcile
 from nautilus_memory.schema import Schema, text
 
@@ -81,7 +81,7 @@ class AsOf:
         lines = [f"{self.entity}, as of {self.at}"]
         for f in self.facts:
             mark = "  [contested]" if f.contested_at(self.at) else ""
-            lines.append(f"  {f.key}: {f.value_at(self.at)}{mark}")
+            lines.append(f"  {f.key}: {f.value_at(self.at)}{_condition(f)}{mark}")
         return "\n".join(lines)
 
 
@@ -94,9 +94,13 @@ class Leg:
     sank: tuple[Fact, ...]
 
 
+def _condition(f: Fact) -> str:
+    return f", if {worded(f.given)}" if f.given else ""
+
+
 def _describe(f: Fact) -> str:
     span = f"since {f.start}" if f.end is None else f"{f.start} to {f.end}, {f.closed_by}"
-    return f"{f.key}: {f.value} ({span})" + ("  [contested]" if f.end is None and f.contested else "")
+    return f"{f.key}: {f.value}{_condition(f)} ({span})" + ("  [contested]" if f.end is None and f.contested else "")
 
 
 def _digest(record: dict[str, Any]) -> str:
@@ -268,29 +272,36 @@ class Nautilus:
             layer = self._read(layer.below)
             yield layer
 
-    def as_of(self, entity: str, at: str, known_at: str | None = None) -> AsOf:
+    def as_of(self, entity: str, at: str, known_at: str | None = None,
+              given: Mapping[str, str] | None = None) -> AsOf:
         """What was true then.
 
         With ``known_at``, what we would have answered at that time, using only
         claims already observed. That replays the ledger, so it costs more.
+
+        With ``given``, only what holds under those assumptions: facts that
+        depend on nothing, and facts whose every condition is met. Without it,
+        conditional facts are included and say what they depend on.
         """
+        supposed = None if given is None else set(assuming(given))
+        applies = lambda f: f.held_at(at) and (supposed is None or supposed.issuperset(f.given))
         if known_at is not None:
             claims = self.claims(entity)
             if not claims:
                 raise KeyError(entity)
             known = [c for c in claims if instant(c.observed_at) <= instant(known_at)]
             facts = reconcile(known, self.schema).facts
-            held = tuple(f for f in facts if f.held_at(at))
+            held = tuple(f for f in facts if applies(f))
             return AsOf(min(c.entity for c in claims), at, held, len(claims))
 
         found: list[Fact] = []
         reads = 0
         for layer in self.dig(entity):
             reads += 1
-            found += [f for f in layer.facts if f.held_at(at)]
+            found += [f for f in layer.facts if applies(f)]
             if layer.below_sank is None or instant(layer.below_sank) <= instant(at):
                 break  # everything deeper had already sunk by then
-        found.sort(key=lambda f: (text(f.key), instant(f.start), f.canonical))
+        found.sort(key=lambda f: (text(f.key), instant(f.start), f.canonical, f.given))
         return AsOf(layer.entity, at, tuple(found), reads)
 
     def legs(self, entity: str) -> list[Leg]:

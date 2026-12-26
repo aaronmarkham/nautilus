@@ -93,10 +93,15 @@ def dig(store, entity, depth):
 @click.argument("entity")
 @click.argument("at")
 @click.option("--known-at", help="Use only what had been observed by this time.")
+@click.option("--given", multiple=True, metavar="NAME=VALUE",
+              help="Suppose this, and show only what holds. Repeatable.")
 @click.pass_obj
-def as_of(store, entity, at, known_at):
+def as_of(store, entity, at, known_at, given):
     """What was true about ENTITY at a given time."""
-    answer = Nautilus(store).as_of(entity, at, known_at)
+    if any("=" not in g for g in given):
+        raise click.BadParameter("write it as NAME=VALUE", param_hint="--given")
+    supposed = dict(g.split("=", 1) for g in given) or None
+    answer = Nautilus(store).as_of(entity, at, known_at, supposed)
     click.echo(answer.text())
     click.echo(f"({answer.reads} shards read)")
 

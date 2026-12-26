@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, replace
 from datetime import datetime, timezone
-from typing import Any
+from typing import Any, Mapping
 
 from spiritwriter.fabric.shard import AtomKind, DecayClass, MemoryShard, ShardAtom
 
@@ -33,6 +33,24 @@ def instant(when: str) -> datetime:
     return parsed.astimezone(timezone.utc)
 
 
+Given = tuple[tuple[str, str], ...]
+
+
+def assuming(given: Mapping[str, str] | Given | None) -> Given:
+    """Put a set of assumptions in one canonical order and spelling."""
+    pairs = given.items() if isinstance(given, Mapping) else (given or ())
+    folded = sorted((text(k), text(v)) for k, v in pairs)
+    if any(not k or not v for k, v in folded):
+        raise ValueError("an assumption needs a name and a value")
+    if len({k for k, _ in folded}) != len(folded):
+        raise ValueError("an assumption can only have one value at a time")
+    return tuple(folded)
+
+
+def worded(given: Given) -> str:
+    return " and ".join(f"{k} is {v}" for k, v in given)
+
+
 def now() -> str:
     return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
 
@@ -47,7 +65,8 @@ class Claim:
 
     ``ended=True`` says the opposite: from ``at`` on, that value no longer
     holds. ``at`` is when it was true in the world; ``observed_at`` is when we
-    learned it, and is filled in on arrival if left out.
+    learned it, and is filled in on arrival if left out. ``given`` holds the
+    assumptions the claim depends on, if any.
     """
 
     entity: str
@@ -58,8 +77,10 @@ class Claim:
     ended: bool = False
     observed_at: str | None = None
     source: str | None = None
+    given: Given = ()
 
     def __post_init__(self) -> None:
+        object.__setattr__(self, "given", assuming(self.given))
         for name in ("entity", "key", "value", "observer"):
             if not isinstance(getattr(self, name), str) or not text(getattr(self, name)):
                 raise ValueError(f"claim needs a non-empty string {name!r}")
@@ -70,7 +91,7 @@ class Claim:
     def said(self) -> tuple:
         """Everything except when it was learned."""
         return (self.entity, self.key, self.value, instant(self.at),
-                self.observer, self.ended, self.source)
+                self.observer, self.ended, self.source, self.given)
 
     def stamped(self) -> Claim:
         return self if self.observed_at else replace(self, observed_at=now())
@@ -82,10 +103,14 @@ class Claim:
     def to_shard(self) -> MemoryShard:
         # shard_id covers atoms, scope and origin but not meta. Every field is
         # therefore in the atom or origin, and from_shard re-derives the id.
+        meta = {"at": self.at, "ended": self.ended, "observed_at": self.observed_at}
+        if self.given:
+            meta["given"] = dict(self.given)
+        condition = f", if {worded(self.given)}," if self.given else ""
         verb = "no longer" if self.ended else "is"
         return MemoryShard(
             atoms=[ShardAtom(
-                text=f"As of {self.at}, {self.entity} / {self.key} {verb} "
+                text=f"As of {self.at}{condition or ','} {self.entity} / {self.key} {verb} "
                      f"{self.value} (observed {self.observed_at})",
                 kind=AtomKind.FACT, entity=self.entity, key=self.key,
                 value=self.value, source_ref=self.source,
@@ -93,7 +118,7 @@ class Claim:
             scope=claims_scope(self.entity),
             origin=self.observer,
             decay_class=DecayClass.PERMANENT,
-            meta={"at": self.at, "ended": self.ended, "observed_at": self.observed_at},
+            meta=meta,
         )
 
     @classmethod

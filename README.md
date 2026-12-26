@@ -102,6 +102,42 @@ Schema({
 })
 ```
 
+## Looking from several places
+
+Three people look at a town. Two see a river, and the third is behind a hill. That
+is not evidence against the river. A `Look` says what it supposed, what it saw and
+what was in view, and `survey` works out what each fact depends on.
+
+```python
+from nautilus_memory import Attribute, Look, Nautilus, Schema, survey
+
+schema = Schema({"site can be changed": Attribute("one")})  # yes or no, never both
+shell = Nautilus("./buckets", schema)
+result = survey([
+    Look({"key": "safe",   "public access": "open"}, saw=[("site can be changed", "no")]),
+    Look({"key": "leaked", "public access": "open"}, saw=[("site can be changed", "yes")]),
+    Look({"key": "leaked", "public access": "blocked"}, saw=[("site can be changed", "no")]),
+], schema)
+result.text()       # yes, if key is leaked and public access is open
+result.untried()    # the combinations nobody looked from
+shell.observe(result.claims("bucket", at="2026-01-10", observer="policy check"))
+shell.as_of("bucket", "2026-02", given={"key": "leaked", "public access": "open"})
+```
+
+| Standing | Meaning | Recorded |
+|---|---|---|
+| `core` | held wherever it could be seen | yes |
+| `conditional` | depends on the assumptions in its label | yes, with them |
+| `glimpsed` | never denied, but seen from too few places | no, look again |
+| `disputed` | looks supposing the same thing disagree | no, look again |
+
+A survey counts as **one observer**, however many looks are in it. It tests whether a
+fact is stable, and a source keeps its blind spots wherever it stands. For a second
+vote, bring different evidence: a document and a scan, not the same reader twice.
+
+`python examples/security/run.py` shows two tolerable settings combining into a real
+hole, which no single look reveals.
+
 ## Command line
 
 ```bash
@@ -111,6 +147,7 @@ nautilus surface Harrow
 nautilus dig Harrow --depth 2
 nautilus due Harrow                # facts that need confirming again
 nautilus as-of Harrow 1850 --known-at 2025-06
+nautilus as-of bucket 2026-02 --given "key=leaked"
 ```
 
 The store is `~/.nautilus`, or set `NAUTILUS_STORE`.

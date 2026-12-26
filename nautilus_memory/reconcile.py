@@ -18,6 +18,7 @@ Each claim gets one verdict:
 
 from __future__ import annotations
 
+import json
 from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -27,7 +28,7 @@ from typing import Any, Iterable
 
 from spiritwriter.fabric.shard import AtomKind, ShardAtom
 
-from nautilus_memory.claims import Claim, instant
+from nautilus_memory.claims import Claim, Given, instant
 from nautilus_memory.schema import Schema, text
 
 
@@ -59,6 +60,7 @@ class Fact:
     observers: tuple[str, ...] = ()
     disputes: tuple[tuple[str, str | None], ...] = ()
     last_seen: str = ""                       # latest time anyone backed it
+    given: Given = ()                         # assumptions it depends on
 
     @property
     def value(self) -> str:
@@ -92,6 +94,7 @@ class Fact:
             "observers": list(self.observers),
             "disputes": [list(d) for d in self.disputes],
             "last_seen": self.last_seen,
+            **({"given": [list(g) for g in self.given]} if self.given else {}),
         }
 
     @classmethod
@@ -101,6 +104,7 @@ class Fact:
             "renderings": tuple(tuple(r) for r in d["renderings"]),
             "observers": tuple(d["observers"]),
             "disputes": tuple(tuple(x) for x in d["disputes"]),
+            "given": tuple(tuple(g) for g in d.get("given", ())),
         })
 
 
@@ -116,9 +120,10 @@ class Timeline:
     undeclared: tuple[str, ...]      # undeclared keys holding several values
 
 
-def fact_id(entity: str, key: str, canonical: str) -> str:
+def fact_id(entity: str, key: str, canonical: str, given: Given = ()) -> str:
     """Two systems that never met compute the same id for the same fact."""
-    return ShardAtom(text="", kind=AtomKind.FACT, entity=text(entity),
+    condition = json.dumps(given, ensure_ascii=False) if given else ""
+    return ShardAtom(text=condition, kind=AtomKind.FACT, entity=text(entity),
                      key=text(key), value=canonical).content_hash
 
 
@@ -138,8 +143,8 @@ _Side = dict[str, list[Claim]]  # canonical value -> claims
 class _Track:
     """Folds one attribute's claims, oldest first."""
 
-    def __init__(self, entity: str, key: str, schema: Schema):
-        self.entity, self.key, self.schema = entity, key, schema
+    def __init__(self, entity: str, key: str, schema: Schema, given: Given = ()):
+        self.entity, self.key, self.schema, self.given = entity, key, schema, given
         self.held: dict[str, _Held] = {}
         self.done: list[Fact] = []
         self.verdicts: dict[str, Kind] = {}
@@ -156,10 +161,10 @@ class _Track:
         h = self.held.pop(canonical)
         self.backers.pop(canonical, None)  # votes for a sunk value are spent
         self.done.append(Fact(
-            fact_id=fact_id(self.entity, self.key, canonical), key=self.key,
+            fact_id=fact_id(self.entity, self.key, canonical, self.given), key=self.key,
             canonical=canonical, renderings=tuple(h.renderings), start=h.start,
             end=end, closed_by=why, observers=tuple(sorted(h.observers)),
-            disputes=tuple(h.disputes), last_seen=h.last_seen,
+            disputes=tuple(h.disputes), last_seen=h.last_seen, given=self.given,
         ))
 
     def _plain(self, value: str) -> str:
@@ -304,11 +309,12 @@ def reconcile(claims: Iterable[Claim], schema: Schema) -> Timeline:
         raise ValueError("reconcile takes claims about one entity at a time")
 
     # A "one" attribute is a single track, so values compete. A "many"
-    # attribute gives each value its own track, so they never do.
-    tracks: dict[tuple[str, str], list[Claim]] = defaultdict(list)
+    # attribute gives each value its own track, so they never do. Claims under
+    # different assumptions describe different situations and never compete.
+    tracks: dict[tuple[str, str, Given], list[Claim]] = defaultdict(list)
     for c in ordered:
         rival = "" if schema.attribute(c.key).holds == "one" else schema.canonical(c.key, c.value)
-        tracks[(text(c.key), rival)].append(c)
+        tracks[(text(c.key), rival, c.given)].append(c)
 
     names: dict[str, str] = {}
     for c in ordered:
@@ -316,19 +322,19 @@ def reconcile(claims: Iterable[Claim], schema: Schema) -> Timeline:
 
     facts: list[Fact] = []
     verdicts: dict[str, Kind] = {}
-    for (key, _), members in tracks.items():
-        track = _Track(ordered[0].entity, names[key], schema)
+    for (key, _, given), members in tracks.items():
+        track = _Track(ordered[0].entity, names[key], schema, given)
         for _, group in groupby(members, key=lambda c: instant(c.at)):
             track.step(list(group))
         track.close()
         facts += track.done
         verdicts |= track.verdicts
 
-    facts.sort(key=lambda f: (text(f.key), instant(f.start), f.canonical))
-    current: dict[str, int] = defaultdict(int)
+    facts.sort(key=lambda f: (text(f.key), instant(f.start), f.canonical, f.given))
+    current: dict[tuple[str, Given], int] = defaultdict(int)
     for f in facts:
         if f.end is None:
-            current[f.key] += 1
-    undeclared = sorted(k for k, n in current.items() if n > 1 and not schema.declared(k))
+            current[f.key, f.given] += 1
+    undeclared = sorted({k for (k, _), n in current.items() if n > 1 and not schema.declared(k)})
     entity = min((c.entity for c in ordered), default="")
     return Timeline(entity, tuple(facts), verdicts, tuple(undeclared))
