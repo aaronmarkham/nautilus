@@ -120,18 +120,24 @@ result = survey([
     Look({"key": "leaked", "public access": "open"}, saw=[("site can be changed", "yes")]),
     Look({"key": "leaked", "public access": "blocked"}, saw=[("site can be changed", "no")]),
 ], schema)
-result.text()       # yes, if key is leaked and public access is open
-result.untried()    # the combinations nobody looked from
 shell.observe(result.claims("bucket", at="2026-01-10", observer="policy check"))
-shell.as_of("bucket", "2026-02", given={"key": "leaked", "public access": "open"})
+
+shell.as_of("bucket", "2026-02", given={"key": "leaked", "public access": "open"})   # yes
+shell.as_of("bucket", "2026-02", given={"key": "safe", "public access": "blocked"})  # nobody has looked
+shell.pattern("bucket").text()   # yes, if key is leaked and public access is open
 ```
 
-| Standing | Meaning | Recorded |
+**States go on record, causes don't.** What gets stored is "yes, when key is leaked and
+public access is open", because that is what was seen. If you ask about a state nobody
+looked at, the answer says so. `pattern` works out what a fact *seems* to depend on, each
+time you ask. A later look can sharpen that reading without undoing anything stored.
+
+| Standing | Meaning | Recorded as |
 |---|---|---|
-| `core` | held wherever it could be seen | yes |
-| `conditional` | depends on the assumptions in its label | yes, with them |
-| `glimpsed` | never denied, but seen from too few places | no, look again |
-| `disputed` | seen, but a look supposing the same or more denies it | no, look again |
+| `core` | held wherever it could be seen, in at least `framings` different framings (2 by default) | always true |
+| `conditional` | seen in some states and denied in others | each state it was seen in |
+| `glimpsed` | never denied, but seen in too few framings | each state it was seen in |
+| `disputed` | seen, but a look supposing the same or more denies it | nothing, look again |
 
 A survey counts as **one observer**, however many looks are in it. It tests whether a
 fact is stable, and a source keeps its blind spots wherever it stands. For a second
@@ -150,6 +156,7 @@ nautilus dig Harrow --depth 2
 nautilus due Harrow                # facts that need confirming again
 nautilus as-of Harrow 1850 --known-at 2025-06
 nautilus as-of bucket 2026-02 --given "key=leaked"
+nautilus pattern bucket            # what it seems to depend on
 ```
 
 The store is `~/.nautilus`, or set `NAUTILUS_STORE`.

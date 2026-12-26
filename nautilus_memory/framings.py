@@ -5,10 +5,16 @@ evidence against the river: they could not have seen it from there. Someone
 standing where the river should be, looking at dry ground, is another matter.
 
 A :class:`Look` is one pass over a subject, made while supposing something. It
-says what it saw and what was in view. :func:`survey` compares the looks and
-works out, for each fact, the smallest sets of assumptions that account for
-where it was seen. If that is the empty set, the fact held wherever it could be
-seen: it is core. Otherwise it is conditional, and is kept with its conditions.
+says what it saw and what was in view.
+
+What goes on record is the state each thing was seen in: "open, at noon in
+summer". Not why. The one generalization stored is that a fact is core, because
+it held wherever it could be seen, in enough different framings.
+
+What a fact seems to depend on is a reading of those states, made when someone
+asks. :func:`survey` finds the smallest sets of assumptions that account for
+where the fact was seen. A later look can sharpen the reading without anything
+on record having to be undone.
 
 The labels are de Kleer's (An Assumption-based TMS, 1986), with one difference.
 He derives them from justifications, and here they are inferred from the looks
@@ -30,10 +36,9 @@ from enum import Enum
 from itertools import combinations, islice, product
 from typing import Iterable, Mapping
 
-from nautilus_memory.claims import Claim, Given, assuming, worded
+from nautilus_memory.claims import Claim, Given, assuming, shown, worded
 from nautilus_memory.reconcile import Fact
 from nautilus_memory.schema import Schema, text
-from nautilus_memory.shell import shown
 
 #: Labels take time exponential in the assumptions of a single look.
 MAX_ASSUMPTIONS = 12
@@ -130,35 +135,44 @@ class Survey:
                known: Iterable[Fact] = ()) -> list[Claim]:
         """What to put on record, as one observer.
 
-        Core and conditional findings become claims. Glimpsed and disputed ones
-        do not: they need another look. Pass the facts already on the surface as
-        ``known`` to also report the ones this survey looked for and did not
-        find, or found to hold under different conditions. Silence about
-        something out of view reports nothing.
+        A core fact is stated without conditions. Anything else is stated once
+        for each state it was seen in, and marked absent in each state where it
+        was looked for and not found. Labels are never recorded. Disputed facts
+        are left out: they need another look.
+
+        Pass the facts already on the surface as ``known`` to also report the
+        ones this survey looked for and did not find. Silence about something
+        out of view reports nothing.
         """
         stated: dict[tuple[str, str, Given], str] = {}
+        absent: dict[tuple[str, str, Given], str] = {}
         unsure = set()
         for f in self.findings:
-            if f.standing in (Standing.GLIMPSED, Standing.DISPUTED):
+            if f.standing is Standing.DISPUTED:
                 unsure.add((text(f.key), f.canonical))
-            else:
-                for given in f.label:
-                    stated[text(f.key), f.canonical, given] = f.value
+                continue
+            for given in ((),) if f.standing is Standing.CORE else f.seen:
+                stated[text(f.key), f.canonical, given] = f.value
+            if self.schema.attribute(f.key).holds == "many":  # else another value says it
+                for given in f.denied:
+                    absent[text(f.key), f.canonical, given] = f.value
         names = {text(f.key): f.key for f in self.findings}
         out = [Claim(entity, names[key], value, at, observer, given=given)
                for (key, _, given), value in stated.items()]
+        out += [Claim(entity, names[key], value, at, observer, ended=True, given=given)
+                for (key, _, given), value in absent.items()]
 
         replaced = {(key, given) for key, _, given in stated
                     if self.schema.attribute(key).holds == "one"}
         for f in known:
             key = text(f.key)
             covered = any(k == key and v == f.canonical and set(g) <= set(f.given) for k, v, g in stated)
-            if (covered or (key, f.canonical) in unsure
+            if (covered or (key, f.canonical, f.given) in absent or (key, f.canonical) in unsure
                     or (key, f.given) in replaced):
                 continue
             judges = {look.given for look in self._live() if set(look.given) >= set(f.given)
                       and _in_view(look, key, f.canonical, self.schema)}
-            if (len(judges) >= (1 if f.given else self.schema.attribute(key).quorum)
+            if (len(judges) >= (1 if f.given else self.schema.attribute(key).framings)
                     and _shared(judges) <= set(f.given)):
                 out.append(Claim(entity, f.key, f.value, at, observer, ended=True, given=f.given))
         return out
@@ -169,7 +183,7 @@ class Survey:
     def text(self) -> str:
         titles = {
             Standing.CORE: "Core: held wherever it could be seen",
-            Standing.CONDITIONAL: "Conditional: depends on what you suppose",
+            Standing.CONDITIONAL: "Conditional: seems to depend on what you suppose",
             Standing.GLIMPSED: "Glimpsed: never denied, but seen from too few places",
             Standing.DISPUTED: "Disputed: some looks supposing the same or more deny it",
         }
@@ -181,6 +195,10 @@ class Survey:
                     f"  (out of view from {len(f.blind)} of {len(f.seen) + len(f.denied) + len(f.blind)})"
                     if f.blind else "") for f in found]
         lines += [shown(f"note: {k} has several values and is not in the schema") for k in self.undeclared]
+        gaps = len(self.untried())
+        if gaps and self.standing(Standing.CONDITIONAL):
+            count = "1 combination was" if gaps == 1 else f"{gaps}{'+' if gaps == 100 else ''} combinations were"
+            lines.append(f"note: {count} not looked at, so these conditions could still change")
         return "\n".join(lines)
 
 
@@ -257,7 +275,7 @@ def survey(looks: Iterable[Look], schema: Schema | None = None) -> Survey:
                              key=lambda g: (len(g), g)))
         if disputed:
             standing = Standing.DISPUTED
-        elif not denied and len(seen) < schema.attribute(key).quorum:
+        elif not denied and len(seen) < schema.attribute(key).framings:
             standing = Standing.GLIMPSED
         elif label != ((),):
             standing = Standing.CONDITIONAL

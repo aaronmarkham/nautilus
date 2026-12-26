@@ -57,6 +57,13 @@ def worded(given: Given) -> str:
     return " and ".join(f"{k} is {v}" for k, v in given)
 
 
+def shown(value: str) -> str:
+    """Escape what could forge a line, or hide one, in text output."""
+    return "".join(
+        ch if ch.isprintable() or ch in "\u200c\u200d" else ch.encode("unicode_escape").decode()
+        for ch in value)
+
+
 def now() -> str:
     return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
 

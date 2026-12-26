@@ -21,14 +21,17 @@ import tempfile
 from collections import Counter, defaultdict
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Iterable, Iterator, Mapping
+from typing import TYPE_CHECKING, Any, Iterable, Iterator, Mapping
 
 from spiritwriter.fabric.shard import AtomKind, DecayClass, MemoryShard, ShardAtom
 from spiritwriter.fabric.store import ShardStore
 
-from nautilus_memory.claims import Claim, assuming, claims_scope, instant, now, worded
+from nautilus_memory.claims import Claim, assuming, claims_scope, instant, now, shown, worded
 from nautilus_memory.reconcile import RULES, Fact, Kind, Timeline, reconcile
 from nautilus_memory.schema import Schema, text
+
+if TYPE_CHECKING:
+    from nautilus_memory.framings import Survey
 
 _REF = "surface/"
 
@@ -76,12 +79,14 @@ class AsOf:
     at: str
     facts: tuple[Fact, ...]
     reads: int                  # shards read to answer: the cost of the dig
+    elsewhere: tuple[str, ...] = ()  # seen in other states, but not in the one asked about
 
     def text(self) -> str:
         lines = [shown(f"{self.entity}, as of {self.at}")]
         for f in self.facts:
             mark = "  [contested]" if f.contested_at(self.at) else ""
             lines.append("  " + shown(f"{f.key}: {f.value_at(self.at)}{_condition(f)}") + mark)
+        lines += ["  " + shown(f"{key}: nobody has seen it in this state") for key in self.elsewhere]
         return "\n".join(lines)
 
 
@@ -95,14 +100,7 @@ class Leg:
 
 
 def _condition(f: Fact) -> str:
-    return f", if {worded(f.given)}" if f.given else ""
-
-
-def shown(value: str) -> str:
-    """Escape what could forge a line, or hide one, in text output."""
-    return "".join(
-        ch if ch.isprintable() or ch in "\u200c\u200d" else ch.encode("unicode_escape").decode()
-        for ch in value)
+    return f", when {worded(f.given)}" if f.given else ""
 
 
 def _describe(f: Fact) -> str:
@@ -293,30 +291,65 @@ class Nautilus:
         With ``known_at``, what we would have answered at that time, using only
         claims already observed. That replays the ledger, so it costs more.
 
-        With ``given``, only what holds under those assumptions: facts that
-        depend on nothing, and facts whose every condition is met. Without it,
-        conditional facts are included and say what they depend on.
+        With ``given``, only what was seen in that state: facts that held
+        everywhere, and facts whose every condition is met. Things seen only in
+        other states are named in ``elsewhere``, not guessed at. Without
+        ``given``, every fact is included and says what state it was seen in.
         """
         supposed = None if given is None else set(assuming(given))
-        applies = lambda f: f.held_at(at) and (supposed is None or supposed.issuperset(f.given))
+
+        def answer(name: str, facts: Iterable[Fact], reads: int) -> AsOf:
+            held = sorted(facts, key=lambda f: (text(f.key), instant(f.start), f.canonical, f.given))
+            if supposed is None:
+                return AsOf(name, at, tuple(held), reads)
+            fits = [f for f in held if supposed.issuperset(f.given)]
+            # Something true everywhere needn't be repeated for this state.
+            fits = [f for f in fits if not any(
+                (g.key, g.canonical) == (f.key, f.canonical) and set(g.given) < set(f.given) for g in fits)]
+            missing = {f.key for f in held} - {f.key for f in fits}
+            return AsOf(name, at, tuple(fits), reads, tuple(sorted(missing)))
         if known_at is not None:
             claims = self.claims(entity)
             if not claims:
                 raise KeyError(entity)
             known = [c for c in claims if instant(c.observed_at) <= instant(known_at)]
             facts = reconcile(known, self.schema).facts
-            held = tuple(f for f in facts if applies(f))
-            return AsOf(min(c.entity for c in claims), at, held, len(claims))
+            return answer(min(c.entity for c in claims), (f for f in facts if f.held_at(at)), len(claims))
 
         found: list[Fact] = []
         reads = 0
         for layer in self.dig(entity):
             reads += 1
-            found += [f for f in layer.facts if applies(f)]
+            found += [f for f in layer.facts if f.held_at(at)]
             if layer.below_sank is None or instant(layer.below_sank) <= instant(at):
                 break  # everything deeper had already sunk by then
-        found.sort(key=lambda f: (text(f.key), instant(f.start), f.canonical, f.given))
-        return AsOf(layer.entity, at, tuple(found), reads)
+        return answer(layer.entity, found, reads)
+
+    def pattern(self, entity: str, at: str | None = None) -> Survey:
+        """What the recorded states seem to depend on. A reading, never stored.
+
+        Reads the ledger as well as the layers, because where something was
+        looked for and not found is only in the claims.
+        """
+        from nautilus_memory.framings import Look, survey
+
+        when = at or now()
+        saw: dict[Any, list] = defaultdict(list)
+        missed: dict[Any, list] = defaultdict(list)
+        held, unsure = set(), set()
+        for f in self.as_of(entity, when).facts:
+            where = (f.given, text(f.key), f.canonical)
+            held.add(where)
+            if f.contested_at(when):
+                unsure.add((f.given, text(f.key)))
+            elif f.given:
+                saw[f.given].append((f.key, f.value_at(when)))
+        for c in self.claims(entity):
+            where = (c.given, text(c.key), self.schema.canonical(c.key, c.value))
+            if c.given and c.ended and where not in held and where[:2] not in unsure \
+                    and instant(c.at) <= instant(when):
+                missed[c.given].append((c.key, c.value))
+        return survey((Look(g, saw[g], missed[g]) for g in {*saw, *missed}), self.schema)
 
     def legs(self, entity: str) -> list[Leg]:
         """Every moment something changed, oldest first. Digs to the bottom."""

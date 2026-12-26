@@ -55,7 +55,8 @@ def test_either_of_two_conditions():
 def test_seen_from_one_place_is_only_a_glimpse():
     glimpse = only([Look({"a": "1"}, [RIVER]), Look({"a": "2"})])
     assert glimpse.standing == "glimpsed"
-    assert not survey([Look({"a": "1"}, [RIVER]), Look({"a": "2"})], SCHEMA).claims("x", "2026", "o")
+    (claim,) = survey([Look({"a": "1"}, [RIVER]), Look({"a": "2"})], SCHEMA).claims("x", "2026", "o")
+    assert claim.given == (("a", "1"),)  # the state it was seen in, not a rule
 
 
 def test_same_supposition_different_answer_is_disputed():
@@ -131,6 +132,60 @@ def test_conditional_facts_are_stored_and_asked_for(tmp_path):
     assert len(shell.as_of("town", "2026-02").facts) == 3
     assert ask(hour="noon") == sorted(f.value for f in shell.as_of(
         "town", "2026-02", known_at="2100", given={"hour": "noon"}).facts)
+
+
+DOOR = [Look({"hour": "noon", "season": "summer"}, [("door", "open")]),
+        Look({"hour": "night", "season": "winter"}, [("door", "shut")])]
+
+
+def test_states_are_recorded_and_causes_are_not(tmp_path):
+    shell = Nautilus(tmp_path, SCHEMA)
+    result = survey(DOOR, SCHEMA)
+    assert len(result.findings[0].label) == 2  # hour or season: nobody can tell yet
+    shell.observe(result.claims("t", "2026-01-01", "walk"))
+    assert {f.given for f in shell.surface("t").facts} == {look.given for look in DOOR}
+
+    unseen = shell.as_of("t", "2026-02", given={"hour": "noon", "season": "winter"})
+    assert unseen.facts == () and unseen.elsewhere == ("door",)
+    assert "nobody has seen it in this state" in unseen.text()
+
+
+def test_another_look_sharpens_the_reading_and_undoes_nothing(tmp_path):
+    shell = Nautilus(tmp_path, SCHEMA)
+    shell.observe(survey(DOOR, SCHEMA).claims("t", "2026-01-01", "walk"))
+    assert "not looked at" in shell.pattern("t").text()
+    before = set(shell.surface("t").facts)
+    later = [Look({"hour": "noon", "season": "winter"}, [("door", "open")]),
+             Look({"hour": "night", "season": "summer"}, [("door", "shut")])]
+    shell.observe(survey(later, SCHEMA).claims("t", "2026-01-02", "walk"))
+    assert before <= set(shell.surface("t").facts) and not list(shell.dig("t"))[1:]
+    opened = next(f for f in shell.pattern("t").findings if f.value == "open")
+    assert opened.label == ((("hour", "noon"),),)
+    assert len(shell.pattern("t", at="2026-01-01").findings[0].label) == 2
+
+
+def test_core_needs_its_own_number_of_framings_whatever_the_quorum():
+    once = [Look({"a": "1"}, [("alone", "yes")])]
+    assert survey(once, SCHEMA).findings[0].standing == "glimpsed"  # quorum is 1 here
+    three = Schema({"alone": Attribute("one", framings=3)})
+    looks = [Look({"a": a}, [("alone", "yes")]) for a in "123"]
+    assert survey(looks[:2], three).findings[0].standing == "glimpsed"
+    assert survey(looks, three).findings[0].standing == "core"
+
+
+@settings(max_examples=150, deadline=None)
+@given(looks_strategy)
+def test_the_reading_from_the_record_matches_the_survey(tmp_path_factory, looks):
+    looks = [x for x in looks if x.given]
+    result = survey(looks, SCHEMA)
+    shell = Nautilus(tmp_path_factory.mktemp("s"), SCHEMA)
+    claims = result.claims("t", "2026-01-01", "walk")
+    if not claims:
+        return
+    shell.observe(claims)
+    stored = [f for f in result.findings if f.standing in ("glimpsed", "conditional")]
+    assert [(f.canonical, f.standing, f.label) for f in shell.pattern("t").findings] == [
+        (f.canonical, f.standing, f.label) for f in stored]
 
 
 def test_different_assumptions_never_compete():

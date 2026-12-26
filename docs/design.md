@@ -60,8 +60,16 @@ polling different models a substitute: on subjective questions they flip often e
 that disagreement says more about the models than the fact. Independence should come
 from different evidence.
 
-**Whatever every look supposed stays in the label.** Nobody checked what happens
-without it, so it cannot be called core.
+**States are recorded, causes are read.** A door seen open at noon in summer and shut at
+night in winter could depend on the hour or the season. Recording either would be a
+guess, and recording both would make the door open and shut at once. So the record says
+what was seen and in which state, and `pattern` infers what it seems to depend on when
+asked. The one generalization stored is `core`, which has its own setting, `framings`,
+because how many places a fact was checked from is a different question from how many
+observers agree.
+
+**Whatever every look that could see a fact supposed stays in its label.** Nobody
+checked what happens without it, so it cannot be called core.
 
 **Two clocks.** `at` is when something was true, and `observed_at` is when we
 learned it. `as_of(at)` answers from the layers. `as_of(at, known_at)` replays

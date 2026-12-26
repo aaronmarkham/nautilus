@@ -8,7 +8,7 @@ from pathlib import Path
 import click
 
 from nautilus_memory import Claim, Schema, Nautilus, demo
-from nautilus_memory.shell import shown
+from nautilus_memory.claims import shown
 
 DEFAULT_STORE = Path.home() / ".nautilus"
 
@@ -88,6 +88,15 @@ def dig(store, entity, depth):
     """Go down through what used to be true."""
     for layer in Nautilus(store).dig(entity, depth):
         click.echo(f"[layer {layer.depth}] {layer.text()}")
+
+
+@main.command()
+@click.argument("entity")
+@click.option("--at", help="Read the states as they stood at this time.")
+@click.pass_obj
+def pattern(store, entity, at):
+    """What ENTITY's recorded states seem to depend on."""
+    click.echo(Nautilus(store).pattern(entity, at).text() or "nothing is recorded under conditions")
 
 
 @main.command("as-of")

@@ -11,7 +11,9 @@
 
 - `Look` and `survey`: compare one observer's passes under different assumptions, and
   separate what is core from what is conditional, with the smallest conditions that
-  explain it. `Claim.given`, `Fact.given` and `as_of(given=...)` keep and query them.
+  explain it. Facts are recorded with the state they were seen in (`Claim.given`), and
+  `as_of(given=...)` asks about one. `Nautilus.pattern` reads what they seem to depend on.
+- `Attribute.framings`: how many different framings a fact must hold in to be core.
 
 ### Changed
 - **Behaviour change:** the quorum defaults to 2, where one claim used to be

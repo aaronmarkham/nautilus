@@ -67,6 +67,8 @@ class Attribute:
     quorum: int = 2          # distinct observers needed before a value sinks
     fresh_for: int | str = 90  # days a sighting stays good, or "evergreen"
 
+    framings: int = 2        # different framings it must hold in to be core
+
     def __post_init__(self) -> None:
         if self.holds not in ("one", "many"):
             raise ValueError(f"holds must be 'one' or 'many', got {self.holds!r}")
@@ -74,6 +76,8 @@ class Attribute:
             raise ValueError(
                 f"unknown normalizer {self.normalize!r}; use one of {sorted(NORMALIZERS)}"
             )
+        if type(self.framings) is not int or self.framings < 1:
+            raise ValueError(f"framings must be a whole number from 1, got {self.framings!r}")
         if type(self.quorum) is not int or self.quorum < 1:
             raise ValueError(f"quorum must be a whole number from 1, got {self.quorum!r}")
         if self.fresh_for != EVERGREEN and (
@@ -144,7 +148,7 @@ class Schema:
         return {
             "attributes": {
                 name: {"holds": a.holds, "normalize": a.normalize, "quorum": a.quorum,
-                       "fresh_for": a.fresh_for}
+                       "fresh_for": a.fresh_for, "framings": a.framings}
                 for name, a in sorted(self.attributes.items())
             },
             "substitutions": [

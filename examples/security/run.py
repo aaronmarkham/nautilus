@@ -87,7 +87,7 @@ def main() -> None:
                                    known=shell.surface(BUCKET).facts))
         print("\nMarch. The key is limited to incoming/. What changed:\n")
         for fact in next(x for x in shell.dig(BUCKET, 1) if x.depth == 1).facts:
-            print(f"  sank: {fact.key} is {fact.value}, if "
+            print(f"  sank: {fact.key} is {fact.value}, when "
                   + " and ".join(f"{k} is {v}" for k, v in fact.given))
 
         worst = {"public access block": "off", "caller holds": "upload key"}
