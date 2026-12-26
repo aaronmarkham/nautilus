@@ -26,7 +26,7 @@ from typing import Any, Iterable, Iterator
 from spiritwriter.fabric.shard import AtomKind, DecayClass, MemoryShard, ShardAtom
 from spiritwriter.fabric.store import ShardStore
 
-from nautilus_memory.claims import Claim, claims_scope, instant
+from nautilus_memory.claims import Claim, claims_scope, instant, now
 from nautilus_memory.reconcile import RULES, Fact, Kind, Timeline, reconcile
 from nautilus_memory.schema import Schema, text
 
@@ -249,6 +249,16 @@ class Nautilus:
         if not top:
             raise KeyError(entity)
         return self._read(top)
+
+    def due(self, entity: str, at: str | None = None) -> tuple[Fact, ...]:
+        """Facts on the surface nobody has confirmed within their window.
+
+        They stay on the surface: unconfirmed is not the same as untrue.
+        Evergreen facts are never due. One read.
+        """
+        when = instant(at or now())
+        return tuple(f for f in self.surface(entity).facts
+                     if not self.schema.attribute(f.key).fresh(instant(f.last_seen), when))
 
     def dig(self, entity: str, depth: int | None = None) -> Iterator[Layer]:
         """Yield layers from the surface down, reading each only when asked."""

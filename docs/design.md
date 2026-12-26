@@ -15,6 +15,28 @@ matches its previous state except at the moments something changed.
 `Nautilus.legs()` returns those moments. This is an analogy that shaped the
 design. None of the mathematics is used.
 
+## An older idea underneath
+
+Keeping beliefs with their support, and revising them when the support changes, is
+the job of a truth maintenance system. Doyle described one in 1979. In 1986 Johan de
+Kleer turned it around: instead of holding one consistent picture and backtracking,
+his assumption-based system labels every fact with the sets of assumptions it depends
+on, so many pictures can be held at once and compared.
+
+Two of his ideas matter here:
+
+- A fact that depends on no assumptions holds in every context. That is the ford in
+  the river: whatever else you suppose, it is still there.
+- A set of assumptions that leads to a contradiction is recorded as a *nogood*, so
+  nobody has to rediscover that it fails.
+
+Nautilus does not do this yet. It tracks *when* a fact held and *who* said so, and de
+Kleer tracks *under which assumptions* it holds. See the first open question.
+
+- J. Doyle, "A Truth Maintenance System", *Artificial Intelligence* 12 (1979), 231-272.
+- J. de Kleer, "[An Assumption-based TMS](https://www.dekleer.org/Publications/An%20Assumption-Based%20TMS.pdf)",
+  *Artificial Intelligence* 28 (1986), 127-162.
+
 ## Decisions
 
 **Reconciliation is a pure function of the set of claims.** Layers are recomputed
@@ -37,11 +59,17 @@ pretend it knew sooner.
 
 **Sinking takes a quorum.** Burying something true is the worse mistake, so it
 takes `quorum` distinct observers, two by default, to replace or end a fact.
-Sides are counted from when the question opened, so a sighting from long ago
-cannot vote on a new change, and only an observer's latest word counts. A
+Only an observer's latest word counts. A
 proposal whose backers have all changed their minds is closed as `withdrawn`.
 A fact sinks when the quorum is met, not when the change was first reported:
 between the two, both values were held and `as_of` says so.
+
+**Freshness is declared, not guessed.** Votes cast since the question opened
+always count. An earlier sighting counts only within the attribute's `fresh_for`,
+so a stale one cannot vote down a real change, while an evergreen one always can.
+Votes are weighed when someone speaks for a value, so a lone new report is flagged
+and never dismissed on arrival, even against a well-supported fact. The default of
+90 days matches spiritwriter's `stable` decay class.
 
 **Rules are versioned.** The store remembers which reconciliation rules built its
 layers, and rebuilds them when opened under newer ones.
@@ -63,9 +91,16 @@ own address when read.
 
 ## Open questions
 
-1. **Independence.** The quorum counts names. Could shared lineage (same model, same
+1. **Observers that start from different assumptions.** On a hard subject such as
+   security, one model could go through the facts several times, each time supposing
+   something different, and each pass would be an observation. What comes out the same
+   under every supposition is the core. What changes is conditional, and should be
+   kept with the supposition it came from. That needs claims to carry their
+   assumptions, as in de Kleer's labels. It does not settle independence, because one
+   model can have the same blind spot in every pass.
+2. **Independence.** The quorum counts names. Could shared lineage (same model, same
    prompt, same source document) be recorded and counted once?
-2. **Cost beyond depth.** Some buried facts explain a lot of what sits above
+3. **Cost beyond depth.** Some buried facts explain a lot of what sits above
    them. Should those be cheaper to reach?
-3. **Declaring attributes.** Could `one` or `many` be proposed from the data for
+4. **Declaring attributes.** Could `one` or `many` be proposed from the data for
    a person to confirm?

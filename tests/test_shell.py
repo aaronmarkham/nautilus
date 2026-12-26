@@ -10,7 +10,7 @@ from nautilus_memory import (Attribute, Claim, Kind, Nautilus, Schema, SchemaMis
 from nautilus_memory.cli import main
 from nautilus_memory.demo import CLAIMS
 from nautilus_memory.demo import SCHEMA as DEMO
-from tests.test_reconcile import SCHEMA, TWO, c, claim_lists
+from tests.test_reconcile import EVERGREEN, SCHEMA, TWO, c, claim_lists
 
 
 @pytest.fixture
@@ -77,6 +77,18 @@ def test_legs_are_the_moments_that_changed(shell):
         ("1720", 1, 0), ("1890", 1, 1)]
 
 
+def test_due_lists_what_needs_confirming_and_skips_evergreen(tmp_path):
+    shell = Nautilus(tmp_path, Schema({
+        "founded": Attribute("one", fresh_for="evergreen"),
+        "population": Attribute("one", fresh_for=30)}))
+    shell.observe([c("1600", "2026-01-01", "founded"), c("200", "2026-01-01")])
+    due = lambda at: [f.key for f in shell.due("Harrow", at)]
+    assert due("2026-01-31") == [] and due("2026-02-01") == ["population"]
+    shell.observe([c("200", "2026-02-01", observer="b")])
+    assert due("2026-02-10") == []
+    assert len(shell.surface("Harrow").facts) == 2
+
+
 def test_schema_mismatch_and_migration(tmp_path):
     shell = Nautilus(tmp_path)
     report = shell.observe([c("Ann", "1800", "mayor"), c("Bob", "1810", "mayor")])
@@ -131,7 +143,7 @@ def test_concurrent_observers_lose_nothing(tmp_path):
 
 
 @settings(max_examples=60, deadline=None)
-@given(claim_lists, st.sampled_from([SCHEMA, TWO]))
+@given(claim_lists, st.sampled_from([SCHEMA, TWO, EVERGREEN]))
 def test_digging_agrees_with_replaying_the_claims(tmp_path_factory, claims, rules):
     """The cheap path through the layers must match the full record."""
     if not claims:
@@ -152,6 +164,7 @@ def test_cli(tmp_path):
     assert run("schema", str(tmp_path / "schema.json")).exit_code == 0
     assert "contested: 2" in run("observe", str(tmp_path / "claims.jsonl")).output
     assert "town" in run("surface", "Harrow").output
+    assert "population" in run("due", "Harrow").output
     assert "field" in run("dig", "Harrow").output
     assert "population: 200" in run("as-of", "Harrow", "1850").output
     missing = run("surface", "Atlantis")

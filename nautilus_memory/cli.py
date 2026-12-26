@@ -68,6 +68,19 @@ def surface(store, entity):
 
 @main.command()
 @click.argument("entity")
+@click.option("--at", help="Judge freshness as of this time instead of now.")
+@click.pass_obj
+def due(store, entity, at):
+    """What nobody has confirmed about ENTITY within its window."""
+    facts = Nautilus(store).due(entity, at)
+    for f in facts:
+        click.echo(f"{f.key}: {f.value} (last seen {f.last_seen})")
+    if not facts:
+        click.echo("nothing is due a check")
+
+
+@main.command()
+@click.argument("entity")
 @click.option("--depth", type=click.IntRange(min=0), help="Stop after this many layers.")
 @click.pass_obj
 def dig(store, entity, depth):

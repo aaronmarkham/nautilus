@@ -88,6 +88,20 @@ A brand-new fact needs only one, since adding buries nothing. Until the quorum i
 met, both values sit on the surface, flagged. If an attribute has only one source,
 declare it with `quorum=1`, or nothing about it will ever sink.
 
+**Fresh enough.** `fresh_for` says how long a sighting stays good: a number of
+days (90 by default), or `"evergreen"`. When a new value is proposed, earlier
+sightings of the old one still count as votes for it while they are fresh.
+`shell.due(place)` lists facts nobody has confirmed within their window. They stay
+on the surface, since unconfirmed is not the same as untrue.
+
+```python
+Schema({
+    "founded":    Attribute("one", fresh_for="evergreen"),  # never needs rechecking
+    "population": Attribute("one", "number", fresh_for=365),
+    "open hours": Attribute("one", fresh_for=14),
+})
+```
+
 ## Command line
 
 ```bash
@@ -95,6 +109,7 @@ nautilus schema schema.json        # set the schema, rebuild all layers
 nautilus observe claims.jsonl      # one claim per line
 nautilus surface Harrow
 nautilus dig Harrow --depth 2
+nautilus due Harrow                # facts that need confirming again
 nautilus as-of Harrow 1850 --known-at 2025-06
 ```
 

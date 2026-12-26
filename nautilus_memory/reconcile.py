@@ -33,7 +33,7 @@ from nautilus_memory.schema import Schema, text
 
 # Bump when the same claims would give different layers. Stores built under
 # older rules rebuild themselves when opened.
-RULES = 2
+RULES = 3
 
 
 class Kind(str, Enum):
@@ -58,6 +58,7 @@ class Fact:
     closed_by: str | None = None              # "replaced", "ended" or "withdrawn"
     observers: tuple[str, ...] = ()
     disputes: tuple[tuple[str, str | None], ...] = ()
+    last_seen: str = ""                       # latest time anyone backed it
 
     @property
     def value(self) -> str:
@@ -90,6 +91,7 @@ class Fact:
             "start": self.start, "end": self.end, "closed_by": self.closed_by,
             "observers": list(self.observers),
             "disputes": [list(d) for d in self.disputes],
+            "last_seen": self.last_seen,
         }
 
     @classmethod
@@ -126,6 +128,7 @@ class _Held:
     renderings: list[tuple[str, str]]
     wordings: set[str]
     observers: set[str]
+    last_seen: str
     disputes: list[tuple[str, str | None]] = field(default_factory=list)
 
 
@@ -140,20 +143,23 @@ class _Track:
         self.held: dict[str, _Held] = {}
         self.done: list[Fact] = []
         self.verdicts: dict[str, Kind] = {}
-        # While a question is open: who backs each value, who says it ended,
-        # and which values were already there when it opened.
+        # Who backs each held value and when they last said so. While a question
+        # is open: when it opened, who says a value ended, and which values were
+        # already there.
         self.unsettled = False
-        self.backers: dict[str, set[str]] = defaultdict(set)
+        self.opened_at: datetime | None = None
+        self.backers: dict[str, dict[str, datetime]] = defaultdict(dict)
         self.enders: dict[str, set[str]] = defaultdict(set)
         self.incumbents: set[str] = set()
 
     def _finish(self, canonical: str, end: str | None = None, why: str | None = None):
         h = self.held.pop(canonical)
+        self.backers.pop(canonical, None)  # votes for a sunk value are spent
         self.done.append(Fact(
             fact_id=fact_id(self.entity, self.key, canonical), key=self.key,
             canonical=canonical, renderings=tuple(h.renderings), start=h.start,
             end=end, closed_by=why, observers=tuple(sorted(h.observers)),
-            disputes=tuple(h.disputes),
+            disputes=tuple(h.disputes), last_seen=h.last_seen,
         ))
 
     def _plain(self, value: str) -> str:
@@ -175,11 +181,17 @@ class _Track:
             if h.disputes and h.disputes[-1][1] is None:
                 h.disputes[-1] = (h.disputes[-1][0], when)
 
-    def _take_sides(self, asserted: _Side, ended: _Side) -> None:
+    def _votes(self, canonical: str, now: datetime) -> int:
+        """Observers backing a value: since the question opened, or still fresh."""
+        attribute = self.schema.attribute(self.key)
+        return sum(seen >= self.opened_at or attribute.fresh(seen, now)
+                   for seen in self.backers[canonical].values())
+
+    def _take_sides(self, asserted: _Side, ended: _Side, now: datetime) -> None:
         """Record where each observer stands. Only their latest word counts."""
         for canonical, claims in ended.items():
             for c in claims:
-                self.backers[canonical].discard(text(c.observer))
+                self.backers[canonical].pop(text(c.observer), None)
                 self.enders[canonical].add(text(c.observer))
         choices: dict[str, set[str]] = defaultdict(set)
         for canonical, claims in asserted.items():
@@ -187,19 +199,20 @@ class _Track:
                 choices[text(c.observer)].add(canonical)
         for observer, chosen in choices.items():
             for others in self.backers.values():
-                others.discard(observer)
+                others.pop(observer, None)
             if len(chosen) == 1:  # naming two values at once backs neither
                 (canonical,) = chosen
-                self.backers[canonical].add(observer)
+                self.backers[canonical][observer] = now
                 self.enders[canonical].discard(observer)
 
     def step(self, group: list[Claim]) -> None:
         """Advance to one instant.
 
         A value sinks only when ``quorum`` distinct observers back its
-        replacement or its end. Sides are counted from when the question
-        opened, so an old sighting cannot vote on a new change.
+        replacement or its end. A sighting from before the question opened
+        counts only while it is fresh, so a stale one cannot vote down a change.
         """
+        now = instant(group[0].at)
         when = min(c.at for c in group)  # same instant, maybe written differently
         asserted: _Side = defaultdict(list)
         ended: _Side = defaultdict(list)
@@ -208,9 +221,10 @@ class _Track:
             side[self.schema.canonical(self.key, c.value)].append(c)
 
         if not self.unsettled:
-            self.backers, self.enders = defaultdict(set), defaultdict(set)
+            self.enders = defaultdict(set)
+            self.opened_at = now
             self.incumbents = set(self.held)
-        self._take_sides(asserted, ended)
+        self._take_sides(asserted, ended, now)
         disputed = len(asserted) > 1 or bool(asserted.keys() & ended.keys())
         quorum = self.schema.attribute(self.key).quorum
 
@@ -233,14 +247,14 @@ class _Track:
             wording = self._wording(canonical, claims)
             h = self.held.get(canonical)
             if h is None:
-                self.held[canonical] = _Held(when, [(when, wording)], set(), set())
+                self.held[canonical] = _Held(when, [(when, wording)], set(), set(), when)
             elif self._plain(h.renderings[-1][1]) != self._plain(wording):
                 h.renderings.append((when, wording))
 
         sank = decided = False
         if asserted and not disputed:
             (winner,) = asserted
-            decided = len(self.backers[winner]) >= quorum
+            decided = self._votes(winner, now) >= quorum
             for other in [v for v in self.held if v != winner]:
                 if decided:
                     self._finish(other, when, "replaced")
@@ -255,6 +269,7 @@ class _Track:
 
         for canonical, claims in asserted.items():
             h = self.held[canonical]
+            h.last_seen = when
             for i, c in enumerate(claims):
                 plain = self._plain(c.value)
                 if disputed:
