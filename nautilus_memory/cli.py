@@ -12,6 +12,7 @@ from spiritwriter.fabric.shard import generate_signing_keypair
 
 from nautilus_memory import Claim, Schema, Signer, Nautilus, demo
 from nautilus_memory.claims import shown, worded
+from nautilus_memory.schema import text
 from nautilus_memory.trust import REMEMBERS
 
 DEFAULT_STORE = Path.home() / ".nautilus"
@@ -192,6 +193,67 @@ def struck(store, entity):
 def pattern(store, entity, at):
     """What ENTITY's recorded states seem to depend on."""
     click.echo(Nautilus(store).pattern(entity, at).text() or "nothing is recorded under conditions")
+
+
+@main.command()
+@click.argument("entity")
+@click.option("--by", required=True, help="Who is asking.")
+@click.option("--session", help="Their session.")
+@click.option("--compact", is_flag=True, help="Fewer tokens.")
+@click.pass_obj
+def recall(store, entity, by, session, compact):
+    """Like context, but logs who was shown it. Prints a ref for `outcome`."""
+    got = Nautilus(store).recall(entity, by, session, compact)
+    click.echo(got.text)
+    click.echo(f"ref: {got.ref}", err=True)
+
+
+@main.command()
+@click.argument("ref")
+@click.option("--helped/--hurt", required=True, default=None, help="Did it help?")
+@click.option("--by", required=True, help="Who is saying so.")
+@click.option("--about", multiple=True, metavar="KEY[=VALUE]", help="The fact it came down to. Repeatable.")
+@click.option("--note", help="What happened.")
+@click.pass_obj
+def outcome(store, ref, helped, by, about, note):
+    """Say whether what was recalled under REF helped."""
+    if Nautilus(store).outcome(ref, helped, by, about, note) is None:
+        raise click.ClickException("the log could not be written")
+
+
+@main.command()
+@click.argument("entity", required=False)
+@click.option("--check", is_flag=True, help="Only say whether the log is intact.")
+@click.pass_obj
+def log(store, entity, check):
+    """What was decided, and what became of it. All of it, or about ENTITY."""
+    book = Nautilus(store).log
+    if check:
+        if not book.intact():
+            raise click.ClickException("the log has been changed or cut short")
+        click.echo("the log is intact")
+        return
+    for e in book.events():
+        if entity and text(e.get("entity", "")) != text(entity):
+            continue
+        for line in _told(e):
+            click.echo(shown(f"{e['ts'][:19]}  {line}"))
+
+
+def _told(e):
+    name = lambda f: f"{e['entity']} / {f['key']}: {f['value']}" + (
+        f", when {worded(tuple(f['given'].items()))}" if f.get("given") else "")
+    if e["type"] == "rules_changed":
+        yield "the rules or the schema changed, and every layer was rebuilt"
+    elif e["type"] == "shard_resolved":
+        yield f"{e['resolved_by']} was shown {e['entity']}"
+    elif e["type"] == "memory_outcome":
+        what = ", ".join(name(f) for f in e["facts"]) or e["entity"]
+        yield f"{e['agent_id']} says it {'helped' if e['helped'] else 'did not help'}: {what}" + (
+            f" ({e['note']})" if e.get("note") else "")
+    for c in e.get("changes", ()):
+        more = f", {c['why']}" + (f" by {c['replaced_by']}" if c.get("replaced_by") else "") if c.get("why") else ""
+        yield f"{c['what']}  {name(c)}{more}" + (f", says {' and '.join(c['who'])}" if c.get("who") else "")
 
 
 @main.command()

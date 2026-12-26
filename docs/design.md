@@ -107,6 +107,14 @@ one source are one voice on either side, because ten readers of one paper are on
 Someone with several sources can speak for any one of them, so the count is the most people
 who can each be paired with a source of their own.
 
+**The log explains, it doesn't decide.** Each decision is one event in a hash-chained
+Spiritwriter trace beside the store: what changed, and which claims did it. Layers never read
+it, so losing it loses the story and not the memory, and a log that can't be written only
+warns. The chain shows an edit or a gap. It can't show that events were cut off the end.
+Outcomes go in it too. `credibility` treats a report that something helped as testimony that
+it holds, from an observer of its own ("builder, from use"), so whoever reports badly loses
+weight there and not as a source of claims. They are not claims and never vote.
+
 **A session is the voice, not the agent.** An agent has one memory per session, so what it says
 ten times in one is one observation, and what it finds again in a fresh one is a second. The
 claim points at the session's trace, and the trace's run id is who gets counted. Sub-agents

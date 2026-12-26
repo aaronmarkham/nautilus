@@ -18,6 +18,7 @@ import hashlib
 import json
 import os
 import tempfile
+import time
 from collections import Counter, defaultdict
 from dataclasses import dataclass
 from pathlib import Path
@@ -27,6 +28,7 @@ from spiritwriter.fabric.shard import AtomKind, AtomStatus, DecayClass, MemorySh
 from spiritwriter.fabric.store import ShardStore
 
 from nautilus_memory.claims import Claim, assuming, claims_scope, instant, now, shown, worded
+from nautilus_memory.log import Log, Recall, changes
 from nautilus_memory.reconcile import RULES, Fact, Kind, Struck, Timeline, reconcile
 from nautilus_memory.schema import Schema, text
 from nautilus_memory.trust import REMEMBERS, Credibility, credibility
@@ -165,6 +167,7 @@ class Nautilus:
         self.root = Path(root)
         self.store = ShardStore(self.root)
         self._schema_path = self.root / "nautilus-schema.json"
+        self.log = Log(self.root / "nautilus-log.jsonl", self.store._index_lock)
         if self._schema_path.exists():
             raw = json.loads(self._schema_path.read_text("utf-8"))
             saved = Schema.from_dict(raw)
@@ -232,7 +235,15 @@ class Nautilus:
                     continue
                 self.store.put(c.to_shard())
                 earliest[c.said()] = c.observed_at
-            timeline = self.rebuild(entity)
+            before = reconcile(ledger, self.schema) if ledger else None
+            old = self._top(entity)
+            timeline, top = self._rebuild(entity)
+            new = [c for c in batch if id(c) not in kinds]
+            changed = changes(before, timeline)
+            if changed:
+                self.log.add("shard_superseded" if old else "shard_created", entity=timeline.entity,
+                             **({"old_shard_id": old, "new_shard_id": top} if old else {"shard_id": top}),
+                             changes=changed, claims=sorted({c.id for c in new}))
             for c in batch:
                 if id(c) not in kinds:
                     kinds[id(c)] = timeline.verdicts[c.id]
@@ -242,17 +253,20 @@ class Nautilus:
 
     def rebuild(self, entity: str) -> Timeline:
         """Recompute an entity's layers from its claims."""
+        return self._rebuild(entity)[0]
+
+    def _rebuild(self, entity: str) -> tuple[Timeline, str]:
         claims = self.claims(entity)
         if not claims:
             raise KeyError(entity)
         while True:
             timeline = reconcile(claims, self.schema)
-            self._write_layers(timeline)
+            top = self._write_layers(timeline)
             # Another process may have added a claim since we read. Whoever
             # points the ref last re-reads after doing so, so none is missed.
             latest = self.claims(entity)
             if {c.id for c in latest} == {c.id for c in claims}:
-                return timeline
+                return timeline, top
             claims = latest
 
     def migrate(self, schema: Schema) -> None:
@@ -261,8 +275,9 @@ class Nautilus:
         for entity in self.entities():
             self.rebuild(entity)
         self._save_schema()  # last, so an interrupted migration can be rerun
+        self.log.add("rules_changed", rules=RULES, schema=self.schema.to_dict())
 
-    def _write_layers(self, timeline: Timeline) -> None:
+    def _write_layers(self, timeline: Timeline) -> str:
         buried: dict[Any, list[Fact]] = defaultdict(list)
         surface = []
         for f in timeline.facts:
@@ -279,6 +294,7 @@ class Nautilus:
             below_sank = sank
         top = self._write_layer(timeline.entity, 0, None, surface, below, below_sank)
         self.store.set_ref(_REF + text(timeline.entity), top)
+        return top
 
     def _write_layer(self, entity, depth, sank, facts, below, below_sank) -> str:
         record = {
@@ -307,9 +323,18 @@ class Nautilus:
         return Layer(record["entity"], record["depth"], record["sank"], facts,
                      shard_id, record["below"], record["below_sank"])
 
+    def _top(self, entity: str) -> str | None:
+        """Where the surface is. Spiritwriter empties a ref before it writes the new one."""
+        for _ in range(100):
+            top = self.store.get_ref(_REF + text(entity))
+            if top != "":
+                return top
+            time.sleep(0.01)
+        return None
+
     def surface(self, entity: str) -> Layer:
         """Everything still true, whatever its age. One read."""
-        top = self.store.get_ref(_REF + text(entity))
+        top = self._top(entity)
         if not top:
             raise KeyError(entity)
         return self._read(top)
@@ -415,12 +440,58 @@ class Nautilus:
                 missed[c.given].append((c.key, c.value))
         return survey((Look(g, saw[g], missed[g]) for g in {*saw, *missed}), self.schema)
 
+    # ── being used ───────────────────────────────────────────────────
+
+    def recall(self, entity: str, by: str, session: str | None = None, compact: bool = False) -> Recall:
+        """:meth:`context`, and a note in the log of who was shown it."""
+        layer = self.surface(entity)
+        shown_ = [{"fact_id": f.fact_id, "key": f.key, "value": f.value, "given": dict(f.given)} for f in layer.facts]
+        ref = self.log.add("shard_resolved", by, shard_id=layer.shard_id, resolved_by=by, entity=layer.entity,
+                           facts=shown_, session=session)
+        return Recall(self.context(entity, compact), ref, layer.facts)
+
+    def outcome(self, recall: Recall | str, helped: bool, by: str, about: Iterable[str] = (),
+                note: str | None = None) -> str | None:
+        """Say whether what was recalled turned out to help.
+
+        ``about`` names the facts it came down to, as ``key`` or ``key=value``.
+        Without it, only a recall of a single fact says anything about that fact.
+        """
+        ref = recall.ref if isinstance(recall, Recall) else recall
+        if ref is None:
+            return None
+        event = self.log.find(ref)
+        if event["type"] != "shard_resolved":
+            raise ValueError("an outcome is about something recalled, and that ref is something else")
+        if not isinstance(helped, bool):
+            raise ValueError(f"'helped' must be true or false, got {helped!r}")
+        named = {text(a) for a in ([about] if isinstance(about, str) else about)}
+        facts = [f for f in event["facts"] if {text(f["key"]), text(f"{f['key']}={f['value']}")} & named]
+        missing = named - {n for f in facts for n in (text(f["key"]), text(f"{f['key']}={f['value']}"))}
+        if missing:
+            raise ValueError(f"that recall did not include {', '.join(sorted(missing))}")
+        if not named and len(event["facts"]) == 1:
+            facts = event["facts"]
+        return self.log.add("memory_outcome", by, recall=ref, entity=event["entity"], helped=helped,
+                            facts=facts, note=note)
+
+    def _outcomes(self) -> Iterator[Claim]:
+        """Outcomes as testimony: it helped, so it holds. Or it didn't, so perhaps not."""
+        for e in self.log.events():
+            if e["type"] == "memory_outcome":
+                for f in e["facts"]:
+                    yield Claim(e["entity"], f["key"], f["value"], e["ts"], f"{e['agent_id']}, from use",
+                                ended=not e["helped"], observed_at=e["ts"], given=f["given"])
+
     def credibility(self, remembers: int | str = REMEMBERS) -> Credibility:
         """How reliable each observer seems, judged across every place on record.
 
-        Advice only: it reads the whole ledger and changes nothing.
+        Reports of what helped are read too. Whoever gives them is scored for that
+        apart from what they claim. With signers they are left out, as the log
+        isn't signed. Advice only: it reads everything and changes nothing.
         """
-        return credibility((c for e in self.entities() for c in self.claims(e)), self.schema, remembers)
+        said = [c for e in self.entities() for c in self.claims(e)]
+        return credibility([*said, *self._outcomes()], self.schema, remembers)
 
     def struck(self, entity: str) -> tuple[Struck, ...]:
         """What was once on record but turned out never to have been true.

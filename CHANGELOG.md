@@ -31,6 +31,8 @@
 - `credibility`, `Nautilus.credibility` and `nautilus credibility`: how reliable each observer
   has been lately, and how likely each value is. Both facts and observers can change over time.
   Advice only: the layers don't depend on it.
+- A log of every decision (`Nautilus.log`, `nautilus log`), and of what was recalled and
+  whether it helped (`recall`, `outcome`). `credibility` learns from the outcomes.
 - `Nautilus.context` and `nautilus context`: what is current, ready to give to an agent.
 - Sealed facts say what replaced them (`replaced_by`) and whose votes sank them
   (`closed_by_whom`).
@@ -47,6 +49,7 @@
   rebuild their layers when next opened.
 
 ### Fixed
+- Reading a place while another process wrote to it could say nothing was recorded there.
 - Agents given our shards through spiritwriter lost conditions and dispute flags, and read
   denials as claims. The value of the atom now says so. The layer digest no longer shows.
 - Text is folded until it stops changing, so odd punctuation can no longer make an

@@ -264,6 +264,23 @@ the same starting point. They still count as two, but if everyone behind a fact 
 A session is only as honest as whoever names it. On its own this stops accidental echoes,
 not someone inventing sessions. For that, sign the claims.
 
+**Did it help?** `shell.recall` is `context` with a note of who was shown it. Report back
+what came of it, naming the fact it came down to:
+
+```python
+got = shell.recall("api", by="builder", session="session-43")
+...
+shell.outcome(got, helped=False, by="builder", about=["retry limit"], note="still timed out")
+```
+
+Those reports count toward who tends to be right in `credibility`. A vague one, about a recall
+of several facts, is logged but blames nobody.
+
+**What was decided, and why.** Every time something is sealed, struck, disputed or settled, the
+store logs it with the claims that did it. `nautilus log Harrow` shows the story, and `nautilus
+log --check` says whether the log has been tampered with. It is a Spiritwriter trace, so its
+tools can read it too.
+
 ## Signing
 
 Names can be borrowed. Without signing, one script calling itself Ann and Bob is two voices.
@@ -318,6 +335,9 @@ nautilus struck Harrow             # what turned out never to have been true
 nautilus as-of Harrow 1850 --known-at 2025-06
 nautilus as-of bucket 2026-02 --given "key=leaked"
 nautilus pattern bucket            # what it seems to depend on
+nautilus recall Harrow --by builder       # context, noting who was shown it
+nautilus outcome REF --hurt --by builder  # say what came of it
+nautilus log Harrow                # what was decided and why, add --check to verify it
 nautilus credibility               # who tends to be right, and what that casts doubt on
 ```
 
