@@ -75,8 +75,8 @@ const T=[
 ['Old isn’t the same as buried','The village grows into a town. The river is the oldest fact here, and still the easiest one to find.',['town']],
 ['Looking back takes effort','It’s still 1890. What was here back in 1600? The field, but it’s behind two walls now. The more that has changed since, the further you dig.',['field','past']],
 ['Not seeing isn’t denying','Two people see the river. The third is behind a hill. She can’t see it from there, so her silence doesn’t count against it.',['town','hill']],
-['One voice can’t bury a fact','Someone looks straight at the river and says it’s gone. Nautilus keeps it, and flags it. Burying a fact always takes at least two people.',['town','doubt']],
-['The better known, the harder to bury',m=>`Ten people have seen the river lately, so two saying it’s gone aren’t enough. It would take ${words[m.needed]}. But rivers do dry up: once nobody has seen it for a while, two will do.`,['town','crowd']]];
+['One voice can’t bury a fact','Someone looks straight at the river and says it’s gone. Nautilus keeps it, and flags it. Burying a fact takes at least two people with something to show.',['town','doubt']],
+['The better known, the harder to bury',m=>`Ten people have seen the river lately, so two people with photos of a dry bed aren’t enough. It would take ${words[m.needed]}. But rivers do dry up: once nobody has seen it for a while, two will do.`,['town','crowd']]];
 const $=i=>document.getElementById(i),calm=matchMedia('(prefers-reduced-motion:reduce)');
 const B=130,E=62,k=Math.log(3)/360,R=a=>300*Math.exp(-k*a),at=(a,r=R(a))=>{const t=(a+20)*Math.PI/180;return[r*Math.cos(t),-r*Math.sin(t)]},p=q=>q.map(v=>v.toFixed(1)).join(' ');
 const arc=(a,b,o=0)=>{const n=Math.max(2,Math.ceil(Math.abs(b-a)/5)),l=[];for(let i=0;i<=n;i++){const x=a+(b-a)*i/n;l.push(p(at(x,R(x+o))))}return l.join('L')};

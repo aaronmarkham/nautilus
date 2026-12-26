@@ -21,6 +21,13 @@ A correction is not a change. "The fort was torn down" belongs in the past, so
 the fort sinks. "There never was a fort" means the claims were wrong, so they
 are set aside and the timeline is folded again as if they had not been made.
 Whatever they had pushed down comes back up.
+
+**How votes are weighed is a placeholder.** A denial with no source counts for
+less, denials alone need sources to sink anything, and observers citing the same
+source are one vote. Those are fixed rules of thumb. They never ask whether a
+source is any good. The field that does is called truth discovery, and
+docs/design.md says where to start. ``_votes`` and ``_against`` are the places to
+swap a better model in.
 """
 
 from __future__ import annotations
@@ -30,8 +37,9 @@ from collections import defaultdict
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 from enum import Enum
+from fractions import Fraction
 from itertools import groupby
-from typing import Any, Iterable
+from typing import Any, Iterable, NamedTuple
 
 from spiritwriter.fabric.shard import AtomKind, ShardAtom
 
@@ -41,7 +49,7 @@ from nautilus_memory.schema import Attribute, Schema, text
 
 # Bump when the same claims would give different layers. Stores built under
 # older rules rebuild themselves when opened.
-RULES = 6
+RULES = 7
 
 
 class Kind(str, Enum):
@@ -171,6 +179,41 @@ class _Held:
 _Side = dict[str, list[Claim]]  # canonical value -> claims
 
 
+class _Vote(NamedTuple):
+    seen: datetime
+    source: str = ""  # folded, or empty if none was given
+
+
+_Votes = dict[str, _Vote]  # folded observer name -> where they stand
+
+
+def _cast(votes: _Votes, who: str, c: Claim, seen: datetime, before: _Vote | None = None) -> None:
+    """Record a vote. Repeating yourself without your source doesn't lose it."""
+    source, same = text(c.source or ""), votes.get(who)
+    if same and same.seen == seen and same.source and source:
+        source = min(source, same.source)  # several at once: pick one, whatever the order
+    votes[who] = _Vote(seen, source or (same or before or _Vote(seen)).source)
+
+
+def _votes(votes: _Votes) -> int:
+    """Independent voices. However many people cite one source, it is one voice."""
+    return len({("source", v.source) if v.source else ("who", who) for who, v in votes.items()})
+
+
+def _against(denials: _Votes, attribute: Attribute, rival: _Votes | None = None) -> tuple[Fraction, int]:
+    """What a challenge weighs, and how many of its voices have something to show.
+
+    Someone who names what is true instead can be checked, so they count in
+    full. So does a denial with a source. A bare denial only adds its discount.
+    """
+    weight = attribute.denial_weight
+    rival = rival or {}
+    denials = {who: v for who, v in denials.items() if who not in rival}  # nobody votes twice
+    solid = _votes({**rival, **{who: v for who, v in denials.items() if v.source or weight == 1}})
+    bare = 0 if weight == 1 else sum(not v.source for v in denials.values())
+    return solid + weight * bare, solid
+
+
 class _Track:
     """Folds one attribute's claims, oldest first."""
 
@@ -185,15 +228,15 @@ class _Track:
         # While a question is open: when it opened, and what was already there.
         self.unsettled = False
         self.opened_at: datetime | None = None
-        self.backers: dict[str, dict[str, datetime]] = defaultdict(dict)
-        self.enders: dict[str, dict[str, datetime]] = defaultdict(dict)
+        self.backers: dict[str, _Votes] = defaultdict(dict)
+        self.enders: dict[str, _Votes] = defaultdict(dict)
         self.clock: datetime | None = None  # what freshness is measured against
         self.incumbents: set[str] = set()
         self.abandoned: set[str] = set()  # values whose last backer changed their mind
 
     def _finish(self, canonical: str, end: str | None = None, why: str | None = None,
                 by: str | None = None):
-        voters = {"replaced": self._counted(self.backers[by]) if by else (),
+        voters = {"replaced": {*self._counted(self.backers[by]), *self._counted(self.enders[canonical])} if by else (),
                   "ended": self._counted(self.enders[canonical]),
                   "withdrawn": self.left.get(canonical, ())}.get(why or "", ())
         whom = tuple(sorted(self.names[v] for v in voters))
@@ -237,9 +280,27 @@ class _Track:
     def _fresh(self, seen: datetime) -> bool:
         return self.schema.attribute(self.key).fresh(seen, self.clock)
 
-    def _counted(self, votes: dict[str, datetime]) -> list[str]:
+    def _counted(self, votes: _Votes) -> _Votes:
         """Votes that count: cast since the question opened, or still fresh."""
-        return [who for who, seen in votes.items() if seen >= self.opened_at or self._fresh(seen)]
+        return {who: v for who, v in votes.items() if v.seen >= self.opened_at or self._fresh(v.seen)}
+
+    def _ends(self, canonical: str) -> bool:
+        """Is there enough to say it's over, without saying what came next?"""
+        attribute = self.schema.attribute(self.key)
+        weight, solid = _against(self._counted(self.enders[canonical]), attribute)
+        return solid >= attribute.quorum and weight >= self._needed(canonical)
+
+    def _wins(self, winner: str) -> bool:
+        """Can this value replace everything else held?
+
+        It needs the quorum behind it by name. Denials of the old value then
+        help it over the line, but they never choose the winner.
+        """
+        attribute = self.schema.attribute(self.key)
+        behind = self._counted(self.backers[winner])
+        return _votes(behind) >= attribute.quorum and all(
+            _against(self._counted(self.enders[v]), attribute, behind)[0] >= self._needed(v)
+            for v in self.held if v != winner)
 
     def _needed(self, canonical: str) -> int:
         """Votes it takes to sink a held value, given who still vouches for it.
@@ -248,10 +309,12 @@ class _Track:
         to replace, and a real change can always win in the end.
         """
         return self.schema.attribute(self.key).needed(
-            sum(self._fresh(seen) for seen in self.backers[canonical].values()))
+            _votes({who: v for who, v in self.backers[canonical].items() if self._fresh(v.seen)}))
 
     def _take_sides(self, asserted: _Side, ended: _Side, now: datetime) -> None:
         """Record where each observer stands. Only their latest word counts."""
+        stood = {v: dict(votes) for v, votes in self.backers.items()}
+
         def leave(canonical: str, observer: str) -> None:
             if self.backers[canonical].pop(observer, None):
                 self.left[canonical].add(observer)
@@ -262,7 +325,7 @@ class _Track:
             for c in claims:
                 leave(canonical, text(c.observer))
                 if canonical in self.held or canonical in asserted:
-                    self.enders[canonical][text(c.observer)] = now
+                    _cast(self.enders[canonical], text(c.observer), c, now)
         choices: dict[str, set[str]] = defaultdict(set)
         for canonical, claims in asserted.items():
             for c in claims:
@@ -276,15 +339,18 @@ class _Track:
             # Naming two values at once, or saying and unsaying one, backs nothing.
             if len(chosen) == 1 and not unsaid:
                 (canonical,) = chosen
-                self.backers[canonical][observer] = now
+                for c in asserted[canonical]:
+                    if text(c.observer) == observer:
+                        _cast(self.backers[canonical], observer, c, now, stood.get(canonical, {}).get(observer))
                 self.abandoned.discard(canonical)
 
     def step(self, group: list[Claim]) -> None:
         """Advance to one instant.
 
         A value sinks only when enough distinct observers back its replacement
-        or its end: the quorum, or more if the value is well supported. A sighting from before the question opened
-        counts only while it is fresh, so a stale one cannot vote down a change.
+        or its end: the quorum, or more if the value is well supported. A
+        sighting from before the question opened counts only while it is fresh,
+        so a stale one cannot vote down a change.
         """
         now = instant(group[0].at)
         # A claim about the future must not make today's sightings look old.
@@ -306,24 +372,15 @@ class _Track:
         disputed = len(asserted) > 1 or bool(asserted.keys() & ended.keys())
         # Everyone who proposed these has since changed their mind.
         withdrawn = self.abandoned - self.incumbents - set(asserted)
-        quorum = self.schema.attribute(self.key).quorum
+        before = set(self.held)
 
-        for canonical, claims in ended.items():
-            if canonical in asserted:
-                kind = Kind.CONTESTED
-            elif canonical not in self.held:
-                kind = Kind.UNMATCHED
-            elif len(self._counted(self.enders[canonical])) >= self._needed(canonical):
+        for canonical in ended:
+            if canonical in asserted or canonical not in self.held:
+                continue
+            if self._ends(canonical):
                 self._finish(canonical, when, "ended")
-                kind = Kind.EVENT
             elif canonical in withdrawn:
                 self._finish(canonical, when, "withdrawn")
-                kind = Kind.EVENT
-            else:
-                kind = Kind.PENDING
-            for i, c in enumerate(claims):
-                self.verdicts[c.id] = (
-                    Kind.RESTATEMENT if kind is Kind.EVENT and i else kind)
 
         opened = set(asserted) - set(self.held)
         for canonical, claims in asserted.items():
@@ -340,16 +397,26 @@ class _Track:
             sank = True
         if asserted and not disputed:
             (winner,) = asserted
-            decided = len(self._counted(self.backers[winner])) >= max(
-                [quorum, *(self._needed(v) for v in self.held if v != winner)])
-            if decided:
-                for other in [v for v in self.held if v != winner]:
-                    self._finish(other, when, "replaced", winner)
-                    sank = True
+            decided = self._wins(winner)
+        elif not asserted and any(v in self.held for v in ended):
+            # A denial can tip the balance for a rival already on the table. It
+            # can't dismiss a new report by itself, so only newcomers can gain.
+            tipped = [v for v in self.held if v not in self.incumbents and v not in ended and self._wins(v)]
+            if len(tipped) == 1:
+                (winner,), decided = tipped, True
+        if decided:
+            for other in [v for v in self.held if v != winner]:
+                self._finish(other, when, "replaced", winner)
+                sank = True
 
         self.unsettled = not decided and (
             disputed or len(self.held) > 1 or any(self._counted(self.enders[v]) for v in self.held))
 
+        for canonical, claims in ended.items():
+            kind = (Kind.CONTESTED if canonical in asserted else Kind.UNMATCHED if canonical not in before
+                    else Kind.PENDING if canonical in self.held else Kind.EVENT)
+            for i, c in enumerate(claims):
+                self.verdicts[c.id] = Kind.RESTATEMENT if kind is Kind.EVENT and i else kind
         for canonical, claims in asserted.items():
             h = self.held[canonical]
             h.last_seen = when
@@ -415,8 +482,9 @@ def _weigh(fact: Fact, said: list[Claim], against: list[Claim], attribute: Attri
     """
     events = sorted([(_learned(c), c.never, c.id, c) for c in said + against], key=lambda e: e[:3])
     standing: dict[str, Claim] = {}
-    backing: dict[str, datetime] = {}
+    backing: _Votes = {}
     doubting: dict[str, Claim] = {}
+    doubts: _Votes = {}
     gone: set[str] = set()
     verdicts: dict[str, Kind] = {}
     last: tuple[tuple[str, ...], str] | None = None
@@ -424,8 +492,8 @@ def _weigh(fact: Fact, said: list[Claim], against: list[Claim], attribute: Attri
         who = text(c.observer)
         if not never:
             standing[c.id] = c
-            backing[who] = when
-            doubting.pop(who, None)
+            _cast(backing, who, c, when)
+            doubting.pop(who, None), doubts.pop(who, None)
             continue
         if not standing:
             verdicts[c.id] = Kind.UNMATCHED  # nothing had been claimed yet, or it is already struck
@@ -433,9 +501,12 @@ def _weigh(fact: Fact, said: list[Claim], against: list[Claim], attribute: Attri
         own = {i for i, x in standing.items() if text(x.observer) == who}
         backing.pop(who, None)
         doubting[who] = c
+        _cast(doubts, who, c, when)
         # Saying it ended still vouches that it was there, so only taking it
         # back, or time, removes someone from its defence.
-        enough = len(doubting) >= attribute.needed(sum(attribute.fresh(t, when) for t in backing.values()))
+        weight, solid = _against(doubts, attribute)
+        enough = solid >= attribute.quorum and weight >= attribute.needed(
+            _votes({who: v for who, v in backing.items() if attribute.fresh(v.seen, when)}))
         taken = set(standing) if enough else own
         gone |= taken
         for i in taken:
@@ -444,7 +515,7 @@ def _weigh(fact: Fact, said: list[Claim], against: list[Claim], attribute: Attri
         if not standing:
             verdicts |= {x.id: Kind.CORRECTION for x in doubting.values()}
             last = tuple(sorted({x.observer for x in doubting.values()})), c.observed_at or c.at
-            backing, doubting = {}, {}  # spent: striking new evidence takes new votes
+            backing, doubting, doubts = {}, {}, {}  # spent: striking new evidence takes new votes
     return gone, verdicts, list(doubting.values()), last if not standing else None
 
 

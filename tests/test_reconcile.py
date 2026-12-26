@@ -22,6 +22,8 @@ EVERGREEN = Schema({k: replace(a, fresh_for="evergreen") for k, a in TWO.attribu
 
 
 def c(value, at, key="population", observer="a", **kw):
+    if kw.get("ended") or kw.get("never"):
+        kw.setdefault("source", f"{observer}'s notes")  # each denial brings its own evidence
     return Claim("Harrow", key, value, at, observer, observed_at="2030-01-01", **kw)
 
 

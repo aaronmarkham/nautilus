@@ -81,6 +81,11 @@ class Claim:
     learned it, and is filled in on arrival if left out. ``never=True`` corrects
     the record: what was claimed to hold at ``at`` was never true at all. ``given`` holds the
     assumptions the claim depends on, if any.
+
+    ``source`` names what the observer is going on: a document, a photo, a scan.
+    A denial without one counts for less, and everyone naming the same source
+    counts as one voice, so name the particular item ("photo 14 May, north
+    bank"), not its kind ("photo").
     """
 
     entity: str

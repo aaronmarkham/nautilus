@@ -14,7 +14,8 @@ S = Schema({"p": Attribute("one"), "q": Attribute("many")})
 
 
 def c(value, at, who, ended=False, key="p"):
-    return Claim("t", key, value, str(at), who, ended, observed_at="2030")
+    return Claim("t", key, value, str(at), who, ended, observed_at="2030",
+                 source=f"{who}'s notes" if ended else None)
 
 
 def spans(claims, schema=S):

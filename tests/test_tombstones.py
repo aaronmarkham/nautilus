@@ -7,6 +7,8 @@ S = Schema({"has": Attribute("many"), "people": Attribute("one", "number")})
 
 
 def c(value, at, who, seen="2020-01-01", key="people", **kw):
+    if kw.get("ended") or kw.get("never"):
+        kw.setdefault("source", f"{who}'s notes")  # each denial brings its own evidence
     return Claim("Harrow", key, value, at, who, observed_at=seen, **kw)
 
 

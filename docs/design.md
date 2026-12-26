@@ -97,6 +97,14 @@ measured no later than when a claim was learned, so dating a claim ahead does no
 today's sightings look old. Someone who says a thing ended still vouches that it was once
 there, so they defend it against "it never was".
 
+**Saying no is cheap.** Naming a different value puts something on the table that others
+can check. A bare denial doesn't, so letting it count in full, or pile onto other people's
+claims, would let a crowd bury a true fact with nothing to show. So a bare denial counts for
+`bare_denial` of a vote, and denials alone sink nothing without a quorum of distinct
+sources. The same goes for "it never was". When a rival value has a quorum behind it by name,
+denials of the old value add to its total, but they never choose the winner. People citing
+one source are one voice on either side, because ten readers of one paper are one report.
+
 **A correction is not a change.** Something that ended belongs in the past. Something
 that was never true belongs nowhere in it. So a correction (`never=True`) sets the
 mistaken claims aside and folds the rest again, as if they had not been made. It aims at
@@ -118,6 +126,43 @@ layers, and rebuilds them when opened under newer ones.
 of its record, and the record names the layer below. An edited layer fails its
 own address when read.
 
+## Better ways to weigh votes
+
+What we have is a placeholder: a few fixed rules, picked because they are easy to follow and
+easy to test. The numbers (a quorum of two, half the backers, half a vote) are choices, not
+measurements. Known gaps:
+
+- It checks that a source was given, not that it exists, is any good, or says what is claimed.
+- Every observer counts the same, whatever their record.
+- It only catches copying that shows up as the same source name.
+- Two sources can be wrong together, and models often are.
+
+The field that works on this is called **truth discovery**: given conflicting claims,
+estimate what is true and how reliable each source is, together. Start here:
+
+- **[A Survey on Truth Discovery](https://arxiv.org/abs/1505.02463)** (Li et al., 2015) maps
+  the field, including copying, truths that change, and sources with too few claims to judge.
+  It names our shortcut's main flaw: plain voting assumes "all the sources are equally reliable".
+
+Then, for the parts closest to ours:
+
+- [Integrating Conflicting Data: The Role of Source Dependence](https://lunadong.com/publication/dependence_vldb.pdf)
+  (Dong, Berti-Equille and Srivastava, VLDB 2009) spots copying from shared mistakes,
+  especially rare ones. We only see it when people cite the same thing.
+- [On the Discovery of Evolving Truth](https://cse.buffalo.edu/~jing/doc/kdd15_evolve.pdf)
+  (Li et al., KDD 2015) updates both the truth and each source's reliability as claims arrive.
+- [Consensus is Not Verification](https://arxiv.org/abs/2603.06612) (Denisov-Blanch et al.,
+  2026) finds that models' errors are strongly correlated, so polling them can amplify a
+  shared misconception.
+- [Where Is the Truth When AI Agents Disagree?](https://arxiv.org/abs/2611.04805)
+  (Berti-Equille, 2026) counts agents built on one base model as about one vote. It helped on
+  some pools and hurt on others, and nothing they tried told them in advance which.
+
+Two things to keep whatever replaces this. The answer has to depend only on the set of
+claims, never their order. And learned reliability would let a claim about one place change
+the layers of another, which today can't happen, so that needs designing first. The code to
+replace is `_votes` and `_against` in `reconcile.py`.
+
 ## Limits
 
 - Changing the past rewrites every layer above it, and the superseded shards stay
@@ -134,8 +179,8 @@ own address when read.
 1. **Assumptions that interact over time.** Conditional facts under different
    assumptions never compete. Should a specific one override a general one when
    both apply?
-2. **Independence.** The quorum counts names. Could shared lineage (same model, same
-   prompt, same source document) be recorded and counted once?
+2. **Independence.** People citing one source are counted once. Could other shared lineage
+   (same model, same prompt) be recorded and counted once too?
 3. **Cost beyond depth.** Some buried facts explain a lot of what sits above
    them. Should those be cheaper to reach?
 4. **Declaring attributes.** Could `one` or `many` be proposed from the data for

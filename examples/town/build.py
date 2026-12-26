@@ -38,8 +38,8 @@ def picture(shell: Nautilus, year: str, asked: str | None = None, votes: str = "
 
 def story(root: Path) -> list[dict]:
     shell = Nautilus(root, SCHEMA)
-    say = lambda key, value, at, who="surveyor", ended=False: shell.observe(
-        Claim("Harrow", key, value, at, who, ended))
+    say = lambda key, value, at, who="surveyor", ended=False, source=None: shell.observe(
+        Claim("Harrow", key, value, at, who, ended, source=source))
     steps = []
     say("has", "river", "1600"), say("land", "field", "1600")
     steps.append(picture(shell, "1600"))
@@ -61,12 +61,12 @@ def story(root: Path) -> list[dict]:
     steps.append(picture(shell, "1901"))
     assert steps[-1]["open"][0] == {"name": "river", "flagged": True}
 
-    # Ten people have seen it lately, so two saying otherwise are not enough.
+    # Ten people have seen it lately, so two are not enough, even with a photo each.
     for i in range(10):
         say("has", "river", "1902-05", f"neighbour {i}")
     assert not shell.surface("Harrow").facts[0].contested
     for i in range(2):
-        say("has", "river", "1902-06", f"visitor {i}", ended=True)
+        say("has", "river", "1902-06", f"visitor {i}", ended=True, source=f"visitor {i}'s photo")
     needed = SCHEMA.attribute("has").needed(10)
     steps.append(picture(shell, "1902", votes=f"2 of {needed} votes", needed=needed))
     assert steps[-1]["open"][0] == {"name": "river", "flagged": True}
@@ -74,7 +74,7 @@ def story(root: Path) -> list[dict]:
     # Check the number on the page: one fewer leaves it, that many bury it.
     for i in range(2, needed):
         assert "river" in [f.value for f in shell.surface("Harrow").facts]
-        say("has", "river", "1902-07", f"visitor {i}", ended=True)
+        say("has", "river", "1902-07", f"visitor {i}", ended=True, source=f"visitor {i}'s photo")
     assert "river" not in [f.value for f in shell.surface("Harrow").facts]
     return steps
 

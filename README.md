@@ -110,6 +110,25 @@ ten recent backers it takes six, and with fifty it takes twenty-six. As sighting
 stale it gets easier again, so a real change can always win. An `"evergreen"` fact never
 gets easier, so keep that for things that cannot change. `resistance=0` turns this off.
 
+**Just saying no counts for less.** "It's 900" can be checked. "It's not 200" can't, and a
+crowd repeating it may all be repeating one person. So:
+
+- A denial with no `source` counts for `bare_denial` of a vote: half, by default.
+- Denials alone need sources from a quorum of people to sink anything. Without those they
+  only flag the fact. If enough people agree on what is true instead, bare denials can help
+  them over the line.
+- Everyone citing the same `source` is one voice, for a fact or against it. Name the
+  particular item, such as "photo 14 May, north bank", and not just "photo".
+
+With `quorum=1` you have said one source is trusted, so its word counts in full unless you
+set `bare_denial` yourself.
+
+> **This is a placeholder.** The rules see whether someone gave a source, not whether it is
+> any good, so a bad link counts in full. They don't learn who tends to be right, and they
+> can't spot copying nobody admits to. Much better models exist, in a field called truth
+> discovery. Start with [A Survey on Truth Discovery](https://arxiv.org/abs/1505.02463)
+> (Li et al., 2015), then see [what we'd look at next](docs/design.md#better-ways-to-weigh-votes).
+
 `shell.due(place)` lists facts nobody has confirmed within their window. They stay
 on the surface, since unconfirmed is not the same as untrue.
 
@@ -139,9 +158,8 @@ shell.observe(Claim("Harrow", "has", "a castle", at="1750", observer="survey", n
 shell.struck("Harrow")   # what was on record but never true, and who said so
 ```
 
-Anyone can take back their own word. Striking someone else's takes the same votes as
-burying a fact. Until
-then the fact stays, marked as doubted. The claims are never deleted, so
+Anyone can take back their own word. Striking someone else's takes the same votes, and
+the same evidence, as burying a fact. Until then the fact stays, marked as doubted. The claims are never deleted, so
 `as_of(..., known_at=...)` can still say what we believed before the correction.
 
 ## Looking from several places
@@ -206,9 +224,10 @@ The store is `~/.nautilus`, or set `NAUTILUS_STORE`.
 
 - **Extraction.** Claims arrive structured. Getting them out of prose is the
   error-prone step, and it belongs upstream.
-- **Checking independence.** Observers are told apart by name only. Three copies of
-  one model under three names count as three, and will make the same mistake
-  together, so name observers by what makes them differ.
+- **Judging sources.** How votes are weighed is a placeholder, as described above.
+- **Checking independence.** Observers count as one voice only if they cite the same
+  source. Three copies of one model under three names, citing nothing, count as three
+  and will make the same mistake together, so name observers by what makes them differ.
 - **Entity resolution.** Names match after case and spacing are folded. Use
   spiritwriter's `CanonicalRegistry` first if yours need more.
 

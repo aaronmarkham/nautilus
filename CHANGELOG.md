@@ -17,6 +17,11 @@
 
 - `Attribute.resistance`: a well-supported fact takes more votes to sink, more than half
   its fresh backers by default. It applies to replacing, ending and striking.
+- `Attribute.bare_denial`: a denial with no source counts for half a vote by default, and
+  denials alone need a quorum of distinct sources to sink or strike anything. Observers
+  citing the same source are one voice. Denials of an old value now count toward a rival that
+  has its own quorum. These rules are a placeholder; docs/design.md points to better models.
+- `Survey.claims(source=...)` says what the looks were taken at.
 - Sealed facts say what replaced them (`replaced_by`) and whose votes sank them
   (`closed_by_whom`).
 - `Claim(never=True)` corrects the record. What was never true leaves the layers, and
