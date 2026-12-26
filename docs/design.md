@@ -86,6 +86,13 @@ proposal whose backers have all changed their minds is closed as `withdrawn`.
 A fact sinks when the quorum is met, not when the change was first reported:
 between the two, both values were held and `as_of` says so.
 
+**A correction is not a change.** Something that ended belongs in the past. Something
+that was never true belongs nowhere in it. So a correction (`never=True`) sets the
+mistaken claims aside and folds the rest again, as if they had not been made. It aims at
+one episode, the one that covers its `at`, so a real fort and a later misreading can be
+told apart. It only reaches claims made before it, so new evidence can put a struck fact
+back on record.
+
 **Freshness is declared, not guessed.** Votes cast since the question opened
 always count. An earlier sighting counts only within the attribute's `fresh_for`,
 so a stale one cannot vote down a real change, while an evergreen one always can.

@@ -27,7 +27,7 @@ from spiritwriter.fabric.shard import AtomKind, DecayClass, MemoryShard, ShardAt
 from spiritwriter.fabric.store import ShardStore
 
 from nautilus_memory.claims import Claim, assuming, claims_scope, instant, now, shown, worded
-from nautilus_memory.reconcile import RULES, Fact, Kind, Timeline, reconcile
+from nautilus_memory.reconcile import RULES, Fact, Kind, Struck, Timeline, reconcile
 from nautilus_memory.schema import Schema, text
 
 if TYPE_CHECKING:
@@ -105,6 +105,12 @@ def _condition(f: Fact) -> str:
 
 def _describe(f: Fact) -> str:
     span = f"since {f.start}" if f.end is None else f"{f.start} to {f.end}, {f.closed_by}"
+    if f.replaced_by is not None:
+        span += f" by {f.replaced_by}"
+    if f.closed_by_whom:
+        span += f", says {' and '.join(f.closed_by_whom)}"
+    if f.end is None and f.doubted_by:
+        span += f"; never true, says {' and '.join(f.doubted_by)}"
     return shown(f"{f.key}: {f.value}{_condition(f)} ({span})") + ("  [contested]" if f.end is None and f.contested else "")
 
 
@@ -350,6 +356,18 @@ class Nautilus:
                     and instant(c.at) <= instant(when):
                 missed[c.given].append((c.key, c.value))
         return survey((Look(g, saw[g], missed[g]) for g in {*saw, *missed}), self.schema)
+
+    def struck(self, entity: str) -> tuple[Struck, ...]:
+        """What was once on record but turned out never to have been true.
+
+        Struck facts are not in any layer, so digging never meets them. They
+        stay in the ledger, and ``as_of(..., known_at=...)`` still shows what we
+        believed before the correction.
+        """
+        claims = self.claims(entity)
+        if not claims:
+            raise KeyError(entity)
+        return reconcile(claims, self.schema).struck
 
     def legs(self, entity: str) -> list[Leg]:
         """Every moment something changed, oldest first. Digs to the bottom."""

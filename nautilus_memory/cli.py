@@ -92,6 +92,19 @@ def dig(store, entity, depth):
 
 @main.command()
 @click.argument("entity")
+@click.pass_obj
+def struck(store, entity):
+    """What was on record about ENTITY but was never true."""
+    gone = Nautilus(store).struck(entity)
+    for s in gone:
+        click.echo(shown(f"{s.key}: {s.value}, claimed for {s.start} by {' and '.join(s.claimed_by)}, "
+                         f"struck by {' and '.join(s.struck_by)}"))
+    if not gone:
+        click.echo("nothing has been struck from the record")
+
+
+@main.command()
+@click.argument("entity")
 @click.option("--at", help="Read the states as they stood at this time.")
 @click.pass_obj
 def pattern(store, entity, at):

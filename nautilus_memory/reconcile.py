@@ -13,14 +13,21 @@ Each claim gets one verdict:
 * ``restatement``   the same fact again
 * ``pending``       would sink something, but too few observers agree so far
 * ``contested``     observers disagree about the same moment, so nothing sinks
-* ``unmatched``     says something ended that was never recorded as true
+* ``unmatched``     ends or corrects something that was never recorded as true
+* ``correction``    takes back something that was never true
+* ``struck``        an earlier claim that a correction took back
+
+A correction is not a change. "The fort was torn down" belongs in the past, so
+the fort sinks. "There never was a fort" means the claims were wrong, so they
+are set aside and the timeline is folded again as if they had not been made.
+Whatever they had pushed down comes back up.
 """
 
 from __future__ import annotations
 
 import json
 from collections import defaultdict
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from enum import Enum
 from itertools import groupby
@@ -34,7 +41,7 @@ from nautilus_memory.schema import Schema, text
 
 # Bump when the same claims would give different layers. Stores built under
 # older rules rebuild themselves when opened.
-RULES = 4
+RULES = 5
 
 
 class Kind(str, Enum):
@@ -44,6 +51,8 @@ class Kind(str, Enum):
     PENDING = "pending"
     CONTESTED = "contested"
     UNMATCHED = "unmatched"
+    CORRECTION = "correction"
+    STRUCK = "struck"
 
 
 @dataclass(frozen=True)
@@ -61,6 +70,9 @@ class Fact:
     disputes: tuple[tuple[str, str | None], ...] = ()
     last_seen: str = ""                       # latest time anyone backed it
     given: Given = ()                         # assumptions it depends on
+    replaced_by: str | None = None            # the value that took its place
+    closed_by_whom: tuple[str, ...] = ()      # observers whose votes sank it
+    doubted_by: tuple[str, ...] = ()          # say it was never true, too few to strike it
 
     @property
     def value(self) -> str:
@@ -95,6 +107,8 @@ class Fact:
             "disputes": [list(d) for d in self.disputes],
             "last_seen": self.last_seen,
             **({"given": [list(g) for g in self.given]} if self.given else {}),
+            "replaced_by": self.replaced_by, "closed_by_whom": list(self.closed_by_whom),
+            "doubted_by": list(self.doubted_by),
         }
 
     @classmethod
@@ -105,6 +119,8 @@ class Fact:
             "observers": tuple(d["observers"]),
             "disputes": tuple(tuple(x) for x in d["disputes"]),
             "given": tuple(tuple(g) for g in d.get("given", ())),
+            "closed_by_whom": tuple(d.get("closed_by_whom", ())),
+            "doubted_by": tuple(d.get("doubted_by", ())),
         })
 
 
@@ -113,11 +129,26 @@ def _covers(start: str, end: str | None, when: datetime) -> bool:
 
 
 @dataclass(frozen=True)
+class Struck:
+    """Something once on record that was never true. Kept, but out of the layers."""
+
+    key: str
+    value: str
+    start: str
+    end: str | None
+    given: Given
+    claimed_by: tuple[str, ...]
+    struck_by: tuple[str, ...]
+    struck_at: str               # when we learned it was wrong
+
+
+@dataclass(frozen=True)
 class Timeline:
     entity: str
     facts: tuple[Fact, ...]
     verdicts: dict[str, Kind]        # claim id -> verdict
     undeclared: tuple[str, ...]      # undeclared keys holding several values
+    struck: tuple[Struck, ...] = ()  # taken back by corrections
 
 
 def fact_id(entity: str, key: str, canonical: str, given: Given = ()) -> str:
@@ -147,6 +178,8 @@ class _Track:
         self.entity, self.key, self.schema, self.given = entity, key, schema, given
         self.held: dict[str, _Held] = {}
         self.done: list[Fact] = []
+        self.names: dict[str, str] = {}   # folded observer name -> as written
+        self.left: dict[str, set[str]] = defaultdict(set)  # who took a proposal back
         self.verdicts: dict[str, Kind] = {}
         # Who backs each held value and when they last said so. While a question
         # is open: when it opened, who says a value ended, and which values were
@@ -158,17 +191,23 @@ class _Track:
         self.incumbents: set[str] = set()
         self.abandoned: set[str] = set()  # values whose last backer changed their mind
 
-    def _finish(self, canonical: str, end: str | None = None, why: str | None = None):
+    def _finish(self, canonical: str, end: str | None = None, why: str | None = None,
+                by: str | None = None):
+        voters = {"replaced": self.backers.get(by or "", {}), "ended": self.enders.get(canonical, ()),
+                  "withdrawn": self.left.get(canonical, ())}.get(why or "", ())
+        whom = tuple(sorted(self.names[v] for v in voters))
         h = self.held.pop(canonical)
         # Votes about a sunk value are spent, whichever way they went.
         self.backers.pop(canonical, None)
         self.enders.pop(canonical, None)
+        self.left.pop(canonical, None)
         self.abandoned.discard(canonical)
         self.done.append(Fact(
             fact_id=fact_id(self.entity, self.key, canonical, self.given), key=self.key,
             canonical=canonical, renderings=tuple(h.renderings), start=h.start,
             end=end, closed_by=why, observers=tuple(sorted(h.observers)),
             disputes=tuple(h.disputes), last_seen=h.last_seen, given=self.given,
+            replaced_by=self.held[by].renderings[-1][1] if by else None, closed_by_whom=whom,
         ))
 
     def _plain(self, value: str) -> str:
@@ -199,8 +238,10 @@ class _Track:
     def _take_sides(self, asserted: _Side, ended: _Side, now: datetime) -> None:
         """Record where each observer stands. Only their latest word counts."""
         def leave(canonical: str, observer: str) -> None:
-            if self.backers[canonical].pop(observer, None) and not self.backers[canonical]:
-                self.abandoned.add(canonical)
+            if self.backers[canonical].pop(observer, None):
+                self.left[canonical].add(observer)
+                if not self.backers[canonical]:
+                    self.abandoned.add(canonical)
 
         for canonical, claims in ended.items():
             for c in claims:
@@ -235,6 +276,7 @@ class _Track:
         asserted: _Side = defaultdict(list)
         ended: _Side = defaultdict(list)
         for c in group:
+            self.names[text(c.observer)] = min(self.names.get(text(c.observer), c.observer), c.observer)
             side = ended if c.ended else asserted
             side[self.schema.canonical(self.key, c.value)].append(c)
 
@@ -242,6 +284,7 @@ class _Track:
             self.enders = defaultdict(set)
             self.opened_at = now
             self.incumbents = set(self.held)
+            self.left = defaultdict(set)
             self.abandoned = set()
         self._take_sides(asserted, ended, now)
         disputed = len(asserted) > 1 or bool(asserted.keys() & ended.keys())
@@ -284,7 +327,7 @@ class _Track:
             decided = self._votes(winner, now) >= quorum
             if decided:
                 for other in [v for v in self.held if v != winner]:
-                    self._finish(other, when, "replaced")
+                    self._finish(other, when, "replaced", winner)
                     sank = True
 
         self.unsettled = not decided and (
@@ -319,23 +362,15 @@ class _Track:
             self._finish(canonical)
 
 
-def reconcile(claims: Iterable[Claim], schema: Schema) -> Timeline:
-    """Fold every claim about one entity into its timeline."""
-    unique = {c.id: c for c in claims}
-    ordered = [c for _, c in sorted(unique.items(), key=lambda kv: (instant(kv[1].at), kv[0]))]
-    if len({text(c.entity) for c in ordered}) > 1:
-        raise ValueError("reconcile takes claims about one entity at a time")
-
+def _fold(ordered: list[Claim], schema: Schema) -> tuple[list[Fact], dict[str, Kind]]:
     # A "one" attribute is a single track, so values compete. A "many"
     # attribute gives each value its own track, so they never do. Claims under
     # different assumptions describe different situations and never compete.
     tracks: dict[tuple[str, str, Given], list[Claim]] = defaultdict(list)
+    names: dict[str, str] = {}
     for c in ordered:
         rival = "" if schema.attribute(c.key).holds == "one" else schema.canonical(c.key, c.value)
         tracks[(text(c.key), rival, c.given)].append(c)
-
-    names: dict[str, str] = {}
-    for c in ordered:
         names[text(c.key)] = min(names.get(text(c.key), c.key), c.key)
 
     facts: list[Fact] = []
@@ -347,12 +382,96 @@ def reconcile(claims: Iterable[Claim], schema: Schema) -> Timeline:
         track.close()
         facts += track.done
         verdicts |= track.verdicts
-
     facts.sort(key=lambda f: (text(f.key), instant(f.start), f.canonical, f.given))
+    return facts, verdicts
+
+
+def _learned(c: Claim) -> datetime:
+    return instant(c.observed_at or c.at)
+
+
+def _correct(claims: list[Claim], corrections: list[Claim], schema: Schema):
+    """Decide which claims the corrections take back.
+
+    Anyone can take back their own word. Taking back other people's needs the
+    quorum. Either way only what was claimed before the correction is affected,
+    so fresh evidence can put a struck fact back on record.
+    """
+    facts, _ = _fold(claims, schema)
+    aimed: dict[Fact, list[Claim]] = defaultdict(list)
+    verdicts: dict[str, Kind] = {}
+    for c in corrections:
+        target = next((f for f in facts if text(f.key) == text(c.key) and f.given == c.given
+                       and f.canonical == schema.canonical(c.key, c.value) and f.held_at(c.at)), None)
+        if target is None:
+            verdicts[c.id] = Kind.UNMATCHED
+        else:
+            aimed[target].append(c)
+
+    void: set[str] = set()
+    struck: list[Struck] = []
+    doubts: list[tuple[Claim, str]] = []
+    for fact, against in aimed.items():
+        said = [c for c in claims if not c.ended and text(c.key) == text(fact.key) and c.given == fact.given
+                and schema.canonical(c.key, c.value) == fact.canonical and fact.held_at(c.at)]
+        last_said = {}
+        for c in said:
+            who = text(c.observer)
+            last_said[who] = max(last_said.get(who, _learned(c)), _learned(c))
+        strikers: dict[str, Claim] = {}
+        for c in sorted(against, key=lambda c: (_learned(c), c.id)):
+            who = text(c.observer)
+            if who not in last_said or _learned(c) >= last_said[who]:
+                strikers[who] = c  # their latest word is that it was never true
+        votes = sorted(strikers.values(), key=lambda c: (_learned(c), c.id))
+        quorum = schema.attribute(fact.key).quorum
+        settled = votes[quorum - 1] if len(votes) >= quorum else None
+
+        gone = {c.id for c in said if
+                (settled and _learned(c) <= _learned(settled))
+                or (text(c.observer) in strikers and _learned(c) <= _learned(strikers[text(c.observer)]))}
+        void |= gone
+        for c in against:
+            own = any(x.id in gone and text(x.observer) == text(c.observer) for x in said)
+            verdicts[c.id] = Kind.CORRECTION if settled or own else Kind.PENDING
+        if len(gone) == len(said):
+            struck.append(Struck(
+                fact.key, fact.value, fact.start, fact.end, fact.given, fact.observers,
+                tuple(sorted({c.observer for c in votes})),
+                (settled or votes[-1]).observed_at or (settled or votes[-1]).at))
+        elif not settled:
+            doubts += [(c, fact.canonical) for c in votes]
+    verdicts |= {i: Kind.STRUCK for i in void}
+    struck.sort(key=lambda x: (text(x.key), instant(x.start), x.value, x.given))
+    return void, tuple(struck), doubts, verdicts
+
+
+def reconcile(claims: Iterable[Claim], schema: Schema) -> Timeline:
+    """Fold every claim about one entity into its timeline."""
+    unique = {c.id: c for c in claims}
+    ordered = [c for _, c in sorted(unique.items(), key=lambda kv: (instant(kv[1].at), kv[0]))]
+    if len({text(c.entity) for c in ordered}) > 1:
+        raise ValueError("reconcile takes claims about one entity at a time")
+    entity = min((c.entity for c in ordered), default="")
+
+    stated = [c for c in ordered if not c.never]
+    corrections = [c for c in ordered if c.never]
+    struck: tuple[Struck, ...] = ()
+    doubts: list[tuple[Claim, str]] = []
+    outcome: dict[str, Kind] = {}
+    if corrections:
+        void, struck, doubts, outcome = _correct(stated, corrections, schema)
+        stated = [c for c in stated if c.id not in void]
+    facts, verdicts = _fold(stated, schema)
+    verdicts |= outcome
+    if doubts:
+        facts = [replace(f, doubted_by=tuple(sorted({
+            c.observer for c, canonical in doubts if text(c.key) == text(f.key)
+            and c.given == f.given and canonical == f.canonical and f.held_at(c.at)}))) for f in facts]
+
     current: dict[tuple[str, Given], int] = defaultdict(int)
     for f in facts:
         if f.end is None:
             current[f.key, f.given] += 1
     undeclared = sorted({k for (k, _), n in current.items() if n > 1 and not schema.declared(k)})
-    entity = min((c.entity for c in ordered), default="")
-    return Timeline(entity, tuple(facts), verdicts, tuple(undeclared))
+    return Timeline(entity, tuple(facts), verdicts, tuple(undeclared), struck)
