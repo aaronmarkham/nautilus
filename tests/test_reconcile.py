@@ -281,3 +281,13 @@ def test_a_single_source_never_sinks_anything_under_the_default(claims):
     alone = [c(x.value, x.at, x.key, "solo", ended=x.ended) for x in claims]
     assert all(f.end is None or f.closed_by == "withdrawn"
                for f in reconcile(alone, TWO).facts)
+
+
+@settings(max_examples=400, deadline=None)
+@given(claim_lists, st.sampled_from([TWO, EVERGREEN]))
+def test_endings_are_backed_by_two_observers_since_the_fact_opened(claims, rules):
+    for f in reconcile(claims, rules).facts:
+        if f.closed_by == "ended":
+            assert len({x.observer for x in claims if x.ended and x.key == f.key
+                        and rules.canonical(x.key, x.value) == f.canonical
+                        and instant(f.start) <= instant(x.at) <= instant(f.end)}) >= 2

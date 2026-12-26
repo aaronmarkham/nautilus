@@ -20,6 +20,8 @@ def instant(when: str) -> datetime:
 
     ``1850`` means the start of 1850, so it equals ``1850-01-01``.
     """
+    if not isinstance(when, str):
+        raise ValueError(f"a time must be text such as '1850' or '2024-03-01', got {when!r}")
     raw = when.strip()
     if _YEAR.fullmatch(raw):
         raw += "-01-01"
@@ -30,7 +32,10 @@ def instant(when: str) -> datetime:
     parsed = datetime.fromisoformat(raw)
     if parsed.tzinfo is None:
         return parsed.replace(tzinfo=timezone.utc)
-    return parsed.astimezone(timezone.utc)
+    try:
+        return parsed.astimezone(timezone.utc)
+    except OverflowError:
+        raise ValueError(f"{when!r} is outside the years that can be stored") from None
 
 
 def now() -> str:
@@ -63,6 +68,10 @@ class Claim:
         for name in ("entity", "key", "value", "observer"):
             if not isinstance(getattr(self, name), str) or not text(getattr(self, name)):
                 raise ValueError(f"claim needs a non-empty string {name!r}")
+        if not isinstance(self.ended, bool):
+            raise ValueError(f"'ended' must be true or false, got {self.ended!r}")
+        if self.source is not None and not isinstance(self.source, str):
+            raise ValueError(f"'source' must be text, got {self.source!r}")
         instant(self.at)
         if self.observed_at is not None:
             instant(self.observed_at)
