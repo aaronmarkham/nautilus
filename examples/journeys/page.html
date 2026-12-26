@@ -1,5 +1,5 @@
 <title>Nautilus Journeys</title>
-<meta name="claude:search" content="An interactive explainer of layered memory. Pick one of ten how-to jobs traced through AWS documentation, step through it, and watch a nautilus shell grow a chamber each time something stops being true. Ask about an earlier step to see chambers light up as a counter shows the cost. Then change how many readings must agree, and whether an old sighting counts, before a fact is replaced. Pale grey page, serif title, violet and amber shell, disputed facts glowing on its wall.">
+<meta name="claude:search" content="An interactive explainer of layered memory. One of ten how-to jobs traced through AWS documentation plays itself out while a nautilus shell grows a chamber each time something stops being true. Ask about an earlier step to see chambers light up as a counter shows the cost. Then change how many readings must agree, and whether an old sighting counts, before a fact is replaced. Pale grey page, serif title, violet and amber shell, disputed facts glowing on its wall.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
 <style>
@@ -20,11 +20,12 @@ p{margin:0 0 14px;max-width:66ch}a{color:var(--now)}
 .alt{background:var(--card)}
 .tool{display:grid;gap:clamp(18px,3vw,40px);margin-top:20px}
 @media(min-width:680px){.tool{grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);align-items:start}}
-#shell,#mini{display:block;width:100%;max-width:560px;margin:0 auto;height:auto;overflow:visible}#mini{max-width:340px;margin-block:14px 8px}#mini path{cursor:default!important}
+#shell,#mini{display:block;width:100%;max-width:560px;margin:0 auto;height:auto;overflow:visible}#mini{max-width:430px;margin-block:14px 8px}#mini path{cursor:default!important}
 #shell path,#mini path{stroke:var(--wall);stroke-width:1.5;stroke-linejoin:round;vector-effect:non-scaling-stroke}
 svg .rest{fill:none;opacity:.35}svg .c{fill:var(--pearl);cursor:pointer}svg .body{fill:var(--now);cursor:pointer}
 #shell .read{fill:var(--dug)}#shell .at{stroke:var(--ink);stroke-width:3}
-.dot{fill:var(--pearl);stroke:var(--now);stroke-width:2.5;cursor:pointer}.dot.goal{stroke-width:4}.dot.later{opacity:.25}.dot.on{fill:var(--dug);stroke:var(--ink)}.dot.hot{fill:var(--dug);stroke:var(--wall)}
+.dot{fill:var(--pearl);stroke:var(--now);stroke-width:2.5;cursor:pointer}.dot.goal{stroke-width:4}.dot.later{opacity:.25}.dot.on{fill:var(--dug);stroke:var(--ink);stroke-width:4}
+.voter{fill:var(--ink)}.voter.no{fill:transparent;stroke:var(--soft);stroke-width:2;stroke-dasharray:4 4}#mini .num{fill:var(--bg);font:600 19px "IBM Plex Sans",sans-serif}#mini .num.no{fill:var(--soft)}#mini .tally{fill:var(--ink);font:600 21px "IBM Plex Sans",sans-serif}#mini .gone{fill:var(--ink)}#shell .tag{font-size:25px}.dot.hot{fill:var(--dug);stroke:var(--wall)}
 .glow{fill:var(--dug);opacity:.45;transform-box:fill-box;transform-origin:center;animation:glow 1.6s ease-in-out infinite alternate}@keyframes glow{from{transform:scale(.7);opacity:.6}to{transform:scale(1.25);opacity:.2}}@media(prefers-reduced-motion:reduce){.glow{animation:none}}
 svg text{fill:var(--on-now);font-family:"Instrument Serif",Georgia,serif;text-anchor:middle;pointer-events:none}
 label{display:block;font-weight:500;color:var(--ink)}
@@ -36,6 +37,9 @@ button:disabled{opacity:.4;cursor:default}
 input[type=range]{width:100%;height:44px;margin:0;accent-color:var(--now);cursor:pointer}
 #ask{accent-color:var(--dug)}
 .row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center}
+.play{display:flex;gap:10px;margin:6px 0 4px}#shell{margin-top:10px}#run{background:var(--now);border-color:var(--now);color:var(--on-now);font-weight:600;min-width:8.5em}
+.flow{margin:10px 0 0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;font-size:15px;min-height:7.6em;align-content:start}.flow dt{font-weight:600;color:var(--ink)}.flow dd{margin:0;overflow-wrap:anywhere}
+#cost{margin:0 0 14px}#cost b{color:var(--ink)}
 .event{min-height:4.7em;font-size:17px;color:var(--ink);margin:6px 0 0}
 .panel{border-top:3px solid var(--now);padding-top:12px}.panel.deep{border-color:var(--dug)}
 .panel .big{font-size:27px;line-height:1.15;margin:0 0 4px}
@@ -49,24 +53,27 @@ input[type=range]{width:100%;height:44px;margin:0;accent-color:var(--now);cursor
 .cells .flag{background:transparent;border:2px dashed var(--soft);color:var(--ink)}.cells .odd{background:var(--odd);color:light-dark(#fff,#12181B)}
 .cells button[aria-pressed=true]{outline:3px solid var(--ink);outline-offset:1px}
 .split{display:grid;gap:clamp(20px,3vw,44px)}@media(min-width:760px){.split{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr)}}
-.reads{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}.reads button{padding:8px;text-align:left;border-color:var(--rule)}.reads button[aria-pressed=true]{background:transparent;color:var(--ink);border:2px solid var(--ink);padding:7px}
+.reads{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}.reads button{padding:8px;text-align:left;border-color:var(--rule)}.reads button[aria-pressed=true]{background:var(--now);color:var(--on-now);border-color:var(--now)}.reads button[aria-pressed=true] small{color:inherit}
 .reads small,.soft{display:block;font-size:14px;color:var(--soft)}
 .notes{columns:2 320px;column-gap:44px}.notes p{break-inside:avoid}.notes b{color:var(--ink)}
 </style>
 <main>
 <div class="band"><div class="in">
 <h1>Deep in the docs, the goal is still on the surface</h1>
-<p>You set out to do one job. The page needs something first, so you open another, and that one needs something too. Step through a real one. Whatever is still true stays in the outer chamber, however old it is. Each time something stops being true, the shell seals off a new wall. Ask about an earlier step and watch what the answer costs.</p>
+<p>You set out to do one job. The page needs something first, so you open another, and that one needs something too. Watch a real one play out. Whatever is still true stays in the outer chamber, however old it is. Each time something stops being true, the shell seals off a new wall. Ask about an earlier step and watch what the answer costs.</p>
 <label for="job">The job</label><select id="job"></select>
 <div class="tool">
 <div>
-<svg id="shell" role="img" aria-labelledby="shell-d"></svg><p id="shell-d" class="soft" style="margin:8px auto 0;text-align:center"></p>
-<label for="step" id="step-l" style="margin-top:14px">Step</label>
+<label for="step" id="step-l">Step</label>
+<div class="play"><button id="run"></button><button id="fast" aria-pressed="false">Faster</button></div>
 <div class="row"><button id="back" aria-label="Previous step">&larr;</button><input type="range" id="step" min="1" value="1"><button id="next" aria-label="Next step">&rarr;</button></div>
+<svg id="shell" role="img" aria-labelledby="shell-d"></svg><p id="shell-d" class="soft" style="margin:8px auto 0;text-align:center"></p>
 <p class="event" id="event" aria-live="polite"></p>
+<dl class="flow" id="flow"></dl>
 </div>
 <div>
 <label for="ask" id="ask-l">Ask about an earlier step</label><input type="range" id="ask" min="1" value="1">
+<p class="soft" id="cost"><b>A read</b> is one chamber opened to find the answer. The surface is one read, and each wall you dig past adds one. So the cost depends on how much has changed since, not on how long ago it was.</p>
 <div class="panel" id="panel"></div>
 </div>
 </div>
@@ -77,8 +84,9 @@ input[type=range]{width:100%;height:44px;margin:0;accent-color:var(--now);cursor
 <div class="split"><div>
 <label id="q-l">Observers who must agree before a fact sinks</label>
 <div class="seg" role="group" aria-labelledby="q-l" id="quorum"></div>
-<label id="f-l">Does the first sighting still count as a vote?</label>
-<div class="seg" role="group" aria-labelledby="f-l" id="fresh"><button data-f="fresh">Yes, it's fresh</button><button data-f="stale">No, it's stale</button></div>
+<label id="f-l">Is the first sighting still fresh?</label>
+<p class="soft" style="margin:2px 0 0">A fresh sighting gets a vote. A stale one doesn't, so old news can't outvote a real change.</p>
+<div class="seg" role="group" aria-labelledby="f-l" id="fresh"><button data-f="fresh">Fresh, it votes</button><button data-f="stale">Stale, it doesn't</button></div>
 <p class="big" id="r-out" style="font-size:25px;line-height:1.2" aria-live="polite"></p>
 <div class="cells" id="cells"></div>
 <p class="soft" style="margin-top:10px">Each square is one disagreement. Solid: settled on what most readings said. Red: settled on the odd one out. Dashed: both answers kept, flagged.</p>
@@ -114,14 +122,15 @@ const cell=(a,b)=>`M${arc(a,b)}${wall(b,false)}L${arc(b,a,360)}${a?wall(a,true):
 $('shell').setAttribute('viewBox',`${Math.min(...x)-m} ${Math.min(...y)-m} ${Math.max(...x)-Math.min(...x)+2*m} ${Math.max(...y)-Math.min(...y)+2*m}`)}
 
 const spot=(a,k)=>at(a,R(a+360)+(R(a)-R(a+360))*k);
-function shell(n,read,sel,inside,cls=''){
- const end=BODY+n*EACH;let h=`<path class="rest" d="M${arc(end,Math.max(end+30,1000))}"/>`;
- for(let i=0;i<n;i++)h+=`<path class="c${i<read?' read':''}${i+1===sel?' at':''}" data-d="${i+1}" d="${cell(BODY+i*EACH,BODY+(i+1)*EACH)}"/>`;
- return h+`<path class="body ${cls}" data-d="0" d="${cell(0,BODY)}"/>${inside}`;
+/* g runs 0 to 1 while the newest wall slides into place */
+function shell(n,read,sel,inside,g=1,each=EACH){
+ const end=BODY+Math.max(0,n-1+g)*each;let h=`<path class="rest" d="M${arc(end,Math.max(end+30,1000))}"/>`;
+ for(let i=0;i<n;i++){const a=i?BODY+(i-1+g)*each:BODY,b=BODY+(i+g)*each;if(b-a>.6)h+=`<path class="c${i<read?' read':''}${i+1===sel?' at':''}" d="${cell(a,b)}"/>`}
+ return h+`<path class="body" d="${cell(0,BODY)}"/>${inside}`;
 }
 const calm=matchMedia('(prefers-reduced-motion:reduce)');
 /* ask: the earlier step being asked about. sealed: a chamber tapped on its own. lit: chambers read so far, which counts up to the target. */
-let J,step,ask,sealed=0,lit=0,timer,tapped=null;
+let J,step=1,ask,sealed=0,lit=0,timer,tapped=null,g=1,raf,playing=0,fast=false,spots=[];
 const held=t=>J.facts.filter(f=>f[2]<=t&&(f[3]===null||f[3]>t));
 const chambers=()=>{const m=new Map;for(const f of J.facts)if(f[3]!==null&&f[3]<=step){if(!m.has(f[3]))m.set(f[3],[]);m.get(f[3]).push(f)}return[...m].sort((a,b)=>b[0]-a[0])};
 const say=()=>{const e=J.steps[step-1],p=esc(J.pages[e.page].title),w=esc(e.what);return{
@@ -131,43 +140,64 @@ const need=v=>{const i=v.lastIndexOf(' · ');return`<li>${esc(v.slice(0,i))}<sma
 const group=(fs,k,h,f=x=>`<li>${esc(x)}</li>`)=>{const m=fs.filter(x=>x[0]===k);return m.length?`<h3>${h}${m.length>1?` (${m.length})`:''}</h3><ul>${m.map(x=>f(x[1])).join('')}</ul>`:''};
 const KIND={goal:'The goal',reading:'Reading','open page':'Page open',need:'Still needed'};
 
+const brief=v=>{const t=v.split(' · ')[0];return t.length>90?t.slice(0,88).trimEnd()+'…':t};
+const NEWS={goal:['the goal','the goal'],reading:['now reading','no longer reading'],'open page':['page open','page closed'],need:['needed','sorted']};
+const news=(fs,i)=>fs.length?fs.map(f=>`${NEWS[f[0]][i]}: ${esc(brief(f[1]))}`).join('<br>'):'nothing';
+
 function picture(){
- const open=held(step),L=chambers(),past=ask<step,rim=open.map((f,i)=>{
-  const a=open.length>1?BODY-7-i*(BODY-14)/(open.length-1):BODY-7,[x,y]=at(a),g=f[0]==='goal';
-  return`<circle class="dot${g?' goal':''}${past&&f[2]>ask?' later':''}${tapped===f?' on':''}" data-f="${J.facts.indexOf(f)}" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${g?11:6}"/>`}).join('');
- const c=spot(48,.47),big=past||sealed?lit+1:open.length,small=past||sealed?(lit?'reads':'read'):'still true';
- $('shell').innerHTML=shell(L.length,lit,sealed,`<text x="${c[0]}" y="${c[1]}" font-size="74">${big}</text><text x="${c[0]}" y="${c[1]+30}" font-size="27">${small}</text>${rim}`);
+ const open=held(step),L=chambers(),past=ask<step,rest=open.filter(f=>f[0]!=='goal');
+ spots=open.map(f=>{const i=rest.indexOf(f),a=i<0?3:rest.length>1?BODY-6-i*(BODY-26)/(rest.length-1):60;return{f,a,p:at(a)}});
+ const rim=spots.map(({f,p:[x,y]})=>`<circle class="dot${f[0]==='goal'?' goal':''}${past&&f[2]>ask?' later':''}${tapped===f?' on':''}" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${(f[0]==='goal'?13:6)+(tapped===f?5:0)}"/>`).join('');
+ const c=spot(52,.44),t=spot(15,.62),big=past||sealed?lit+1:open.length,small=past||sealed?(lit?'reads':'read'):'still true';
+ $('shell').innerHTML=shell(L.length,lit,sealed,`<text x="${c[0]}" y="${c[1]}" font-size="74">${big}</text><text x="${c[0]}" y="${c[1]+30}" font-size="27">${small}</text><text class="tag" x="${t[0]}" y="${t[1]+6}">goal</text>${rim}`,g);
 }
+function slide(ms){g=0;cancelAnimationFrame(raf);const t0=performance.now(),f=t=>{g=Math.min(1,Math.max(0,(t-t0)/ms));picture();if(g<1)raf=requestAnimationFrame(f)};raf=requestAnimationFrame(f)}
 function run(target){
  clearInterval(timer);if(calm.matches||Math.abs(target-lit)<1){lit=target;picture();return}
  picture();timer=setInterval(()=>{lit+=Math.sign(target-lit);picture();if(lit===target)clearInterval(timer)},Math.max(18,Math.min(70,700/Math.abs(target-lit))));
 }
 function draw(){
  const open=held(step),L=chambers(),past=ask<step,deep=L.filter(l=>l[0]>ask).length;
- $('step').value=step;$('ask').max=step;$('ask').value=ask;$('ask').disabled=step===1;
+ $('step').value=step;$('ask').max=step;$('ask').value=ask;$('ask').disabled=step===1;const came=J.facts.filter(f=>f[2]===step),went=J.facts.filter(f=>f[3]===step);
+ $('flow').innerHTML=`<dt>Came in</dt><dd>${news(came,0)}</dd><dt>Sealed off</dt><dd>${news(went,1)}</dd><dt>Still true</dt><dd>${open.length}${step>1?` (${held(step-1).length} + ${came.length} − ${went.length})`:''}</dd>`;
  $('back').disabled=step===1;$('next').disabled=step===J.steps.length;
  $('step-l').textContent=`Now: step ${step} of ${J.steps.length}`;$('event').innerHTML=say();
  $('ask-l').textContent=past?`What was true at step ${ask}?`:step===1?'Nothing to look back on yet':'Ask about an earlier step. Slide left.';
  const P=$('panel');P.className='panel'+(past||sealed?' deep':'');
  const list=fs=>`<div class="list" tabindex="0" role="region" aria-label="What was true">${group(fs,'reading',past?'You were reading':'Reading now')}${group(fs,'open page',past?'Pages open':'Pages still open')}${group(fs,'need',past?'Not sorted then':'Still not sorted',need)}</div>`;
- if(sealed){const[t,f]=L[sealed-1];
-  P.innerHTML=`<p class="big">Sealed off at step ${t}</p><p class="soft">${sealed===1?'The newest wall':`Behind ${s1(sealed-1,'newer chamber')}`}, so it takes ${sealed+1} reads to reach.</p><div class="list" tabindex="0" role="region" aria-label="What this chamber holds">${group(f,'reading','You were reading')}${group(f,'open page','Page closed')}${group(f,'need','Sorted',need)}</div>`}
+ if(tapped){const[k,v,from]=tapped,i=v.lastIndexOf(' · ');P.className='panel';
+  P.innerHTML=`<p class="big">${{goal:'The goal',reading:'Where you are now','open page':'A page still open',need:'Something still needed'}[k]}</p><p class="goal">${esc(i<0?v:v.slice(0,i))}</p>${i<0?'':`<p>Needed by <b>${esc(v.slice(i+3))}</b>.</p>`}<p>Noted at step ${from}, and true ever since${step>from?`: ${s1(step-from,'step')} so far`:''}. That's why it's on the outer wall, where one read finds it.</p><button id="all">Show everything still true</button>`}
+ else if(sealed){const[t,f]=L[sealed-1];
+  P.innerHTML=`<p class="big">Sealed off at step ${t}</p><p class="soft">${sealed===1?'The newest wall':`Behind ${s1(sealed-1,'newer chamber')}`}, so it takes ${sealed+1} reads to reach: the surface, then ${sealed===1?'this chamber':`${sealed} chambers`}.</p><div class="list" tabindex="0" role="region" aria-label="What this chamber holds">${group(f,'reading','You were reading')}${group(f,'open page','Page closed')}${group(f,'need','Sorted',need)}</div>`}
  else{const fs=held(ask),still=fs.filter(f=>open.includes(f)).length,dug=fs.length-still;
   P.innerHTML=`<p class="big">${past?`At step ${ask}, ${s1(fs.length,'thing')} ${fs.length===1?'was':'were'} true`:'Still true right now'}</p>${past?`<p class="goal">${still} ${still===1?'is':'are'} still true, so the first read found ${still===1?'it':'them'}. ${dug?`The other ${dug} took ${s1(deep,'more read')}.`:deep?`It took ${s1(deep,'more read')} to be sure nothing else was.`:'No digging needed.'}</p>`:`<p class="goal">${esc(open.find(f=>f[0]==='goal')[1])}</p><p class="soft">The goal, noted at step 1${step>1?`, ${s1(step-1,'step')} ago`:''}</p>`}${list(fs)}`}
- $('shell-d').textContent=tapped?`${KIND[tapped[0]]}, noted at step ${tapped[2]}: ${tapped[1].split(' · ')[0]}`:`${s1(J.claims_by_step[step-1],'note')} so far. Dots on the outer wall are still true, oldest first from the newest seal. The big one is the goal.`;
+ $('shell-d').textContent=`${s1(J.claims_by_step[step-1],'note')} so far. Each dot is something still true, oldest on the left. The goal leads at the mouth. Tap a dot or a chamber.`;
  run(sealed||(past?deep:0));
 }
-function go(t){step=t;ask=t;sealed=0;lit=0;tapped=null;draw()}
-function pick(i){J=D.journeys[i];$('step').max=J.steps.length;let best=0,t0=1;for(let t=1;t<=J.steps.length;t++){const n=held(t).filter(f=>f[0]==='open page').length;if(n>=best){best=n;t0=t}}go(t0)}
+function go(t){const grew=t===step+1&&J.facts.some(f=>f[3]===t);step=t;ask=t;sealed=0;lit=0;tapped=null;cancelAnimationFrame(raf);g=1;draw();if(grew&&!calm.matches)slide(playing?Math.min(320,pace()*.7):320)}
+const pace=()=>Math.max(260,Math.min(1100,60000/J.steps.length))/(fast?3:1);
+function label(){$('run').textContent=playing?'Pause':step===J.steps.length?'Play again':'Play';$('event').setAttribute('aria-live',playing?'off':'polite')}
+function pause(){clearTimeout(playing);playing=0;label()}
+function play(){if(step===J.steps.length)go(1);const next=()=>{if(step>=J.steps.length){pause();return}go(step+1);playing=setTimeout(next,pace())};clearTimeout(playing);playing=setTimeout(next,pace());label()}
+const hand=f=>e=>{pause();f(e);label()};
+function pick(i){J=D.journeys[i];$('step').max=J.steps.length;step=0;go(1)}
 $('job').innerHTML=D.journeys.map((j,i)=>`<option value="${i}">${esc(j.service)}: ${esc(j.goal)}</option>`).join('');
-$('job').onchange=e=>pick(+e.target.value);
-$('step').oninput=e=>go(+e.target.value);$('back').onclick=()=>go(step-1);$('next').onclick=()=>go(step+1);
-$('ask').oninput=e=>{ask=+e.target.value;sealed=0;tapped=null;draw()};
-$('shell').onclick=e=>{const d=e.target.dataset;if(d.f!==undefined){const f=J.facts[+d.f];tapped=tapped===f?null:f;draw()}else if(d.d!==undefined){sealed=+d.d;ask=step;tapped=null;draw()}};
+$('job').onchange=e=>{pause();pick(+e.target.value);calm.matches?label():play()};
+$('run').onclick=()=>playing?pause():play();
+$('fast').onclick=()=>{fast=!fast;$('fast').setAttribute('aria-pressed',fast)};
+$('step').oninput=hand(e=>go(+e.target.value));$('back').onclick=hand(()=>go(step-1));$('next').onclick=hand(()=>go(step+1));
+$('ask').oninput=hand(e=>{ask=+e.target.value;sealed=0;tapped=null;draw()});
+$('panel').onclick=e=>{if(e.target.id==='all'){tapped=null;draw()}};
+$('shell').onclick=hand(e=>{
+ const svg=$('shell'),q=new DOMPoint(e.clientX,e.clientY).matrixTransform(svg.getScreenCTM().inverse());
+ const near=spots.map(s=>({s,d:Math.hypot(s.p[0]-q.x,s.p[1]-q.y)})).sort((a,b)=>a.d-b.d)[0];
+ const pin=Object.assign(svg.createSVGPoint(),{x:q.x,y:q.y}),hit=[...svg.querySelectorAll('.c')].findIndex(c=>c.isPointInFill(pin)),c=hit>=0?hit+1:svg.querySelector('.body').isPointInFill(pin)?0:null;
+ if(near&&near.d<(c?14:46)){tapped=near.s.f;sealed=0;ask=step;draw();return}
+ if(c===null)return;sealed=c;ask=step;tapped=null;draw()});
 
 /* readings */
 const X=D.readings.disputed,most=r=>r.said.find((s,i)=>r.said.indexOf(s)!==i),shape=r=>r.said[0]===r.said[1]?0:r.said[1]===r.said[2]?1:2;
-X.sort((a,b)=>shape(a)-shape(b));let q=2,cur=0,mode='fresh';
+X.sort((a,b)=>shape(a)-shape(b));let q=2,cur=X.findIndex(r=>shape(r)===1),mode='fresh';
 const fate=r=>{const o=r.outcomes[mode][q][2].surface;return o.length>1?'flag':o[0]===most(r)?'':'odd'};
 $('r-intro').textContent=`A model read each how-to page three times and noted where the steps for each thing you need are: on this page, on another page, or nowhere. All three readings found the same ${D.readings.found} things. On ${X.length} of them, one reading gave a different answer from the other two.`;
 {const n=X.filter(r=>shape(r)===0).length;$('aba').innerHTML=`<b>A lone new report is never dismissed.</b> In ${n} of the ${X.length}, the first two readings agree and the third differs. They stay flagged even with two votes against one, because the third could be the first to notice a real change.`}
@@ -180,24 +210,36 @@ function drawR(){
  $('cells').innerHTML=X.map((r,i)=>{const f=fate(r);return`<button data-i="${i}" class="${f}" aria-pressed="${i===cur}" aria-label="Disagreement ${i+1}, ${f==='flag'?'flagged':f?'odd one out won':'settled with the majority'}">${i+1}</button>`}).join('');
 const r=X[cur];
  $('item').innerHTML=`<p class="big">Where are the steps for this?</p><p class="goal">${esc(r.what)}</p><p class="soft"><a href="${esc(r.url)}">The ${esc(r.service)} page</a></p><svg id="mini" role="img" aria-labelledby="mini-d"></svg><p id="mini-d" class="goal" aria-live="polite"></p><div class="reads" id="reads">${r.said.map((s,i)=>`<button data-t="${i+1}"><small>Reading ${i+1}</small>${esc(s)}</button>`).join('')}</div><button id="play">Play the three readings</button>`;
- $('mini').setAttribute('viewBox',$('shell').getAttribute('viewBox'));drawT();
+ {const[x,y,w,h]=$('shell').getAttribute('viewBox').split(' ').map(Number);$('mini').setAttribute('viewBox',`${x} ${y-96} ${w} ${h+96}`)}drawT();
 }
-let upto=3,player;
-function drawT(){
- const r=X[cur],o=r.outcomes[mode][q][upto-1],now=r.said[upto-1];
+let upto=3,player,mraf;
+/* wide chambers here, so a sealed answer can be read */
+const WIDE=62,two=v=>{const i=v.lastIndexOf(' ');return i<0?[v]:[v.slice(0,i),v.slice(i+1)]};
+function votesAt(a,ids,counted,m){return ids.map((n,i)=>{const ok=counted.includes(n),[x,y]=at(a+(ids.length-1)*4.2-i*8.4,R(a)+32+(n===upto?(1-m)*70:0));return`<g opacity="${n===upto?m:1}"><circle class="voter${ok?'':' no'}" cx="${x}" cy="${y}" r="17"/><text class="num${ok?'':' no'}" x="${x}" y="${y+7}">${n}</text></g>`}).join('')}
+function frame(m){
+ const r=X[cur],o=r.outcomes[mode][q][upto-1],old=upto>1?r.outcomes[mode][q][upto-2].surface:[],was=v=>old.length>1&&old[0]===v?84:old.length>1?34:60;
+ const seals=o.buried.slice().sort((a,b)=>b[1]-a[1]),alone=o.surface.length<2;let h='';
+ o.surface.forEach((v,i)=>{const home=alone?60:[84,34][i],from=old.includes(v)?was(v):home,a=from+(home-from)*m,[x,y]=at(a),[tx,ty]=spot(a-2,.5),n=o.counted[v].length,top=at(a,R(a)+74);
+  h+=`${o.flagged?`<circle class="glow" cx="${x}" cy="${y}" r="26"/>`:''}<circle class="dot${o.flagged?' hot':' goal'}" cx="${x}" cy="${y}" r="12"/>${two(v).map((w,j,l)=>`<text x="${tx}" y="${ty+(j-(l.length-1)/2)*29+8}" font-size="29">${esc(w)}</text>`).join('')}${votesAt(a,o.backing[v],o.counted[v],m)}${upto>1&&(o.flagged||o.buried.length)?`<text class="tally" x="${top[0]}" y="${top[1]}">${n} of ${q} vote${q===1?'':'s'}</text>`:''}`});
+ seals.forEach(([v,t],i)=>{const now=t===upto,k=now?m:1,end=spot(BODY+(i+.5)*WIDE+5,.5),a0=was(v),st=spot(a0-2,.5),x=st[0]+(end[0]-st[0])*k,y=st[1]+(end[1]-st[1])*k,size=29+((i?18:23)-29)*k;
+  h+=two(v).map((w,j,l)=>`<text class="${k>.5?'gone':''}" x="${x}" y="${y+(j-(l.length-1)/2)*size+6}" font-size="${size}">${esc(w)}</text>`).join('')});
+ $('mini').innerHTML=shell(seals.length,0,0,h,seals.some(b=>b[1]===upto)?m:1,WIDE);
+}
+function drawT(move){
+ const r=X[cur],o=r.outcomes[mode][q][upto-1],now=r.said[upto-1],gone=o.buried.filter(b=>b[1]===upto).map(b=>`“${b[0]}”`).join(' and '),n=o.counted[now].length,other=o.surface.find(v=>v!==now),stale=other&&o.backing[other].length>o.counted[other].length||o.backing[now].length>n;
  for(const b of $('reads').children)b.setAttribute('aria-pressed',+b.dataset.t===upto);
- const facts=o.surface.map((v,i)=>{const[x,y]=at(o.surface.length>1?[82,34][i]:58),[tx,ty]=spot(o.surface.length>1?[72,32][i]:52,o.surface.length>1?[.66,.5][i]:.55);return`${o.flagged?`<circle class="glow" cx="${x}" cy="${y}" r="24"/>`:''}<circle class="dot${o.flagged?' hot':' goal'}" cx="${x}" cy="${y}" r="12"/><text x="${tx}" y="${ty}" font-size="27">${esc(v)}</text>`}).join('');
- const seals=[...new Set(o.buried.map(b=>b[1]))].sort((a,b)=>b-a);
- $('mini').innerHTML=shell(seals.length,0,0,facts);
- const gone=o.buried.filter(b=>b[1]===upto).map(b=>`"${b[0]}"`).join(' and ');
- $('mini-d').textContent=upto===1?`Reading 1 says "${now}". One observer is enough for something new.`:gone?`Reading ${upto} says "${now}", so ${gone} is sealed off.`:o.flagged?`Reading ${upto} says "${now}". Not enough agree yet, so both answers stay on the outer wall, flagged.`:`Reading ${upto} agrees. Nothing changes.`;
+ const votes=`${n} of ${q} vote${q===1?'':'s'}`;
+ $('mini-d').textContent=upto===1?`Reading 1 says “${now}”. One reading is enough for something new.`:gone?`Reading ${upto} says “${now}”. That makes ${votes}, so ${gone} is sealed off.`:o.flagged?`Reading ${upto} says “${now}”. `+(other&&o.counted[other].length>=q?`The other answer has more votes, but a new report is never dismissed on arrival. Both stay, flagged.`:`It has ${votes}, so both answers stay, flagged.`)+(stale?' A stale reading, shown hollow, doesn’t count.':''):`Reading ${upto} agrees, so “${now}” now has two readings behind it. Nothing to replace.`;
+ cancelAnimationFrame(mraf);if(!move||calm.matches){frame(1);return}
+ const t0=performance.now(),f=t=>{const m=Math.min(1,Math.max(0,(t-t0)/900));frame(1-(1-m)**3);if(m<1)mraf=requestAnimationFrame(f)};frame(0);mraf=requestAnimationFrame(f);
 }
-const stop=()=>clearInterval(player);
+const stop=()=>clearTimeout(player);
 $('item').onclick=e=>{const b=e.target.closest('button');if(!b)return;stop();
- if(b.dataset.t){upto=+b.dataset.t;drawT()}else{upto=1;drawT();player=setInterval(()=>{upto++;drawT();if(upto===3)stop()},1800)}};
+ if(b.dataset.t){upto=+b.dataset.t;drawT(true)}else{upto=1;drawT(true);const on=()=>{upto++;drawT(true);if(upto<3)player=setTimeout(on,3600)};player=setTimeout(on,2800)}};
 $('quorum').onclick=e=>{if(e.target.dataset.q){stop();q=+e.target.dataset.q;upto=3;drawR()}};
 $('fresh').onclick=e=>{if(e.target.dataset.f){stop();mode=e.target.dataset.f;upto=3;drawR()}};
 $('cells').onclick=e=>{if(e.target.dataset.i){stop();cur=+e.target.dataset.i;upto=3;drawR();$('cells').children[cur].focus()}};
-pick(0);drawR();
+pick(0);drawR();label();
+if(!calm.matches){const eye=new IntersectionObserver(e=>{if(e.some(x=>x.isIntersecting)){eye.disconnect();if(step===1&&!playing)play()}},{threshold:.6});eye.observe($('shell'))}
 })()}
 </script>
