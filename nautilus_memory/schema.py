@@ -8,7 +8,9 @@ Two declarations matter:
   observers say it ended. ``quorum`` is how many distinct observers must agree
   before anything sinks; set it to 1 when there is only one source.
   Well-supported facts take more: a challenge must also exceed ``resistance``,
-  a share of the observers who back the fact and are still fresh. ``fresh_for`` is how long a sighting stays good: some days, or ``evergreen``.
+  a share of the observers who back the fact and are still fresh.
+  ``bare_denial`` is what "that's not true" counts for when it comes with no
+  source. ``fresh_for`` is how long a sighting stays good: some days, or ``evergreen``.
   After that the fact is due a check, and the sighting no longer counts as a
   vote when a rival turns up later. Votes cast since the rival appeared always
   count, however slowly they come in. Undeclared attributes are ``many``: burying something
@@ -71,6 +73,9 @@ class Attribute:
 
     framings: int = 2        # different framings it must hold in to be core
     resistance: float = 0.5  # share of a fact's fresh backers a challenge must exceed
+    # What a denial with no source counts for, 0 to 1. Unset, it is half a vote,
+    # or a whole one where the quorum is 1 and a single source is trusted anyway.
+    bare_denial: float | None = None
 
     def __post_init__(self) -> None:
         if self.holds not in ("one", "many"):
@@ -81,6 +86,9 @@ class Attribute:
             )
         if type(self.resistance) not in (int, float) or not 0 <= self.resistance <= 100:
             raise ValueError(f"resistance must be a number from 0 to 100, got {self.resistance!r}")
+        if self.bare_denial is not None and (
+                type(self.bare_denial) not in (int, float) or not 0 <= self.bare_denial <= 1):
+            raise ValueError(f"bare_denial must be a number from 0 to 1, got {self.bare_denial!r}")
         if type(self.framings) is not int or self.framings < 1:
             raise ValueError(f"framings must be a whole number from 1, got {self.framings!r}")
         if type(self.quorum) is not int or self.quorum < 1:
@@ -94,6 +102,13 @@ class Attribute:
         """Votes it takes to sink a fact with this many fresh backers."""
         # Through str, so 0.29 means 29/100 and not the nearest binary float.
         return max(self.quorum, backers * Fraction(str(self.resistance)) // 1 + 1)
+
+    @property
+    def denial_weight(self) -> Fraction:
+        """What a denial with no source counts for."""
+        if self.bare_denial is None:
+            return Fraction(1) if self.quorum == 1 else Fraction(1, 2)
+        return Fraction(str(self.bare_denial))
 
     def fresh(self, seen: datetime, when: datetime) -> bool:
         """Is something seen then still good now, or does it need checking?"""
@@ -159,7 +174,7 @@ class Schema:
             "attributes": {
                 name: {"holds": a.holds, "normalize": a.normalize, "quorum": a.quorum,
                        "fresh_for": a.fresh_for, "framings": a.framings,
-                       "resistance": a.resistance}
+                       "resistance": a.resistance, "bare_denial": a.bare_denial}
                 for name, a in sorted(self.attributes.items())
             },
             "substitutions": [

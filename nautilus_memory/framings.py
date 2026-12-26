@@ -132,7 +132,7 @@ class Survey:
         return list(islice((g for g in every if g not in tried and not _ruled_out(g, self.nogoods)), limit))
 
     def claims(self, entity: str, at: str, observer: str,
-               known: Iterable[Fact] = ()) -> list[Claim]:
+               known: Iterable[Fact] = (), source: str | None = None) -> list[Claim]:
         """What to put on record, as one observer.
 
         A core fact is stated without conditions. Anything else is stated once
@@ -143,6 +143,9 @@ class Survey:
         Pass the facts already on the surface as ``known`` to also report the
         ones this survey looked for and did not find. Silence about something
         out of view reports nothing.
+
+        ``source`` names what the looks were taken at. Without it, anything the
+        survey reports as gone is a bare denial.
         """
         stated: dict[tuple[str, str, Given], str] = {}
         absent: dict[tuple[str, str, Given], str] = {}
@@ -157,9 +160,9 @@ class Survey:
                 for given in f.denied:
                     absent[text(f.key), f.canonical, given] = f.value
         names = {text(f.key): f.key for f in self.findings}
-        out = [Claim(entity, names[key], value, at, observer, given=given)
+        out = [Claim(entity, names[key], value, at, observer, given=given, source=source)
                for (key, _, given), value in stated.items()]
-        out += [Claim(entity, names[key], value, at, observer, ended=True, given=given)
+        out += [Claim(entity, names[key], value, at, observer, ended=True, given=given, source=source)
                 for (key, _, given), value in absent.items()]
 
         replaced = {(key, given) for key, _, given in stated
@@ -174,7 +177,8 @@ class Survey:
                       and _in_view(look, key, f.canonical, self.schema)}
             if (len(judges) >= (1 if f.given else self.schema.attribute(key).framings)
                     and _shared(judges) <= set(f.given)):
-                out.append(Claim(entity, f.key, f.value, at, observer, ended=True, given=f.given))
+                out.append(Claim(entity, f.key, f.value, at, observer, ended=True, given=f.given,
+                                 source=source))
         return out
 
     def _live(self) -> list[Look]:

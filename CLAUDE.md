@@ -13,7 +13,9 @@ Rules that must keep holding, each with a test:
 
 - `reconcile` depends only on the set of claims, never their order.
 - `as_of` through the layers equals replaying the ledger.
-- Nothing sinks without its quorum of distinct observers.
+- Nothing sinks without its quorum of distinct observers. Denials alone need that many
+  distinct sources, and people citing one source are one voice.
+- The vote weighing (`_votes`, `_against`) is a placeholder. Keep saying so in the docs.
 - Bump `RULES` in `reconcile.py` if the same claims would give different layers.
 
 Run `python -m pytest tests/`. Work in feature branches with PRs, not on main.
