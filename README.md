@@ -8,7 +8,7 @@ A nautilus builds a new chamber as it grows and seals the old ones behind it.
 They are still there, just behind a wall.
 
 Built on [spiritwriter](https://pypi.org/project/spiritwriter/). No LLM, no
-embeddings and no thresholds: the same claims always give the same layers.
+embeddings and no similarity scores: the same claims always give the same layers.
 
 ## Try it
 
@@ -29,6 +29,7 @@ shell.observe([
     Claim("Harrow", "has", "a river ford", at="1600", observer="survey"),
     Claim("Harrow", "population", "200", at="1720", observer="survey"),
     Claim("Harrow", "population", "5000", at="1890", observer="survey"),
+    Claim("Harrow", "population", "5,000", at="1890", observer="census"),
 ])
 
 print(shell.surface("Harrow").text())      # the ford and 5000: one read
@@ -47,6 +48,7 @@ gives each claim a verdict:
 | `event` | something opened, sank, or both | changes the layers |
 | `substitution` | the same fact after a declared swap, such as a rename | updates the wording |
 | `restatement` | the same fact again | adds an observer |
+| `pending` | would sink something, but too few observers agree yet | everything stays on the surface, flagged |
 | `contested` | observers disagree about the same moment | everything stays on the surface, flagged |
 | `unmatched` | something ended that was never recorded | none |
 
@@ -56,12 +58,36 @@ reading the past means walking the chain.
 
 ## When does a new fact push an old one down?
 
-Only when you have declared that it can. An attribute holds `one` value at a
+When you have declared that it can, and enough observers agree.
+
+**Declared.** An attribute holds `one` value at a
 time (population) or `many` (has a market, has a mill). A different value
 replaces the old one under `one`. Under `many`, things sink only when a claim
 says they `ended`. Undeclared attributes are `many`, because burying something
 true is the worse mistake, and `observe` reports the ones that hold several
 values so you can declare them.
+
+**Enough observers.** Each attribute has a `quorum`, two by default: that many
+distinct observers must back a replacement, or an ending, before anything sinks.
+A brand-new fact needs only one, since adding buries nothing. Until the quorum is
+met, both values sit on the surface, flagged. If an attribute has only one source,
+declare it with `quorum=1`, or nothing about it will ever sink.
+
+**Fresh enough.** `fresh_for` says how long a sighting stays good: a number of
+days (90 by default), or `"evergreen"`. When a new value is proposed, earlier
+sightings of the old one still count as votes for it while they are fresh.
+The rule asks whether the new value has enough votes, not which side has more, so two
+fresh reports do replace a fact that ten observers backed last month. Raise `quorum`
+where that is too easy. `shell.due(place)` lists facts nobody has confirmed within their window. They stay
+on the surface, since unconfirmed is not the same as untrue.
+
+```python
+Schema({
+    "founded":    Attribute("one", fresh_for="evergreen"),  # never needs rechecking
+    "population": Attribute("one", "number", fresh_for=365),
+    "open hours": Attribute("one", fresh_for=14),
+})
+```
 
 ## Command line
 
@@ -70,6 +96,7 @@ nautilus schema schema.json        # set the schema, rebuild all layers
 nautilus observe claims.jsonl      # one claim per line
 nautilus surface Harrow
 nautilus dig Harrow --depth 2
+nautilus due Harrow                # facts that need confirming again
 nautilus as-of Harrow 1850 --known-at 2025-06
 ```
 
@@ -79,8 +106,9 @@ The store is `~/.nautilus`, or set `NAUTILUS_STORE`.
 
 - **Extraction.** Claims arrive structured. Getting them out of prose is the
   error-prone step, and it belongs upstream.
-- **Weighing observers.** Each fact records who backs it (`Fact.agreement`), but
-  nothing acts on it yet. One later claim is enough to settle a dispute.
+- **Checking independence.** Observers are told apart by name only. Three copies of
+  one model under three names count as three, and will make the same mistake
+  together, so name observers by what makes them differ.
 - **Entity resolution.** Names match after case and spacing are folded. Use
   spiritwriter's `CanonicalRegistry` first if yours need more.
 

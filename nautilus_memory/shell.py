@@ -26,8 +26,8 @@ from typing import Any, Iterable, Iterator
 from spiritwriter.fabric.shard import AtomKind, DecayClass, MemoryShard, ShardAtom
 from spiritwriter.fabric.store import ShardStore
 
-from nautilus_memory.claims import Claim, claims_scope, instant
-from nautilus_memory.reconcile import Fact, Kind, Timeline, reconcile
+from nautilus_memory.claims import Claim, claims_scope, instant, now
+from nautilus_memory.reconcile import RULES, Fact, Kind, Timeline, reconcile
 from nautilus_memory.schema import Schema, text
 
 _REF = "surface/"
@@ -66,7 +66,7 @@ class Layer:
     below_sank: str | None      # so a dig knows when to stop without reading it
 
     def text(self) -> str:
-        head = f"{self.entity}, now" if self.depth == 0 else f"{self.entity}, until {self.sank}"
+        head = shown(f"{self.entity}, " + ("now" if self.depth == 0 else f"until {self.sank}"))
         return "\n".join([head] + [f"  {_describe(f)}" for f in self.facts])
 
 
@@ -78,10 +78,10 @@ class AsOf:
     reads: int                  # shards read to answer: the cost of the dig
 
     def text(self) -> str:
-        lines = [f"{self.entity}, as of {self.at}"]
+        lines = [shown(f"{self.entity}, as of {self.at}")]
         for f in self.facts:
             mark = "  [contested]" if f.contested_at(self.at) else ""
-            lines.append(f"  {f.key}: {f.value_at(self.at)}{mark}")
+            lines.append("  " + shown(f"{f.key}: {f.value_at(self.at)}") + mark)
         return "\n".join(lines)
 
 
@@ -94,9 +94,16 @@ class Leg:
     sank: tuple[Fact, ...]
 
 
+def shown(value: str) -> str:
+    """Escape what could forge a line, or hide one, in text output."""
+    return "".join(
+        ch if ch.isprintable() or ch in "\u200c\u200d" else ch.encode("unicode_escape").decode()
+        for ch in value)
+
+
 def _describe(f: Fact) -> str:
     span = f"since {f.start}" if f.end is None else f"{f.start} to {f.end}, {f.closed_by}"
-    return f"{f.key}: {f.value} ({span})" + ("  [contested]" if f.contested else "")
+    return shown(f"{f.key}: {f.value} ({span})") + ("  [contested]" if f.end is None and f.contested else "")
 
 
 def _digest(record: dict[str, Any]) -> str:
@@ -124,26 +131,37 @@ class Nautilus:
         self.store = ShardStore(self.root)
         self._schema_path = self.root / "nautilus-schema.json"
         if self._schema_path.exists():
-            saved = Schema.from_dict(json.loads(self._schema_path.read_text("utf-8")))
+            raw = json.loads(self._schema_path.read_text("utf-8"))
+            saved = Schema.from_dict(raw)
             if schema is not None and schema.to_dict() != saved.to_dict():
                 raise SchemaMismatch(
                     f"{self.root} was built with a different schema; open it without "
                     "one and call migrate(new_schema) to rebuild its layers")
             self.schema = saved
+            if raw.get("rules") != RULES:
+                self.migrate(saved)
         else:
             self.schema = schema or Schema()
             self._save_schema()
 
+    def _reload_schema(self) -> None:
+        """Pick up a migration made by another process since we opened."""
+        raw = json.loads(self._schema_path.read_text("utf-8"))
+        if raw.get("rules") != RULES:
+            raise SchemaMismatch(f"{self.root} is in use by another version of nautilus-memory")
+        self.schema = Schema.from_dict(raw)
+
     def _save_schema(self) -> None:
         fd, tmp = tempfile.mkstemp(dir=self.root, prefix="nautilus-schema.", suffix=".tmp")
         with os.fdopen(fd, "w", encoding="utf-8") as f:
-            json.dump(self.schema.to_dict(), f, indent=2, ensure_ascii=False)
+            json.dump({"rules": RULES, **self.schema.to_dict()}, f, indent=2, ensure_ascii=False)
         os.replace(tmp, self._schema_path)
 
     # ── writing ──────────────────────────────────────────────────────
 
     def observe(self, claims: Claim | Iterable[Claim]) -> Report:
         """Record claims, reconcile the places they touch, report verdicts."""
+        self._reload_schema()
         incoming = [c.stamped() for c in ([claims] if isinstance(claims, Claim) else claims)]
         by_entity: dict[str, list[Claim]] = defaultdict(list)
         for c in incoming:
@@ -245,6 +263,16 @@ class Nautilus:
         if not top:
             raise KeyError(entity)
         return self._read(top)
+
+    def due(self, entity: str, at: str | None = None) -> tuple[Fact, ...]:
+        """Facts on the surface nobody has confirmed within their window.
+
+        They stay on the surface: unconfirmed is not the same as untrue.
+        Evergreen facts are never due. One read.
+        """
+        when = instant(at or now())
+        return tuple(f for f in self.surface(entity).facts
+                     if not self.schema.attribute(f.key).fresh(instant(f.last_seen), when))
 
     def dig(self, entity: str, depth: int | None = None) -> Iterator[Layer]:
         """Yield layers from the surface down, reading each only when asked."""

@@ -4,8 +4,13 @@ Two declarations matter:
 
 * **Attributes.** ``one`` means a place holds a single value at a time
   (population), so a different value replaces the old one. ``many`` means
-  values accumulate (has a market, has a mill), so nothing sinks unless a
-  claim says it ended. Undeclared attributes are ``many``: burying something
+  values accumulate (has a market, has a mill), so nothing sinks unless
+  observers say it ended. ``quorum`` is how many distinct observers must agree
+  before anything sinks; set it to 1 when there is only one source.
+  ``fresh_for`` is how long a sighting stays good: some days, or ``evergreen``.
+  After that the fact is due a check, and the sighting no longer counts as a
+  vote when a rival turns up later. Votes cast since the rival appeared always
+  count, however slowly they come in. Undeclared attributes are ``many``: burying something
   true is the worse mistake, so sinking has to be opted into.
 * **Substitutions.** Known swaps (a rename, a version bump). If a declared
   swap turns the old value into the new one exactly, nothing happened.
@@ -16,16 +21,24 @@ from __future__ import annotations
 import re
 import unicodedata
 from dataclasses import dataclass, field
+from datetime import datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
+EVERGREEN = "evergreen"
+MAX_DAYS = 36_500
 _GROUPED = re.compile(r"[+-]?\d{1,3}(,\d{3})+(\.\d+)?")
 
 
 def text(value: str) -> str:
     """Fold case, Unicode form, whitespace and a trailing full stop."""
-    folded = unicodedata.normalize("NFKC", value).casefold()
-    return " ".join(folded.split()).rstrip(".").rstrip()
+    # Each step can expose work for the others ("noon. ." ends in a full stop
+    # again), so repeat until nothing changes. Addresses depend on it.
+    while True:
+        folded = " ".join(unicodedata.normalize("NFKC", value).casefold().split()).rstrip(". ")
+        if folded == value:
+            return folded
+        value = folded
 
 
 def number(value: str) -> str:
@@ -51,6 +64,8 @@ NORMALIZERS = {"text": text, "number": number}
 class Attribute:
     holds: str = "many"      # "one" value at a time, or "many"
     normalize: str = "text"  # a key of NORMALIZERS
+    quorum: int = 2          # distinct observers needed before a value sinks
+    fresh_for: int | str = 90  # days a sighting stays good, or "evergreen"
 
     def __post_init__(self) -> None:
         if self.holds not in ("one", "many"):
@@ -59,6 +74,16 @@ class Attribute:
             raise ValueError(
                 f"unknown normalizer {self.normalize!r}; use one of {sorted(NORMALIZERS)}"
             )
+        if type(self.quorum) is not int or self.quorum < 1:
+            raise ValueError(f"quorum must be a whole number from 1, got {self.quorum!r}")
+        if self.fresh_for != EVERGREEN and (
+                type(self.fresh_for) is not int or not 0 <= self.fresh_for <= MAX_DAYS):
+            raise ValueError(
+                f"fresh_for must be 0 to {MAX_DAYS} days or {EVERGREEN!r}, got {self.fresh_for!r}")
+
+    def fresh(self, seen: datetime, when: datetime) -> bool:
+        """Is something seen then still good now, or does it need checking?"""
+        return self.fresh_for == EVERGREEN or when - seen <= timedelta(days=self.fresh_for)
 
 
 @dataclass(frozen=True)
@@ -118,7 +143,8 @@ class Schema:
     def to_dict(self) -> dict[str, Any]:
         return {
             "attributes": {
-                name: {"holds": a.holds, "normalize": a.normalize}
+                name: {"holds": a.holds, "normalize": a.normalize, "quorum": a.quorum,
+                       "fresh_for": a.fresh_for}
                 for name, a in sorted(self.attributes.items())
             },
             "substitutions": [

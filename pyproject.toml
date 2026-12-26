@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "nautilus-memory"
-version = "0.1.0"
+version = "0.2.0"
 description = "Layered memory: what is still true stays on the surface, what was replaced sinks, and digging costs effort. Built on spiritwriter."
 readme = "README.md"
 license = {text = "Apache-2.0"}

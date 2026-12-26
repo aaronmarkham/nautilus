@@ -12,6 +12,7 @@ Rules that must keep holding, each with a test:
 
 - `reconcile` depends only on the set of claims, never their order.
 - `as_of` through the layers equals replaying the ledger.
-- Nothing sinks without a declared attribute, an `ended` claim, or agreement.
+- Nothing sinks without its quorum of distinct observers.
+- Bump `RULES` in `reconcile.py` if the same claims would give different layers.
 
 Run `python -m pytest tests/`. Work in feature branches with PRs, not on main.

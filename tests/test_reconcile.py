@@ -1,14 +1,24 @@
+from dataclasses import replace
 from itertools import permutations
 
 import pytest
 from hypothesis import given, settings, strategies as st
 
-from nautilus_memory import Attribute, Claim, Kind, Schema, Substitution, reconcile
+from nautilus_memory import (Attribute, Claim, Kind, Schema, Substitution, instant,
+                             reconcile)
 
-SCHEMA = Schema(
-    attributes={"population": Attribute("one", "number"), "has": Attribute("many")},
-    substitutions=(Substitution("Mill Lane", "Station Road"),),
-)
+
+def schema(quorum):
+    return Schema(
+        attributes={"population": Attribute("one", "number", quorum),
+                    "has": Attribute("many", quorum=quorum)},
+        substitutions=(Substitution("Mill Lane", "Station Road"),))
+
+
+SCHEMA = schema(1)
+TWO = schema(2)
+EVERGREEN = Schema({k: replace(a, fresh_for="evergreen") for k, a in TWO.attributes.items()},
+                   TWO.substitutions)
 
 
 def c(value, at, key="population", observer="a", **kw):
@@ -52,9 +62,9 @@ def test_restatement_does_not_reword_the_fact():
 
 
 def test_substitution_matches_whole_tokens_only():
-    schema = Schema(substitutions=(Substitution("1.2", "1.3"),))
-    assert schema.canonical("sdk", "v 1.2") == "v 1.3"
-    assert schema.canonical("sdk", "1.2.4 and 11.2") == "1.2.4 and 11.2"
+    versions = Schema(substitutions=(Substitution("1.2", "1.3"),))
+    assert versions.canonical("sdk", "v 1.2") == "v 1.3"
+    assert versions.canonical("sdk", "1.2.4 and 11.2") == "1.2.4 and 11.2"
 
 
 def test_disagreement_holds_everything_on_the_surface_until_settled():
@@ -124,22 +134,22 @@ claim_lists = st.lists(st.builds(
     c, st.sampled_from(["1", "2", "2.0", "x Mill Lane", "x Station Road"]),
     st.sampled_from(["1700", "1700-01-01", "1750", "1800", "1850"]),
     key=st.sampled_from(["population", "has", "other"]),
-    observer=st.sampled_from(["a", "b"]), ended=st.booleans()), max_size=12)
+    observer=st.sampled_from(["a", "b", "c"]), ended=st.booleans()), max_size=12)
 
 
 @settings(max_examples=300, deadline=None)
-@given(claim_lists, st.randoms())
-def test_reconcile_is_a_function_of_the_set_of_claims(claims, rng):
+@given(claim_lists, st.randoms(), st.sampled_from([SCHEMA, TWO, EVERGREEN]))
+def test_reconcile_is_a_function_of_the_set_of_claims(claims, rng, rules):
     shuffled = claims + claims[:2]
     rng.shuffle(shuffled)
-    assert reconcile(claims, SCHEMA) == reconcile(shuffled, SCHEMA)
+    assert reconcile(claims, rules) == reconcile(shuffled, rules)
 
 
 @settings(max_examples=300, deadline=None)
-@given(claim_lists)
-def test_one_value_at_a_time_unless_contested(claims):
+@given(claim_lists, st.sampled_from([SCHEMA, TWO, EVERGREEN]))
+def test_one_value_at_a_time_unless_contested(claims, rules):
     for when in ("1700", "1750", "1800", "1850"):
-        held = [f for f in reconcile(claims, SCHEMA).facts
+        held = [f for f in reconcile(claims, rules).facts
                 if f.key == "population" and f.held_at(when)]
         assert len(held) <= 1 or all(f.contested_at(when) for f in held)
 
@@ -148,3 +158,136 @@ def test_one_value_at_a_time_unless_contested(claims):
 def test_bad_claims_are_refused(bad):
     with pytest.raises(ValueError):
         Claim(**{**dict(entity="e", key="k", value="v", at="1800", observer="o"), **bad})
+
+
+# ── quorum ───────────────────────────────────────────────────────────
+
+
+def test_quorum_defaults_to_two():
+    assert Attribute().quorum == 2
+
+
+@pytest.mark.parametrize("bad", [0, -1, 1.5, True, "2"])
+def test_bad_quorum_is_refused(bad):
+    with pytest.raises(ValueError):
+        Attribute("one", quorum=bad)
+
+
+def test_one_observer_cannot_sink_a_fact():
+    timeline, kinds = run(c("200", "1720"), c("5000", "1890"), c("5000", "1891"), schema=TWO)
+    assert kinds == [Kind.EVENT, Kind.PENDING, Kind.RESTATEMENT]
+    assert all(f.end is None and f.contested for f in timeline.facts)
+    assert not timeline.facts[0].contested_at("1800")
+
+
+def test_a_second_observer_sinks_it():
+    timeline, kinds = run(c("200", "1720"), c("5000", "1890"),
+                          c("5,000", "1895", observer="b"), schema=TWO)
+    assert kinds[-1] is Kind.EVENT
+    assert spans(timeline) == [("200", "1720", "1895", "replaced"), ("5000", "1890", None, None)]
+    assert not timeline.facts[1].contested and timeline.facts[1].contested_at("1892")
+
+
+def test_agreeing_at_the_same_moment_needs_no_waiting():
+    timeline, kinds = run(c("200", "1720"), c("5000", "1890"),
+                          c("5000", "1890", observer="b"), schema=TWO)
+    assert sorted(kinds) == [Kind.EVENT, Kind.EVENT, Kind.RESTATEMENT]
+    assert timeline.facts[0].end == "1890"
+
+
+def test_an_observer_cannot_vote_twice_by_respelling_its_name():
+    timeline, _ = run(c("200", "1720"), c("5000", "1890", observer="Survey"),
+                      c("5000", "1895", observer=" survey"), schema=TWO)
+    assert timeline.facts[0].end is None
+
+
+def test_old_sightings_do_not_vote_on_a_new_change():
+    old = [c("200", "1720"), c("200", "1721", observer="b")]
+    timeline, _ = run(*old, c("5000", "1890", observer="x"), c("200", "1891"), schema=TWO)
+    assert all(f.end is None for f in timeline.facts)
+    timeline, _ = run(*old, c("5000", "1890", observer="x"), c("200", "1891"),
+                      c("200", "1892", observer="b"), schema=TWO)
+    assert [f.value for f in timeline.facts if f.end is None] == ["200"]
+
+
+def timed(fresh_for):
+    return Schema({"population": Attribute("one", "number", fresh_for=fresh_for)})
+
+
+@pytest.mark.parametrize("fresh_for, settled", [
+    (0, False), (30, False), (31, True), (90, True), ("evergreen", True)])
+def test_an_earlier_sighting_votes_only_while_fresh(fresh_for, settled):
+    timeline, _ = run(c("200", "2026-01-01"), c("5000", "2026-01-20", observer="b"),
+                      c("200", "2026-02-01", observer="x"), schema=timed(fresh_for))
+    held = [f.value for f in timeline.facts if f.end is None]
+    assert held == (["200"] if settled else ["200", "5000"])
+
+
+def test_a_lone_report_is_flagged_even_against_a_well_supported_fact():
+    timeline, kinds = run(c("200", "2026-01-01"), c("200", "2026-01-02", observer="b"),
+                          c("5000", "2026-01-03", observer="x"), schema=timed("evergreen"))
+    assert kinds[-1] is Kind.PENDING and all(f.end is None for f in timeline.facts)
+
+
+def test_votes_for_a_sunk_value_are_spent():
+    timeline, _ = run(
+        c("200", "2026-01-01"), c("200", "2026-01-02", observer="b"),
+        c("5000", "2026-01-03", observer="x"), c("5000", "2026-01-04", observer="y"),
+        c("200", "2026-01-05", observer="z"), schema=timed("evergreen"))
+    assert {f.value for f in timeline.facts if f.end is None} == {"200", "5000"}
+
+
+@pytest.mark.parametrize("bad", [-1, 1.5, True, "forever", None])
+def test_bad_freshness_is_refused(bad):
+    with pytest.raises(ValueError):
+        Attribute("one", fresh_for=bad)
+
+
+def test_changing_your_mind_withdraws_your_proposal():
+    timeline, _ = run(c("200", "1720"), c("5000", "1890", observer="b"),
+                      c("200", "1891", observer="b"), schema=TWO)
+    assert [(f.value, f.closed_by) for f in timeline.facts] == [
+        ("200", None), ("5000", "withdrawn")]
+    assert not timeline.facts[0].contested
+
+
+def test_ending_needs_the_quorum_too():
+    fort = c("a fort", "1720", "has")
+    one = c("a fort", "1810", "has", ended=True)
+    timeline, kinds = run(fort, one, schema=TWO)
+    assert kinds[-1] is Kind.PENDING
+    assert timeline.facts[0].end is None and timeline.facts[0].contested
+    timeline, _ = run(fort, one, c("a fort", "1820", "has", observer="b", ended=True), schema=TWO)
+    assert timeline.facts[0].end == "1820"
+    timeline, _ = run(fort, one, c("a fort", "1820", "has"), schema=TWO)
+    assert timeline.facts[0].end is None and not timeline.facts[0].contested
+
+
+@settings(max_examples=300, deadline=None)
+@given(claim_lists, st.sampled_from([TWO, EVERGREEN]))
+def test_two_observers_are_behind_everything_that_sinks(claims, rules):
+    """Checked from the claims alone, without trusting the fold."""
+    for f in reconcile(claims, rules).facts:
+        if f.end is None or f.closed_by == "withdrawn":
+            continue
+        said = {x.observer for x in claims if x.key == f.key and instant(x.at) <= instant(f.end)
+                and (x.ended == (TWO.canonical(x.key, x.value) == f.canonical))}
+        assert len(said) >= 2
+
+
+@settings(max_examples=200, deadline=None)
+@given(claim_lists)
+def test_a_single_source_never_sinks_anything_under_the_default(claims):
+    alone = [c(x.value, x.at, x.key, "solo", ended=x.ended) for x in claims]
+    assert all(f.end is None or f.closed_by == "withdrawn"
+               for f in reconcile(alone, TWO).facts)
+
+
+@settings(max_examples=400, deadline=None)
+@given(claim_lists, st.sampled_from([TWO, EVERGREEN]))
+def test_endings_are_backed_by_two_observers_since_the_fact_opened(claims, rules):
+    for f in reconcile(claims, rules).facts:
+        if f.closed_by == "ended":
+            assert len({x.observer for x in claims if x.ended and x.key == f.key
+                        and rules.canonical(x.key, x.value) == f.canonical
+                        and instant(f.start) <= instant(x.at) <= instant(f.end)}) >= 2

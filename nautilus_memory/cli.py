@@ -8,6 +8,7 @@ from pathlib import Path
 import click
 
 from nautilus_memory import Claim, Schema, Nautilus, demo
+from nautilus_memory.shell import shown
 
 DEFAULT_STORE = Path.home() / ".nautilus"
 
@@ -55,7 +56,7 @@ def observe(store, claims):
     for kind, n in sorted(report.counts.items()):
         click.echo(f"{kind}: {n}")
     for entity, key in report.undeclared:
-        click.echo(f"note: {entity} / {key} holds several values and is not in the schema")
+        click.echo(shown(f"note: {entity} / {key}") + " holds several values and is not in the schema")
 
 
 @main.command()
@@ -64,6 +65,19 @@ def observe(store, claims):
 def surface(store, entity):
     """Everything still true about ENTITY."""
     click.echo(Nautilus(store).surface(entity).text())
+
+
+@main.command()
+@click.argument("entity")
+@click.option("--at", help="Judge freshness as of this time instead of now.")
+@click.pass_obj
+def due(store, entity, at):
+    """What nobody has confirmed about ENTITY within its window."""
+    facts = Nautilus(store).due(entity, at)
+    for f in facts:
+        click.echo(shown(f"{f.key}: {f.value} (last seen {f.last_seen})"))
+    if not facts:
+        click.echo("nothing is due a check")
 
 
 @main.command()
