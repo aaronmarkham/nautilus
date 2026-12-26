@@ -137,7 +137,8 @@ class _Record:
     moved: list[float]     # chance that they changed since the stretch before
 
 
-def credibility(claims: Iterable[Claim], schema: Schema, remembers: int | str = REMEMBERS) -> Credibility:
+def credibility(claims: Iterable[Claim], schema: Schema, remembers: int | str = REMEMBERS,
+                reports: Iterable[Claim] = ()) -> Credibility:
     """Estimate how reliable observers are. Claims may be about many entities.
 
     ``remembers`` is how many days a track record lasts: after that long, about a
@@ -146,14 +147,20 @@ def credibility(claims: Iterable[Claim], schema: Schema, remembers: int | str = 
     An agent is scored under its own name across all its sessions, though each
     session still speaks as one voice. With signers in the schema, only trusted
     claims are read.
+
+    ``reports`` are read like claims, but have no say in which values mean the same.
     """
     if remembers != EVERGREEN and (type(remembers) is not int or remembers < 1):
         raise ValueError(f"remembers must be a number of days or {EVERGREEN!r}, got {remembers!r}")
     unique = {c.id: c for c in claims if schema.voice(c)[1]}
+    heard = {c.id: c for c in reports if schema.voice(c)[1]}
     places: dict[str, list[Claim]] = defaultdict(list)
     for c in unique.values():
         places[text(c.entity)].append(c)
     schemas = {place: linked(said, schema)[0] for place, said in places.items()}
+    unique |= heard
+    for c in heard.values():
+        schemas.setdefault(text(c.entity), schema)
     ordered = [unique[i] for i in sorted(unique) if not unique[i].same_as]
     names: dict[str, str] = {}
     for c in ordered:

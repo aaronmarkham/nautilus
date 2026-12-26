@@ -304,7 +304,7 @@ same thing, even months later, it has its second voice.
 Three agents who read the same post are one voice too, if they cite it.
 
 **The same thing in other words.** `"wording"` ignores what hardly ever matters: capitals, commas,
-closing punctuation, "the", and "don't" for "do not". Quotes and anything that looks like code count. Beyond that, nothing is merged on how alike it
+a closing full stop, "the", and "don't" for "do not". Quotes and anything that looks like code count. Beyond that, nothing is merged on how alike it
 looks: "retry limit is 3" and "retry limit is 5" are 94% the same text. `shell.similar("build")`
 suggests pairs and says what makes them doubtful. If two do mean the same, say so:
 

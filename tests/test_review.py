@@ -11,6 +11,7 @@ import pytest
 from click.testing import CliRunner
 from spiritwriter.fabric import emitter
 from spiritwriter.fabric.shard import generate_signing_keypair
+from spiritwriter.fabric.store import ShardStore
 
 from nautilus_memory import Attribute, Claim, Fact, Nautilus, Schema, Signer, credibility, reconcile, trust
 from nautilus_memory.cli import main
@@ -196,13 +197,14 @@ def test_what_people_call_it_does_not_depend_on_who_spoke_last():
     ("set x='' first", "set x= first"), ("5!", "5"), ("don't", "do"), ("a;b", "a b"), ("say `!x`", "say x"),
     ("use :q! to leave vim", "use :q to leave vim"), ("leave with :q!", "leave with :q"), ("git add .", "git add"),
     ('version: "3.10"', "version: 3.10"), ("== '200'", "== 200"), ("run cd build; make", "run cd build make"),
-    ("cd ..", "cd"), ("a.b, c", "a.b c")])
+    ("cd ..", "cd"), ("a.b, c", "a.b c"),
+    ("call save!", "call save"), ("No, tests are needed", "No tests are needed"), ("ls the-dir", "ls -dir"), ("stop word 'the'", "stop word ''")])
 def test_punctuation_that_means_something_is_kept(a, b):
     assert wording(a) != wording(b)
 
 
 @pytest.mark.parametrize("a, b", [
-    ("Always run make first!", "always run make first"), ("Say \u201chi\u201d.", 'say "hi"'),
+    ("Always run make first;", "always run make first"), ("Say \u201chi\u201d.", 'say "hi"'),
     ("Pin numpy, always", "pin numpy always"), ("Pin the numpy version.", "pin numpy version")])
 def test_punctuation_that_does_not_is_dropped(a, b):
     assert wording(a) == wording(b)
@@ -386,3 +388,102 @@ def test_the_broken_line_stays_as_private_as_the_log(tmp_path):
         f.write(b'{"half": ')
     shell.observe(c("a", "has", "y", "ann"))
     assert shell.log.path.with_suffix(".torn").stat().st_mode & 0o777 == 0o600
+
+
+# ── what the second review of them found ─────────────────────────────
+
+
+def test_citing_a_survey_elsewhere_takes_no_weight_from_what_one_saw():
+    wet, dry = {"season": "wet"}, {"season": "dry"}
+    river = [c("h", "has", "a river", f"p{i}", given=wet) for i in range(50)]
+    again = [c("h", "has", "a river", f"p{i}", given=dry, source="the survey") for i in range(50)]
+    parks = [c("h", "has", "a car park", f"q{i}", given=wet) for i in range(49)]
+    assert ("a car park", 49) in now(*river, *again, *parks, *links("a river", "a car park"))
+    barge = [c("h", "has", "a barge", f"p{i}", source="the survey") for i in range(50)]
+    joined = now(*RIVER, *barge, *parks, *links("a river", "a barge"), *links("a river", "a car park"))
+    assert ("a car park", 49) in joined
+
+
+def test_scattered_rivals_cannot_be_joined_into_a_winner():
+    one = Schema({"has": Attribute("one")})
+    town = [c("h", "has", "5000", f"p{i}") for i in range(10)]
+    odd = [c("h", "has", str(900 + i), f"q{i}", L) for i in range(6)]
+    same = lambda who: [x for i in range(1, 6) for x in links(str(900 + i), "900", who)]
+    assert ("5000", 10) in now(*town, *odd, *same("xy"), rules=one)
+    assert now(*town, *odd, *same("uvwxyz"), rules=one) == [("900", 6)]  # as many as sinking it takes
+    more = [c("h", "has", "900", f"r{i}", L) for i in range(5)]   # enough without the join, so it costs no more
+    assert now(*town, *odd[:2], *more, *links("901", "900"), rules=one) == [("900", 7)]
+
+
+def test_a_schema_change_is_never_lost_to_another(tmp_path):
+    keys = {w: Signer(generate_signing_keypair()[1].hex()) for w in ("ann", "bob", "eve")}
+    Nautilus(tmp_path, Schema(signers={w: keys[w] for w in ("ann", "eve")}))
+    one, two = Nautilus(tmp_path), Nautilus(tmp_path)
+    one.migrate(replace(one.schema, signers={"ann": keys["ann"]}))
+    late = replace(two.schema, signers={**two.schema.signers, "bob": keys["bob"]})
+    with pytest.raises(ValueError, match="somebody else changed"):
+        two.migrate(late)
+    assert sorted(Nautilus(tmp_path).schema.signers) == ["ann"]
+    two.migrate(lambda now: replace(now, signers={**now.signers, "bob": keys["bob"]}))
+    assert sorted(Nautilus(tmp_path).schema.signers) == ["ann", "bob"]
+
+
+def test_a_command_works_from_the_schema_as_it_is_by_then(tmp_path, monkeypatch):
+    key = lambda: generate_signing_keypair()[1].hex()
+    run = lambda *x: CliRunner().invoke(main, ["--store", str(tmp_path), *x])
+    assert run("trust", "ann", key()).exit_code == run("trust", "eve", key()).exit_code == 0
+    real, done = Nautilus.migrate, []
+
+    def interrupted(self, schema):
+        if not done:
+            done.append(1)
+            assert run("distrust", "eve").exit_code == 0
+        return real(self, schema)
+    monkeypatch.setattr(Nautilus, "migrate", interrupted)
+    assert run("trust", "bob", key()).exit_code == 0
+    assert sorted(Nautilus(tmp_path).schema.signers) == ["ann", "bob"]
+
+
+def test_opening_an_old_store_keeps_a_change_made_meanwhile(tmp_path):
+    Nautilus(tmp_path).observe(c("a", "has", "x", "ann"))
+    path = tmp_path / "nautilus-schema.json"
+    path.write_text(json.dumps({**json.loads(path.read_text()), "rules": 1}))
+    code = "import sys;from nautilus_memory import *;print('up',flush=True);print(Nautilus(sys.argv[1]).schema.signers)"
+    store = ShardStore(tmp_path)
+    with store._index_lock():
+        other = subprocess.Popen([sys.executable, "-c", code, str(tmp_path)], stdout=subprocess.PIPE)
+        other.stdout.readline()
+        time.sleep(0.4)
+        Nautilus(tmp_path).migrate(Schema(signers={}))
+    assert other.stdout.read().strip() == b"{}"
+    assert other.wait() == 0 and Nautilus(tmp_path).schema.signers == {}
+
+
+def test_a_migration_that_failed_can_be_tried_again(tmp_path):
+    shell = Nautilus(tmp_path)
+    shell.observe(c("a", "has", "x", "ann"))
+    move = shell._move
+    shell._move = lambda *a: 1 / 0
+    with pytest.raises(ZeroDivisionError):
+        shell.migrate(PEOPLE)
+    assert shell.schema.to_dict() == Schema().to_dict()
+    shell._move = move
+    shell.migrate(PEOPLE)
+    assert Nautilus(tmp_path).schema.to_dict() == PEOPLE.to_dict()
+
+
+def test_rebuilding_goes_by_the_schema_as_it_is_now(tmp_path):
+    a = Nautilus(tmp_path)
+    a.observe(c("Harrow", "has", "a river", "ann"))
+    b = Nautilus(tmp_path)
+    a.migrate(Schema(signers={}))
+    b.rebuild("Harrow")
+    assert [f.agreement for f in a.surface("Harrow").facts] == [0]
+
+
+def test_a_report_has_no_say_in_what_means_the_same(tmp_path):
+    shell = Nautilus(tmp_path)
+    shell.observe([*(c("h", "has", "a metal roof", w) for w in ("ann", "bob", "cat", "dan")), c("h", "has", "roof of metal", "eve"),
+                   *links("a metal roof", "roof of metal")])
+    shell.outcome(shell.recall("h", by="zed"), helped=False, by="zed")
+    assert [b.canonical for b in shell.credibility().beliefs] == ["a metal roof"]

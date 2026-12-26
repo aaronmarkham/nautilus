@@ -81,7 +81,7 @@ def wording(value: str) -> str:
     """For statements: ignore "the", commas, closing punctuation and short forms like "don't".
 
     This merges without a vote, so it drops only what hardly ever matters, and
-    leaves anything that could be code alone: quotes, "!= 200", ":q!", "git add .".
+    leaves anything that could be code alone: quotes, "!= 200", "call save!", "git add .".
     """
     while True:
         # Not `text`, which would take the dot off "git add .".
@@ -89,10 +89,10 @@ def wording(value: str) -> str:
         out = out.replace("\u2019", "'").replace("\u2018", "'").replace("\u201c", '"').replace("\u201d", '"')
         for short, full in _SHORT:
             out = re.sub(short, full, out)
-        out = re.sub(r"(?<!\S)([^\W\d_]+),(?!\S)", r"\1", out)         # a comma after a plain word
-        out = re.sub(r"(?<!\S)([^\W\d_]+)[;:!]$", r"\1", out)          # and these after the last one
+        out = re.sub(r"(?<!\S)(?!no,)([^\W\d_]+),(?!\S)", r"\1", out)  # a comma after a plain word
+        out = re.sub(r"(?<!\S)([^\W\d_]+)[;:]$", r"\1", out)           # and these after the last one
         out = re.sub(r"(?<=[\w)\"'])\.$", "", out)
-        out = re.sub(r"\bthe\b", " ", out)
+        out = re.sub(r"(?<!\S)the(?!\S)", " ", out)
         out = " ".join(out.split()) or value
         if out == value:
             return out

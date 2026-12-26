@@ -673,6 +673,8 @@ def linked(claims: Iterable[Claim], schema: Schema) -> tuple[Schema, dict[str, K
     and they are enough to sink whatever the join puts at risk. That is the lesser
     side, which goes from view. If anyone says that one of the two is over or
     wrong, it is the better side as well, since that denial would now be about both.
+    Where only one value holds at a time, it is also any rival that the two could
+    replace together but not apart.
 
     What means the same as the same thing means the same, so each side is
     everything already joined to it. Meaning isn't dated, so only each voice's
@@ -704,9 +706,17 @@ def linked(claims: Iterable[Claim], schema: Schema) -> tuple[Schema, dict[str, K
         one, other, attribute = group[key, a], group[key, b], schema.attribute(key)
         agreed = a != b and yes > no and yes >= attribute.quorum
         if agreed and one is not other:
-            behind = [_votes(_together(backers[key, v] for v in side)) for side in (one, other)]
+            strength = lambda side: _strength([votes for v in side for votes in backers.get((key, v), ())])
+            behind = [strength(one), strength(other)]
             risk = max if any((key, v) in denied for v in one | other) else min
-            agreed = yes >= attribute.needed(risk(behind))
+            stake = [risk(behind)]
+            if attribute.holds == "one":
+                # Together they may be enough to replace a rival that neither could alone.
+                rivals = {id(side): side for k, v in backers if k == key and v not in one | other
+                          for side in [group.get((key, v)) or {v}]}.values()
+                stake += [n for n in map(strength, rivals)
+                          if max(behind) < attribute.needed(n) <= strength(one | other)]
+            agreed = yes >= attribute.needed(max(stake))
             if agreed:
                 one |= other
                 for v in other:
@@ -715,13 +725,13 @@ def linked(claims: Iterable[Claim], schema: Schema) -> tuple[Schema, dict[str, K
             won = agreed != (c.ended or c.never)
             verdicts[c.id] = Kind.UNMATCHED if a == b else Kind.SUBSTITUTION if agreed and won else Kind.PENDING
     # Known by whatever most people call it.
-    known = {(key, v): min(side, key=lambda x: (-_votes(backers[key, x]), x))
+    known = {(key, v): min(side, key=lambda x: (-_strength(backers.get((key, x), ())), x))
              for (key, v), side in group.items() if len(side) > 1}
     return schema.saying(known) if known else schema, verdicts
 
 
-def _support(claims: list[Claim], schema: Schema) -> tuple[dict[tuple[str, str], _Votes], set[tuple[str, str]]]:
-    """Who stands behind each value, however long ago they spoke, and which ones are denied.
+def _support(claims: list[Claim], schema: Schema) -> tuple[dict[tuple[str, str], list[_Votes]], set[tuple[str, str]]]:
+    """Who stands behind each value in each state, however long ago they spoke, and what is denied.
 
     Someone who saw it in one state and not in another still stands behind it.
     """
@@ -736,14 +746,27 @@ def _support(claims: list[Claim], schema: Schema) -> tuple[dict[tuple[str, str],
         votes: _Votes = dict(was[1]) if was and was[0] == against else {}
         _cast(votes, who, c, _learned(c), True)
         latest[place, who, c.given] = against, votes
-    backers: dict[tuple[str, str], _Votes] = defaultdict(dict)
+    states: dict[tuple, _Votes] = defaultdict(dict)
     denied = set()
-    for (place, _, _), (against, votes) in latest.items():
+    for (place, _, given), (against, votes) in latest.items():
         if against:
             denied.add(place)
         else:
-            backers[place] = _together((backers[place], votes))
-    return backers, denied
+            states[place, given].update(votes)
+    backers: dict[tuple[str, str], list[_Votes]] = defaultdict(list)
+    for (place, _), votes in states.items():
+        backers[place].append(votes)
+    return dict(backers), denied
+
+
+def _strength(sides: Iterable[_Votes]) -> int:
+    """How many voices these add up to.
+
+    Never fewer than the strongest of them. Someone who saw it for themselves
+    once is not less of a witness for having cited a survey about another state.
+    """
+    sides = list(sides)
+    return max([_votes(_together(sides)), *map(_votes, sides)])
 
 
 def _together(sides: Iterable[_Votes]) -> _Votes:

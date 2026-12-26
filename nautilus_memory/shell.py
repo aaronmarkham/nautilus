@@ -192,7 +192,11 @@ class Nautilus:
                     "one and call migrate(new_schema) to rebuild its layers")
             self.schema = saved
             if raw.get("rules") != RULES:
-                self.migrate(saved)
+                with self.store._index_lock():
+                    raw = json.loads(self._schema_path.read_text("utf-8"))
+                    self.schema = Schema.from_dict(raw)
+                    if raw.get("rules") != RULES:  # nobody did it while we waited
+                        self.migrate(self.schema)
         else:
             self.schema = schema or Schema()
             self._save_schema()
@@ -365,7 +369,9 @@ class Nautilus:
 
     def rebuild(self, entity: str) -> Timeline:
         """Recompute an entity's layers from its claims."""
-        return self._rebuild(entity)[0]
+        with self.store._index_lock():
+            self._reload_schema()
+            return self._rebuild(entity)[0]
 
     def _rebuild(self, entity: str) -> tuple[Timeline, str]:
         claims = self.claims(entity)
@@ -381,18 +387,37 @@ class Nautilus:
                 return timeline, top
             claims = latest
 
-    def migrate(self, schema: Schema) -> None:
-        """Adopt a schema and rebuild every place under it."""
+    def migrate(self, schema: Schema | Callable[[Schema], Schema]) -> None:
+        """Adopt a schema and rebuild every place under it.
+
+        To change part of the schema, pass a function that takes the current one.
+        A whole schema is refused if somebody else changed it since we last read
+        it, or their change would be lost.
+        """
         # Held to the end, so nobody can write under the old schema in between.
         with self.store._index_lock():
-            old, self.schema = self.schema, schema
+            saved = Schema.from_dict(json.loads(self._schema_path.read_text("utf-8")))
+            if callable(schema):
+                schema = schema(saved)
+            elif saved.to_dict() != self.schema.to_dict():
+                self.schema = saved
+                raise SchemaMismatch(f"somebody else changed the schema of {self.root} just now; "
+                                     "look at it again, or pass a function that changes only what you mean to")
+            self._adopt(saved, schema)
+
+    def _adopt(self, old: Schema, schema: Schema) -> None:
+        self.schema = schema
+        try:
             self.store.delete_ref(_REF)  # older versions could leave one with no name
             # Go by the claims, so that a place whose surface was never written gets one.
             for scope in self.store.list_scopes():
                 if scope.startswith(claims_scope("")) and _fits(entity := scope[len(claims_scope("")):]):
                     self._move(entity, old)
             self._save_schema()  # last, so an interrupted migration can be rerun
-            self.log.add("rules_changed", rules=RULES, schema=self.schema.to_dict())
+        except BaseException:
+            self.schema = old   # what the file still says
+            raise
+        self.log.add("rules_changed", rules=RULES, schema=self.schema.to_dict())
 
     def _move(self, entity: str, old: Schema) -> None:
         """Rebuild one place under a new schema, and log what that changed there."""
@@ -667,7 +692,7 @@ class Nautilus:
         isn't signed. Advice only: it reads everything and changes nothing.
         """
         said = [c for e in self.entities() for c in self.claims(e)]
-        return credibility([*said, *self._outcomes()], self.schema, remembers)
+        return credibility(said, self.schema, remembers, reports=self._outcomes())
 
     def struck(self, entity: str) -> tuple[Struck, ...]:
         """What was once on record but turned out never to have been true.
