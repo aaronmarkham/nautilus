@@ -186,3 +186,11 @@ def test_stores_that_never_met_compute_the_same_addresses(tmp_path):
             shell.observe(claim)
         tops.add(tuple(layer.shard_id for layer in shell.dig("Harrow")))
     assert len(tops) == 1
+
+
+def test_reading_while_another_process_writes(shell, monkeypatch):
+    """Spiritwriter writes a ref by emptying the file first, so a reader can catch it empty."""
+    shell.observe(c("200", "1720"))
+    real, seen = shell.store.get_ref, []
+    monkeypatch.setattr(shell.store, "get_ref", lambda name: seen.append(name) or ("" if len(seen) < 4 else real(name)))
+    assert shell.surface("Harrow").facts[0].value == "200" and len(seen) == 4
