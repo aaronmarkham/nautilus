@@ -9,12 +9,14 @@ Runs the story through Nautilus and writes ``docs/index.html`` from
 from __future__ import annotations
 
 import json
+import runpy
 import tempfile
 from pathlib import Path
 
 from nautilus_memory import Attribute, Claim, Look, Nautilus, Schema, survey
 
 HERE = Path(__file__).parent
+PREFACE = runpy.run_path(str(Path(__file__).parents[1] / "preface.py"))["preface"]
 OUT = HERE.parents[1] / "docs" / "index.html"
 SCHEMA = Schema({
     "has": Attribute("many"),                # at least two, and more for a well-known river
@@ -82,7 +84,9 @@ def story(root: Path) -> list[dict]:
 def fragment() -> str:
     with tempfile.TemporaryDirectory() as root:
         data = json.dumps(story(Path(root)), separators=(",", ":"))
-    return (HERE / "page.html").read_text("utf-8").replace("/*DATA*/null/*END*/", data)
+    page = (HERE / "page.html").read_text("utf-8").replace("<!--PREFACE-->", PREFACE(
+        "Here it is with something simple: a field by a river that becomes a town."))
+    return page.replace("/*DATA*/null/*END*/", data)
 
 
 def site() -> str:

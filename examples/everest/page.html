@@ -43,6 +43,7 @@ button{font:inherit;min-height:44px;border-radius:22px;border:1.5px solid var(--
 @media(prefers-reduced-motion:reduce){.glow{animation:none}#k2,.m,.m rect{transition:none}}
 </style>
 <main>
+<!--PREFACE-->
 <section id="app" aria-label="The story">
 <div id="tale"><h1><span>The Everest argument</span><span id="when"></span></h1><h2 id="head"></h2><p id="said"></p></div>
 <div class="stage">
@@ -143,8 +144,9 @@ const START={votes:3,labels:5};
 function flip(k){$('did').blur?.();if(k==='real'){$('votes').checked=$('labels').checked=true;stop();draw(false);return}
  $(k).checked=false;$(k==='votes'?'labels':'votes').checked=true;play(START[k])}
 $('track').innerHTML='<span id="bar"></span>'+D.steps.map((d,i)=>`<button data-i="${i}" aria-label="${esc(d.label)}: ${esc(d.head)}"><i></i>${esc(d.label)}</button>`).join('');
-$('track').onclick=e=>{const b=e.target.closest('button');if(b){stop();go(+b.dataset.i)}};
-$('play').onclick=()=>playing?pause():play();
+$('track').onclick=e=>{const b=e.target.closest('button');if(b){show();stop();go(+b.dataset.i)}};
+const show=()=>{if($('app').getBoundingClientRect().top>60)$('app').scrollIntoView({behavior:calm.matches?'auto':'smooth'})};
+$('play').onclick=()=>{if(playing)pause();else{show();play()}};
 $('did').onclick=e=>{const b=e.target.closest('button');if(b)flip(b.dataset.x)};
 for(const k of['votes','labels'])$(k).onchange=()=>$(k).checked||off(step)?(stop(),picked=null,draw(false)):play(START[k]);
 const pick=e=>{const c=e.target.closest('.c');if(!c)return;const i=+c.dataset.i;stop();picked=picked===i?null:i;controls();fill();caption();shell(run()[step],1);$('shell').querySelector(`[data-i="${i}"]`)?.focus({preventScroll:true})};
@@ -152,5 +154,7 @@ $('shell').onclick=pick;$('shell').onkeydown=e=>{if(e.key==='Enter'||e.key===' '
 document.addEventListener('keydown',e=>{if(e.key==='ArrowRight'&&step<LAST){stop();go(step+1)}if(e.key==='ArrowLeft'&&step){stop();go(step-1)}});
 new ResizeObserver(()=>mountain(run()[step])).observe($('peak'));
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&playing)pause()});
-draw(false);if(!calm.matches&&!document.hidden)play(0)}
+draw(false);
+/* the preface comes first, so wait until the story is on screen */
+if(!calm.matches){const eye=new IntersectionObserver(e=>{if(e.some(x=>x.isIntersecting)&&!document.hidden){eye.disconnect();if(step===0&&!playing)play(0)}},{threshold:.6});eye.observe(document.querySelector('.stage'))}}
 </script>

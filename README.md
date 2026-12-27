@@ -50,7 +50,8 @@ deep dive. It steps through ten how-to jobs traced
 across AWS documentation while a shell grows a chamber each time something stops
 being true, and shows what gets buried when three readings of a page disagree.
 
-Both live in `docs/`. To run them locally or rebuild them:
+They all live in `docs/`, and each opens with the same short preface from
+`examples/preface.py`. To run them locally or rebuild them:
 
 ```bash
 python -m http.server -d docs                              # then open localhost:8000
