@@ -49,7 +49,7 @@ from nautilus_memory.schema import Attribute, Schema, text
 
 # Bump when the same claims would give different layers. Stores built under
 # older rules rebuild themselves when opened.
-RULES = 11
+RULES = 12
 
 
 class Kind(str, Enum):
@@ -673,8 +673,8 @@ def linked(claims: Iterable[Claim], schema: Schema) -> tuple[Schema, dict[str, K
     and they are enough to sink whatever the join puts at risk. That is the lesser
     side, which goes from view. If anyone says that one of the two is over or
     wrong, it is the better side as well, since that denial would now be about both.
-    Where only one value holds at a time, it is also any rival that the two could
-    replace together but not apart.
+    Where only one value holds at a time, it is also any other value that the
+    join would put out of view, found by folding the claims both ways.
 
     What means the same as the same thing means the same, so each side is
     everything already joined to it. Meaning isn't dated, so only each voice's
@@ -689,6 +689,8 @@ def linked(claims: Iterable[Claim], schema: Schema) -> tuple[Schema, dict[str, K
     if not pairs:
         return schema, {}
     backers, denied = _support(claims, schema)
+    ordered = sorted({c.id: c for c in claims if not c.same_as and schema.voice(c)[1]}.values(),
+                     key=lambda c: (instant(c.at), c.id))
     group = {(key, v): {v} for key, a, b in pairs for v in (a, b)}
 
     ruled = []
@@ -711,11 +713,13 @@ def linked(claims: Iterable[Claim], schema: Schema) -> tuple[Schema, dict[str, K
             risk = max if any((key, v) in denied for v in one | other) else min
             stake = [risk(behind)]
             if attribute.holds == "one":
-                # Together they may be enough to replace a rival that neither could alone.
-                rivals = {id(side): side for k, v in backers if k == key and v not in one | other
-                          for side in [group.get((key, v)) or {v}]}.values()
-                stake += [n for n in map(strength, rivals)
-                          if max(behind) < attribute.needed(n) <= strength(one | other)]
+                # Fold it both ways, and see which other values the join would put out of view.
+                about = [c for c in ordered if text(c.key) == key]
+                same = {(k, v): min(g) for (k, v), g in group.items()}
+                joined = same | {(key, v): min(one | other) for v in one | other}
+                was, then = [{(f.canonical, f.given) for f in _timeline(about, schema.saying(m)).facts if f.end is None}
+                             for m in (same, joined)]
+                stake += [strength(group.get((key, v)) or {v}) for v, _ in was - then if v not in one | other]
             agreed = yes >= attribute.needed(max(stake))
             if agreed:
                 one |= other

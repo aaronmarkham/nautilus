@@ -118,8 +118,8 @@ one automatic rule, is a function of the value alone, like every normalizer.
 A join puts the lesser of two values out of view, so it takes as many voices as sinking that one
 would, and the value goes by what most people call it. If either is said to be over or wrong, it
 takes as many as sinking the better one, since that denial would then be about both. For an
-attribute that holds one value, the same goes for a rival that the two could replace together
-but not apart. Each side
+attribute that holds one value, the same goes for any other value that the join would put out of
+view. That is found by folding the claims both ways. Each side
 is everything already joined to it, so there is no way around through a third value. That can undo itself: if many more come to
 back the lesser one, the join needs more votes, and until it has them they are two again.
 
@@ -348,6 +348,8 @@ claims.
   apply to all of time.
 - If a process dies between recording claims and writing layers, the surface is
   stale until the next `observe` or `rebuild` for that entity.
+- If a process dies half way through a change of schema, some places are already built
+  under the new one. Make the same change again to finish it.
 
 ## Open questions
 
