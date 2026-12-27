@@ -49,7 +49,7 @@ from nautilus_memory.schema import Attribute, Schema, text
 
 # Bump when the same claims would give different layers. Stores built under
 # older rules rebuild themselves when opened.
-RULES = 12
+RULES = 13
 
 
 class Kind(str, Enum):
@@ -673,8 +673,8 @@ def linked(claims: Iterable[Claim], schema: Schema) -> tuple[Schema, dict[str, K
     and they are enough to sink whatever the join puts at risk. That is the lesser
     side, which goes from view. If anyone says that one of the two is over or
     wrong, it is the better side as well, since that denial would now be about both.
-    Where only one value holds at a time, it is also any other value that the
-    join would put out of view, found by folding the claims both ways.
+    Where only one value holds at a time, it is also any value that the join would
+    put out of view, now or in the past, found by folding the claims both ways.
 
     What means the same as the same thing means the same, so each side is
     everything already joined to it. Meaning isn't dated, so only each voice's
@@ -693,6 +693,15 @@ def linked(claims: Iterable[Claim], schema: Schema) -> tuple[Schema, dict[str, K
                      key=lambda c: (instant(c.at), c.id))
     group = {(key, v): {v} for key, a, b in pairs for v in (a, b)}
 
+    folded: dict[str, tuple[Fact, ...]] = {}   # how each key folds with the joins so far
+    known_strength: dict[tuple[str, frozenset[str]], int] = {}
+
+    def strength(key: str, side: set[str]) -> int:
+        place = key, frozenset(side)
+        if place not in known_strength:
+            known_strength[place] = _strength([votes for v in side for votes in backers.get((key, v), ())])
+        return known_strength[place]
+
     ruled = []
     for (key, a, b), members in pairs.items():
         sides: dict[bool, _Votes] = {True: {}, False: {}}
@@ -708,20 +717,25 @@ def linked(claims: Iterable[Claim], schema: Schema) -> tuple[Schema, dict[str, K
         one, other, attribute = group[key, a], group[key, b], schema.attribute(key)
         agreed = a != b and yes > no and yes >= attribute.quorum
         if agreed and one is not other:
-            strength = lambda side: _strength([votes for v in side for votes in backers.get((key, v), ())])
-            behind = [strength(one), strength(other)]
+            behind = [strength(key, one), strength(key, other)]
             risk = max if any((key, v) in denied for v in one | other) else min
-            stake = [risk(behind)]
-            if attribute.holds == "one":
-                # Fold it both ways, and see which other values the join would put out of view.
+            stake, then = [risk(behind)], ()
+            # Folding is slow, so only where it could tip the balance.
+            if attribute.holds == "one" and attribute.needed(stake[0]) <= yes < attribute.needed(
+                    max(strength(key, group.get((key, v)) or {v}) for k, v in backers.keys() | group.keys() if k == key)):
+                # Fold it both ways. At stake is whatever the join would put out of view, now or in the past.
                 about = [c for c in ordered if text(c.key) == key]
                 same = {(k, v): min(g) for (k, v), g in group.items()}
                 joined = same | {(key, v): min(one | other) for v in one | other}
-                was, then = [{(f.canonical, f.given) for f in _timeline(about, schema.saying(m)).facts if f.end is None}
-                             for m in (same, joined)]
-                stake += [strength(group.get((key, v)) or {v}) for v, _ in was - then if v not in one | other]
+                was = folded.get(key) or _timeline(about, schema.saying(same)).facts
+                then = _timeline(about, schema.saying(joined)).facts
+                folded[key] = was
+                stake += [strength(key, group.get((key, f.canonical)) or {f.canonical}) for f in was if not any(
+                    g.canonical == joined.get((key, f.canonical), f.canonical) and g.given == f.given and _spans(g, f)
+                    for g in then)]
             agreed = yes >= attribute.needed(max(stake))
             if agreed:
+                folded[key] = then
                 one |= other
                 for v in other:
                     group[key, v] = one
@@ -823,6 +837,12 @@ def _overlay(trusted: Timeline, everyone: Timeline, strangers: set[str], schema:
 def _moment(when: str) -> tuple[datetime, str]:
     """For sorting. One instant can be written two ways, so the spelling breaks ties."""
     return instant(when), when
+
+
+def _spans(a: Fact, b: Fact) -> bool:
+    """Did ``a`` hold for all of the time that ``b`` did?"""
+    return instant(a.start) <= instant(b.start) and (
+        a.end is None or (b.end is not None and instant(a.end) >= instant(b.end)))
 
 
 def _overlaps(a: Fact, b: Fact) -> bool:

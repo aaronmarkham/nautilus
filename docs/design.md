@@ -118,8 +118,8 @@ one automatic rule, is a function of the value alone, like every normalizer.
 A join puts the lesser of two values out of view, so it takes as many voices as sinking that one
 would, and the value goes by what most people call it. If either is said to be over or wrong, it
 takes as many as sinking the better one, since that denial would then be about both. For an
-attribute that holds one value, the same goes for any other value that the join would put out of
-view. That is found by folding the claims both ways. Each side
+attribute that holds one value, the same goes for any value that the join would put out of view,
+now or in the past. That is found by folding the claims both ways. Each side
 is everything already joined to it, so there is no way around through a third value. That can undo itself: if many more come to
 back the lesser one, the join needs more votes, and until it has them they are two again.
 

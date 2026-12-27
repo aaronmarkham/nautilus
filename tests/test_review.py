@@ -573,3 +573,35 @@ def test_a_migration_that_fails_half_way_puts_back_what_it_moved(tmp_path):
     again = Nautilus(tmp_path)
     assert [f.agreement for p in "abc" for f in again.surface(p).facts] == [1, 1, 1]
     assert again.log.intact()
+
+
+# ── what the daily review of pull request 21 found ───────────────────
+
+
+def test_a_join_cannot_sink_something_earlier_than_it_did():
+    said = [c("h", "has", "5000", f"p{i}", "2000-01-01") for i in range(10)]
+    said += [c("h", "has", str(901 + i), f"q{i}", "2000-02-01") for i in range(6)]
+    said += [c("h", "has", "7000", f"r{i}", "2010-01-01") for i in range(12)]
+    ends = lambda claims: [f.end for f in reconcile(claims, ONE).facts if f.value == "5000"]
+    assert ends(said) == ends(said + rivals_joined(901, 6)) == ["2010-01-01"]
+    assert ends(said + rivals_joined(901, 6, "uvwxyz")) == ["2000-02-01"]  # as many as sinking it takes
+
+
+def test_a_join_cannot_take_its_own_better_side_out_of_view():
+    said = [c("h", "has", "902", "q", "2025-12-01"), c("h", "has", "901", "z")]
+    said += [c("h", "has", v, f"p{i}", L) for i in range(10) for v in ("5000", "902")]
+    said += [c("h", "has", "903", "z", "2026-01-04")]
+    link = [c("h", "has", "901", w, "2026-01-05", same_as="5000") for w in "xy"]
+    assert now(*said, *link, rules=ONE) == now(*said, rules=ONE)
+
+
+@pytest.mark.parametrize("voters, folds", [("xyz", 0), ("xy", 16)])
+def test_a_place_is_only_folded_where_it_can_matter(monkeypatch, voters, folds):
+    module, seen = sys.modules["nautilus_memory.reconcile"], []
+    real = module._timeline
+    monkeypatch.setattr(module, "_timeline", lambda *a: seen.append(1) or real(*a))
+    said = [c("h", "has", f"v{i} {j}", f"p{i}") for i in range(15) for j in range(2)]
+    said += [c("h", "has", "big", f"b{i}") for i in range(4)]    # takes 3 to sink
+    said += [c("h", "has", f"v{i} 0", w, L, same_as=f"v{i} 1") for i in range(15) for w in voters]
+    module.linked(said, ONE)
+    assert len(seen) == folds
