@@ -183,23 +183,25 @@ class Nautilus:
         self.store = ShardStore(self.root)
         self._schema_path = self.root / "nautilus-schema.json"
         self.log = Log(self.root / "nautilus-log.jsonl", self.store._index_lock)
-        if self._schema_path.exists():
-            raw = json.loads(self._schema_path.read_text("utf-8"))
-            saved = Schema.from_dict(raw)
-            if schema is not None and schema.to_dict() != saved.to_dict():
-                raise SchemaMismatch(
-                    f"{self.root} was built with a different schema; open it without "
-                    "one and call migrate(new_schema) to rebuild its layers")
-            self.schema = saved
-            if raw.get("rules") != RULES:
-                with self.store._index_lock():
-                    raw = json.loads(self._schema_path.read_text("utf-8"))
-                    self.schema = Schema.from_dict(raw)
-                    if raw.get("rules") != RULES:  # nobody did it while we waited
-                        self.migrate(self.schema)
-        else:
-            self.schema = schema or Schema()
-            self._save_schema()
+        if not self._schema_path.exists():
+            with self.store._index_lock():
+                if not self._schema_path.exists():  # nobody made one while we waited
+                    self.schema = schema or Schema()
+                    self._save_schema()
+        if self._open(schema) != RULES:
+            with self.store._index_lock():
+                if self._open(schema) != RULES:
+                    self.migrate(self.schema)
+
+    def _open(self, wanted: Schema | None) -> Any:
+        """Read the store's schema, and return the rules its layers were built by."""
+        raw = json.loads(self._schema_path.read_text("utf-8"))
+        self.schema = Schema.from_dict(raw)
+        if wanted is not None and wanted.to_dict() != self.schema.to_dict():
+            raise SchemaMismatch(
+                f"{self.root} was built with a different schema; open it without "
+                "one and call migrate(new_schema) to rebuild its layers")
+        return raw.get("rules")
 
     def _reload_schema(self) -> None:
         """Pick up a migration made by another process since we opened."""
@@ -407,15 +409,22 @@ class Nautilus:
 
     def _adopt(self, old: Schema, schema: Schema) -> None:
         self.schema = schema
+        moved: list[str] = []
         try:
             self.store.delete_ref(_REF)  # older versions could leave one with no name
             # Go by the claims, so that a place whose surface was never written gets one.
             for scope in self.store.list_scopes():
                 if scope.startswith(claims_scope("")) and _fits(entity := scope[len(claims_scope("")):]):
+                    moved.append(entity)
                     self._move(entity, old)
             self._save_schema()  # last, so an interrupted migration can be rerun
         except BaseException:
             self.schema = old   # what the file still says
+            for entity in moved if old.to_dict() != schema.to_dict() else ():
+                try:
+                    self._move(entity, schema)
+                except Exception as e:
+                    logger.warning("%s was left half way through a change of schema, so make that change again: %s", entity, e)
             raise
         self.log.add("rules_changed", rules=RULES, schema=self.schema.to_dict())
 

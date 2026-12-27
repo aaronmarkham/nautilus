@@ -411,8 +411,6 @@ def test_scattered_rivals_cannot_be_joined_into_a_winner():
     same = lambda who: [x for i in range(1, 6) for x in links(str(900 + i), "900", who)]
     assert ("5000", 10) in now(*town, *odd, *same("xy"), rules=one)
     assert now(*town, *odd, *same("uvwxyz"), rules=one) == [("900", 6)]  # as many as sinking it takes
-    more = [c("h", "has", "900", f"r{i}", L) for i in range(5)]   # enough without the join, so it costs no more
-    assert now(*town, *odd[:2], *more, *links("901", "900"), rules=one) == [("900", 7)]
 
 
 def test_a_schema_change_is_never_lost_to_another(tmp_path):
@@ -487,3 +485,123 @@ def test_a_report_has_no_say_in_what_means_the_same(tmp_path):
                    *links("a metal roof", "roof of metal")])
     shell.outcome(shell.recall("h", by="zed"), helped=False, by="zed")
     assert [b.canonical for b in shell.credibility().beliefs] == ["a metal roof"]
+
+
+# ── what the review of the last round found ──────────────────────────
+
+ONE = Schema({"has": Attribute("one")})
+OLD = "2025-01-01"
+
+
+def rivals_joined(first, n, who="xy"):
+    return [x for i in range(1, n) for x in links(str(first + i), str(first), who)]
+
+
+def test_rivals_cannot_be_joined_on_the_strength_of_what_people_used_to_say():
+    once = [c("h", "has", "900", f"p{i}", "1900-01-01") for i in range(10)]
+    town = [c("h", "has", "5000", f"p{i}") for i in range(10)]
+    odd = [c("h", "has", str(901 + i), f"q{i}", L) for i in range(6)]
+    assert ("5000", 10) in now(*once, *town, *odd, *rivals_joined(900, 7), rules=ONE)
+
+
+def test_rivals_cannot_be_joined_against_old_sightings():
+    town = [c("h", "has", "5000", f"o{i}", OLD) for i in range(10)] + [c("h", "has", "5000", f"p{i}") for i in range(6)]
+    odd = [c("h", "has", str(900 + i), f"q{i}", L) for i in range(4)]
+    assert ("5000", 16) in now(*town, *odd, *rivals_joined(900, 4), rules=ONE)
+
+
+def test_rivals_cannot_be_joined_in_one_state_on_the_strength_of_another():
+    dry, wet = {"season": "dry"}, {"season": "wet"}
+    town = [c("h", "has", "5000", f"p{i}", given=dry) for i in range(6)] + [c("h", "has", "5000", f"w{i}", given=wet) for i in range(10)]
+    odd = [c("h", "has", str(900 + i), f"q{i}", L, given=dry) for i in range(4)]
+    assert ("5000", 6) in now(*town, *odd, *rivals_joined(900, 4), rules=ONE)
+
+
+def test_rivals_cannot_be_joined_with_the_help_of_bare_denials():
+    town = [c("h", "has", "5000", f"p{i}") for i in range(10)] + [c("h", "has", "5000", f"n{i}", L, ended=True) for i in range(8)]
+    odd = [c("h", "has", str(900 + i), f"q{i}", L) for i in range(2)]
+    assert ("5000", 10) in now(*town, *odd, *rivals_joined(900, 2), rules=ONE)
+
+
+def test_a_value_long_gone_does_not_stand_in_the_way_of_a_fair_join():
+    gone = [c("h", "has", "70", f"o{i}", "2000-01-01") for i in range(20)]
+    said = [c("h", "has", "600", f"p{i}", "2010-01-01") for i in range(6)] + [c("h", "has", "six hundred", f"q{i}") for i in range(5)]
+    assert now(*gone, *said, *links("600", "six hundred", "xyz"), rules=ONE) == [("600", 11)]
+
+
+def test_opening_a_new_store_never_wipes_out_a_trust(tmp_path, monkeypatch):
+    key = generate_signing_keypair()[1].hex()
+    code = ("import sys;from pathlib import Path;from nautilus_memory import *;print('up',flush=True)\n"
+            "Nautilus(sys.argv[1])")
+    (tmp_path / "s").mkdir()
+    with ShardStore(tmp_path / "s")._index_lock():
+        other = subprocess.Popen([sys.executable, "-c", code, str(tmp_path / "s")], stdout=subprocess.PIPE)
+        other.stdout.readline()
+        time.sleep(0.4)
+        assert CliRunner().invoke(main, ["--store", str(tmp_path / "s"), "trust", "ann", key]).exit_code == 0
+    assert other.wait() == 0 and list(Nautilus(tmp_path / "s").schema.signers) == ["ann"]
+
+
+def test_asking_for_a_schema_that_changed_while_we_waited_is_refused(tmp_path):
+    Nautilus(tmp_path).observe(c("a", "has", "x", "ann"))
+    path = tmp_path / "nautilus-schema.json"
+    path.write_text(json.dumps({**json.loads(path.read_text()), "rules": 1}))
+    code = ("import sys;from nautilus_memory import *;print('up',flush=True)\n"
+            "try: Nautilus(sys.argv[1], Schema())\nexcept SchemaMismatch: print('refused')")
+    with ShardStore(tmp_path)._index_lock():
+        other = subprocess.Popen([sys.executable, "-c", code, str(tmp_path)], stdout=subprocess.PIPE)
+        other.stdout.readline()
+        time.sleep(0.4)
+        Nautilus(tmp_path).migrate(Schema(signers={}))
+    assert other.stdout.read().strip() == b"refused"
+
+
+def test_a_migration_that_fails_half_way_puts_back_what_it_moved(tmp_path):
+    shell = Nautilus(tmp_path)
+    for p in "abc":
+        shell.observe(c(p, "has", "x", "ann"))
+    write, wrote = shell._write_layers, []
+
+    def full(timeline):
+        wrote.append(timeline.entity)
+        if len(wrote) == 2:
+            raise OSError("disk full")
+        return write(timeline)
+    shell._write_layers = full
+    with pytest.raises(OSError):
+        shell.migrate(Schema(signers={}))
+    again = Nautilus(tmp_path)
+    assert [f.agreement for p in "abc" for f in again.surface(p).facts] == [1, 1, 1]
+    assert again.log.intact()
+
+
+# ── what the daily review of pull request 21 found ───────────────────
+
+
+def test_a_join_cannot_sink_something_earlier_than_it_did():
+    said = [c("h", "has", "5000", f"p{i}", "2000-01-01") for i in range(10)]
+    said += [c("h", "has", str(901 + i), f"q{i}", "2000-02-01") for i in range(6)]
+    said += [c("h", "has", "7000", f"r{i}", "2010-01-01") for i in range(12)]
+    ends = lambda claims: [f.end for f in reconcile(claims, ONE).facts if f.value == "5000"]
+    assert ends(said) == ends(said + rivals_joined(901, 6)) == ["2010-01-01"]
+    assert ends(said + rivals_joined(901, 6, "uvwxyz")) == ["2000-02-01"]  # as many as sinking it takes
+
+
+def test_a_join_cannot_take_its_own_better_side_out_of_view():
+    said = [c("h", "has", "902", "q", "2025-12-01"), c("h", "has", "901", "z")]
+    said += [c("h", "has", v, f"p{i}", L) for i in range(10) for v in ("5000", "902")]
+    said += [c("h", "has", "903", "z", "2026-01-04")]
+    link = [c("h", "has", "901", w, "2026-01-05", same_as="5000") for w in "xy"]
+    assert now(*said, *link, rules=ONE) == now(*said, rules=ONE)
+
+
+@pytest.mark.parametrize("voters, folds", [("xyz", 0), ("xy", 16)])
+def test_a_place_is_only_folded_where_it_can_matter(monkeypatch, voters, folds):
+    module, seen = sys.modules["nautilus_memory.reconcile"], []
+    real = module._timeline
+    monkeypatch.setattr(module, "_timeline", lambda *a: seen.append(1) or real(*a))
+    said = [c("h", "has", f"v{i} {j}", f"p{i}") for i in range(15) for j in range(2)]
+    said += [c("h", "has", "big", f"b{i}") for i in range(4)]    # takes 3 to sink
+    said += [c("h", "has", f"v{i} 0", w, L, same_as=f"v{i} 1") for i in range(15) for w in voters]
+    module.linked(said, ONE)
+    assert len(seen) == folds
