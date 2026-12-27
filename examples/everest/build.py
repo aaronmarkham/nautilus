@@ -17,12 +17,14 @@ library held after each step.
 from __future__ import annotations
 
 import json
+import runpy
 import tempfile
 from pathlib import Path
 
 from nautilus_memory import Attribute, Claim, Nautilus, Schema
 
 HERE = Path(__file__).parent
+PREFACE = runpy.run_path(str(Path(__file__).parents[1] / "preface.py"))["preface"]
 OUT = HERE.parents[1] / "docs" / "everest.html"
 
 SOURCES = {
@@ -131,7 +133,9 @@ def fragment() -> str:
     steps = [{"label": label, "head": head, "said": said, "source": SOURCES[source]}
              for _, label, head, said, source, _ in STEPS]
     data = json.dumps({"when": [s[0] for s in STEPS], "steps": steps, "runs": runs}, ensure_ascii=False, separators=(",", ":"))
-    return (HERE / "page.html").read_text("utf-8").replace("/*DATA*/null/*END*/", data.replace("</", "<\\/"))
+    page = (HERE / "page.html").read_text("utf-8").replace("<!--PREFACE-->", PREFACE(
+        "Here it is with a real argument: 170 years of people disagreeing about how tall Everest is."))
+    return page.replace("/*DATA*/null/*END*/", data.replace("</", "<\\/"))
 
 
 def site() -> str:

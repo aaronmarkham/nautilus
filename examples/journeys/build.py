@@ -26,6 +26,7 @@ from nautilus_memory import Attribute, Claim, Nautilus, Schema
 
 DOCS = Path(__file__).resolve().parents[2] / "docs"
 OUT = DOCS / "journeys.json"
+PREFACE = runpy.run_path(str(Path(__file__).parents[1] / "preface.py"))["preface"]
 ON_PAGE, OTHER_PAGE, NOWHERE = 0, 1, 2
 
 # There is one walker, so one observer has to be enough here.
@@ -271,12 +272,17 @@ def link(root: Path) -> dict:
     return {"steps": steps, "held": held}
 
 
+def fragment() -> str:
+    return Path(__file__).with_name("page.html").read_text("utf-8").replace("<!--PREFACE-->", PREFACE(
+        "Pick a story below and watch the shell fill up: two real disagreements, then ten how-to jobs."))
+
+
 def site() -> str:
     """The page as GitHub Pages serves it."""
     return (
         '<!doctype html>\n<html lang="en">\n<meta charset="utf-8">\n'
         '<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">\n'
-        + Path(__file__).with_name("page.html").read_text("utf-8"))
+        + fragment())
 
 
 def check_links(data: dict) -> None:
