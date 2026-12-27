@@ -211,6 +211,66 @@ def everest(root: Path) -> dict:
     return {"steps": steps, "held": source["run"](root / "everest", votes=True, labels=True)}
 
 
+# ── how long does an S3 download link last? ─────────────────────────────
+
+LASTS = "how long the link lasts"
+GUIDE = "https://docs.aws.amazon.com/AmazonS3/latest/userguide/"
+PAGES = {
+    "cli": ("AWS CLI reference: presign", "https://docs.aws.amazon.com/cli/latest/reference/s3/presign.html"),
+    "download": ("Amazon S3 User Guide: Downloading objects", GUIDE + "download-objects.html"),
+    "presigned": ("Amazon S3 User Guide: Download and upload objects with presigned URLs", GUIDE + "using-presigned-url.html"),
+    "repost": ("AWS re:Post: \u201cRequest has expired\u201d", "https://repost.aws/knowledge-center/request-has-expired-s3-object"),
+}
+KEYS, CONSOLE, ROLE = "AWS CLI or SDK, long-term keys", "S3 console", "signed by a role, by default"
+
+
+def lasts(value: str, step: int, who: str, made: str = "", **kw) -> Claim:
+    return Claim("S3 link", LASTS, value, moment(step), who, given={"made with": made} if made else (),
+                 **{"observed_at": moment(step), **kw})
+
+
+# The first three claims drop the condition, as a hurried reader does. Step 4 takes them back:
+# without the condition, none of them was ever true.
+FIRST = [("7 days", 1, "CLI reference", KEYS), ("12 hours", 2, "Download page", CONSOLE), ("1 hour", 3, "Presigned URL page", ROLE)]
+LINK = [
+    ("Seven days, then", "You want to send someone a file, so you make a download link in S3. How long can it last? The command line reference says at most 604,800 seconds. That\u2019s 7 days.", "cli",
+     [lasts(*FIRST[0][:3])]),
+    ("No, twelve hours", "The page on downloading files says the most you can have is 12 hours.", "download",
+     [lasts(*FIRST[1][:3])]),
+    ("Or is it one?", "A third page explains why links die early. If a role signed it, the link ends with the role\u2019s session, which by default is 1 hour.", "presigned",
+     [lasts(*FIRST[2][:3])]),
+    ("They were all right", "Read them again. Each page is talking about a different way of making the link. The number was never the whole answer.", "presigned",
+     [c for value, step, who, made in FIRST for c in (
+         lasts(value, step, who, observed_at=moment(4), never=True), lasts(value, 4, who, made))]),
+    ("So ask how it\u2019s signed", "Another AWS page backs the 7 days and the 12 hours. And whatever you ask for, the link also stops when the credentials that signed it expire. Whichever comes first.", "repost",
+     [lasts("7 days", 5, "re:Post", KEYS), lasts("12 hours", 5, "re:Post", CONSOLE)]),
+]
+
+
+def link(root: Path) -> dict:
+    """Three pages give three answers, and each is right about its own case."""
+    shell = Nautilus(root / "link", Schema({LASTS: Attribute("one", fresh_for="evergreen")}))
+    steps, held, ledger = [], [], []
+
+    def fact(f) -> dict:
+        made = dict(f.given).get("made with", "")  # the library lowercases conditions, so put the names back
+        return {"key": f.key, "value": f.value, "to": next((m for m in (KEYS, CONSOLE, ROLE) if m.lower() == made), made)}
+
+    def backing(f) -> dict:
+        who = sorted({c.observer for c in ledger if (c.value, c.given) == (f.value, f.given) and not c.never})
+        return {"who": who, "before": [], "votes": len(who)}
+
+    for head, said, page, claims in LINK:
+        shell.observe(claims)
+        ledger += claims
+        surface, *sunk = shell.dig("S3 link")
+        assert not any(x.facts for x in sunk)  # nobody was wrong, so nothing is sealed off
+        steps.append({"head": head, "said": said, "source": PAGES[page]})
+        held.append({"open": [{**fact(f), "flagged": f.contested, **backing(f)} for f in surface.facts], "sealed": [],
+                     "struck": [{**fact(x), "who": list(x.struck_by)} for x in shell.struck("S3 link")]})
+    return {"steps": steps, "held": held}
+
+
 def site() -> str:
     """The page as GitHub Pages serves it."""
     return (
@@ -223,7 +283,7 @@ def check_links(data: dict) -> None:
     """The page turns these into links, so nothing but https gets through."""
     urls = [p["url"] for j in data["journeys"] for p in j["pages"]]
     urls += [r["url"] for r in data["readings"]["disputed"]]
-    urls += [s["source"][1] for s in data.get("everest", {"steps": []})["steps"]]
+    urls += [s["source"][1] for k in ("everest", "link") for s in data.get(k, {"steps": []})["steps"]]
     bad = [u for u in urls if not u.startswith("https://")]
     if bad:
         raise ValueError(f"not an https link: {bad[0]!r}")
@@ -233,7 +293,7 @@ def main() -> None:
     ruler = Path(sys.argv[1])
     trail = json.loads((ruler / "experiments/explainer/trail.json").read_text("utf-8"))
     with tempfile.TemporaryDirectory() as tmp:
-        data = {"everest": everest(Path(tmp)), "journeys": journeys(trail, Path(tmp)),
+        data = {"everest": everest(Path(tmp)), "link": link(Path(tmp)), "journeys": journeys(trail, Path(tmp)),
                 "readings": decide(readings(ruler / "experiments/doc_ordering"), Path(tmp))}
     check_links(data)
     OUT.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), "utf-8")
