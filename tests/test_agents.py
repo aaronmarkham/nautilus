@@ -1,10 +1,13 @@
 """What an agent is shown, and who counts as a separate voice when agents do the looking."""
 
 import json
+import os
+from importlib.metadata import version
 
 import pytest
 from click.testing import CliRunner
 from hypothesis import given, settings, strategies as st
+from packaging.version import Version
 from spiritwriter.agents.claude_code import record, trace_path
 from spiritwriter.fabric import verify_trace_chain
 
@@ -151,6 +154,8 @@ def test_a_session_repeating_itself_is_not_recorded_again(shell):
     assert len(shell.claims("Harrow")) == 1
 
 
+@pytest.mark.skipif(os.name == "nt" and Version(version("spiritwriter")) < Version("0.12.8"),
+                    reason="spiritwriter records sessions on Windows from 0.12.8")
 def test_a_real_spiritwriter_trace(tmp_path, shell):
     """A session and its subagent share one trace, so they share one voice."""
     def refs(session):
