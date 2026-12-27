@@ -21,6 +21,10 @@ def test_the_published_outcomes_match_the_library(tmp_path):
     assert json.loads(json.dumps(fresh)) == DATA["readings"]["disputed"]
 
 
+def test_the_everest_story_matches_the_library(tmp_path):
+    assert json.loads(json.dumps(BUILD["everest"](tmp_path))) == DATA["everest"]
+
+
 def test_only_https_links_are_published():
     BUILD["check_links"](DATA)
     with pytest.raises(ValueError):

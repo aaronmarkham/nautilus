@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 import re
+import runpy
 import sys
 import tempfile
 from collections import Counter
@@ -202,6 +203,14 @@ def decide(found: list[dict], root: Path) -> dict:
     return {"found": len(found), "disputed": disputed}
 
 
+def everest(root: Path) -> dict:
+    """The Everest argument, as ``examples/everest`` runs it through the library."""
+    source = runpy.run_path(str(Path(__file__).parents[1] / "everest" / "build.py"))
+    steps = [{"when": label, "head": head, "said": said, "source": source["SOURCES"][at]}
+             for _, label, head, said, at, _ in source["STEPS"]]
+    return {"steps": steps, "held": source["run"](root / "everest", votes=True, labels=True)}
+
+
 def site() -> str:
     """The page as GitHub Pages serves it."""
     return (
@@ -214,6 +223,7 @@ def check_links(data: dict) -> None:
     """The page turns these into links, so nothing but https gets through."""
     urls = [p["url"] for j in data["journeys"] for p in j["pages"]]
     urls += [r["url"] for r in data["readings"]["disputed"]]
+    urls += [s["source"][1] for s in data.get("everest", {"steps": []})["steps"]]
     bad = [u for u in urls if not u.startswith("https://")]
     if bad:
         raise ValueError(f"not an https link: {bad[0]!r}")
@@ -223,7 +233,7 @@ def main() -> None:
     ruler = Path(sys.argv[1])
     trail = json.loads((ruler / "experiments/explainer/trail.json").read_text("utf-8"))
     with tempfile.TemporaryDirectory() as tmp:
-        data = {"journeys": journeys(trail, Path(tmp)),
+        data = {"everest": everest(Path(tmp)), "journeys": journeys(trail, Path(tmp)),
                 "readings": decide(readings(ruler / "experiments/doc_ordering"), Path(tmp))}
     check_links(data)
     OUT.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), "utf-8")

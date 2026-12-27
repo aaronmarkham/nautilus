@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Nautilus Journeys</title>
-<meta name="claude:search" content="An interactive explainer of layered memory. One of ten how-to jobs traced through AWS documentation plays itself out while a nautilus shell grows a chamber each time something stops being true. Ask about an earlier step to see chambers light up as a counter shows the cost. Then change how many readings must agree, and whether an old sighting counts, before a fact is replaced. Pale grey page, serif title, violet and amber shell, disputed facts glowing on its wall.">
+<meta name="claude:search" content="An interactive explainer of layered memory. The argument over the height of Everest, or one of ten how-to jobs from AWS documentation, plays itself out while a nautilus shell grows a chamber each time something stops being true. Ask about an earlier step to see chambers light up as a counter shows the cost. Then change how many readings must agree, and whether an old sighting counts, before a fact is replaced. The shell turns in 3D, with time running down it, or lies flat, and pauses to look into its mouth at a real disagreement. Pale grey page, serif title, violet and amber shell, disputed facts glowing on its wall.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
 <style>
@@ -46,6 +46,9 @@ input[type=range]{width:100%;height:44px;margin:0;accent-color:var(--now);cursor
 .pic{position:relative;max-width:560px;margin:0 auto}.sunk{min-height:7.4em;margin-top:8px;font-size:15px;line-height:1.4;color:var(--ink);overflow-wrap:anywhere}.sunk b{display:block;font-size:16px}.sunk span{display:block;margin-top:5px}.sunk i{font-style:normal;color:var(--soft)}
 @media(min-width:1000px){.sunk{position:absolute;right:0;bottom:0;width:34.5%;height:49.5%;font-size:14.5px;min-height:0;margin:0}}
 #shell .new{fill:color-mix(in srgb,var(--now) 32%,var(--pearl))}#shell .hov{stroke:var(--ink);stroke-width:3}.kept{fill:var(--ink)}
+#deep{display:block;width:100%;height:auto;aspect-ratio:1/.97;touch-action:pan-y;cursor:grab;border-radius:6px}#deep[hidden],#shell[hidden]{display:none}#deep:active{cursor:grabbing}.views{margin:14px 0 0}.pic.tall .sunk,.pic.under .sunk{position:static;width:auto;height:auto;min-height:9.4em;margin-top:8px;font-size:15px}
+.turn{position:absolute;left:0;top:6px;display:flex;align-items:center;gap:8px;font-size:14px;color:var(--soft);pointer-events:none;transition:opacity .5s}.turn.off{opacity:0}.turn b{font-size:22px;line-height:1;color:var(--ink)}.pic:not(.tall) .turn{display:none}
+.sunk .say{font-size:16px}
 #cost{margin:0 0 14px}#cost b{color:var(--ink)}
 .event{min-height:4.7em;font-size:17px;color:var(--ink);margin:6px 0 0}
 .panel{border-top:3px solid var(--now);padding-top:12px}.panel.deep{border-color:var(--dug)}
@@ -66,15 +69,16 @@ input[type=range]{width:100%;height:44px;margin:0;accent-color:var(--now);cursor
 </style>
 <main>
 <div class="band"><div class="in">
-<h1>Deep in the docs, the goal is still on the surface</h1>
-<p>You set out to do one job. The page needs something first, so you open another, and that one needs something too. Watch a real one play out. Whatever is still true stays in the outer chamber, however old it is. Each time something stops being true, the shell seals off a new wall. Ask about an earlier step and watch what the answer costs.</p>
-<label for="job">The job</label><select id="job"></select>
+<h1 id="title"></h1>
+<p id="lead"></p>
+<label for="job">The story</label><select id="job"></select>
 <div class="tool">
 <div>
 <label for="step" id="step-l">Step</label>
 <div class="play"><button id="run"></button><button id="fast" aria-pressed="false">Faster</button></div>
 <div class="row"><button id="back" aria-label="Previous step">&larr;</button><input type="range" id="step" min="1" value="1"><button id="next" aria-label="Next step">&rarr;</button></div>
-<div class="pic"><svg id="shell" role="img" aria-labelledby="shell-d"></svg><div class="sunk" id="sunk"></div></div><p id="shell-d" class="soft" style="margin:8px auto 0;text-align:center"></p>
+<div class="seg views" role="group" aria-label="View" id="views"><button data-v="3d">3D</button><button data-v="flat">Flat</button><button id="peek" aria-pressed="false">Look in the mouth</button></div>
+<div class="pic tall" id="pic"><canvas id="deep" tabindex="0" role="application" aria-label="The shell" aria-describedby="shell-d"></canvas><span class="turn" id="turn" aria-hidden="true"><b>↔</b>Drag to turn</span><svg id="shell" hidden role="img" aria-labelledby="shell-d"></svg><div class="sunk" id="sunk"></div></div><p id="shell-d" class="soft" style="margin:8px auto 0;text-align:center"></p>
 <p class="event" id="event" aria-live="polite"></p>
 <dl class="flow" id="flow"></dl>
 </div>
@@ -111,12 +115,20 @@ input[type=range]{width:100%;height:44px;margin:0;accent-color:var(--now);cursor
 <p><b>Well-known facts take more.</b> The numbers here are the least it can take. In normal use, a fact many observers back needs more than half as many to challenge it. That is switched off here so you can see the vote count on its own.</p>
 <p><b>The idea is older than it looks.</b> In 1986 Johan de Kleer built a <a href="https://www.dekleer.org/Publications/An%20Assumption-Based%20TMS.pdf">truth maintenance system</a> that labels each fact with the assumptions it depends on. A fact that depends on none holds in every context. Nautilus borrows those labels to compare what one observer finds from several starting points.</p>
 <p><b>Read more.</b> The code is at <a href="https://github.com/aaronmarkham/nautilus">aaronmarkham/nautilus</a>. The journeys come from <a href="https://aaronmarkham.github.io/semantic-ruler/detour-map.html">The Detour Map</a>.</p>
+<p><b>Everest is a simplified history.</b> Heights are rounded to whole metres, and the rule that two must agree is Nautilus’s, not the surveyors’. <a href="https://aaronmarkham.github.io/nautilus/everest.html">The Everest argument</a> lets you switch the rules off.</p>
 </div></div></div>
 </main>
 <script>
 {(async()=>{
 const $=id=>document.getElementById(id),esc=s=>String(s).replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
 let D;try{const r=await fetch('journeys.json');if(!r.ok)throw 0;D=await r.json()}catch{$('event').textContent='The journey data did not load. Reload the page to try again.';return}
+/* Everest: the same shape as a job, plus what the library held at each date */
+const RULER='height of Everest',num=v=>Number(v).toLocaleString('en-US'),title=f=>f.key===RULER?`${num(f.value)} m (${f.to})`:f.value,same=(a,b)=>a.key===b.key&&a.value===b.value&&a.to===b.to,line=f=>f.key+f.to;
+const and=(l,w='and')=>l.length<2?l.join(''):`${l.slice(0,-1).join(', ')} ${w} ${l[l.length-1]}`,NICK={'Survey of India':'India','American expedition':'US team','George Wallerstein':'Wallerstein','Ardito Desio':'Desio'},nick=l=>l.map(n=>NICK[n]||n);
+const EVEREST=(({steps,held})=>{const facts=[];held.forEach((h,i)=>{for(const o of h.open)if(!facts.some(f=>f[3]===null&&same(f.of,o)))facts.push(Object.assign([o.key,title(o),i+1,null],{of:o}));
+  for(const f of facts)if(f[3]===null&&!h.open.some(o=>same(f.of,o))){f[3]=i+1;f.never=h.struck.some(x=>x.key===f.of.key&&x.value===f.of.value)}});
+ return{steps,held,facts,pages:[],when:steps.map(x=>x.when)}})(D.everest);
+const LEADS=[['How tall is Everest? It took 150 years to settle','Surveyors kept measuring it, and kept disagreeing. An argument stays in the shell’s mouth until two of them back the same answer. Then the loser is sealed off in a chamber, and the winner takes its place on the outer wall.'],['Deep in the docs, the goal is still on the surface',`You set out to do one job. The page needs something first, so you open another, and that one needs something too. Watch a real one play out. Whatever is still true stays in the outer chamber, however old it is. Each time something stops being true, the shell seals off a new wall and pushes the older ones down. Ask about an earlier step and watch what the answer costs.`]];
 const s1=(n,w)=>`${n} ${w}${n===1?'':'s'}`;
 
 /* shell: a logarithmic spiral, tripling in width each turn. Angle runs back from the opening. */
@@ -140,9 +152,10 @@ function shell(n,read,sel,inside,g=1,each=EACH,look={}){
 const calm=matchMedia('(prefers-reduced-motion:reduce)');
 /* ask: the earlier step being asked about. sealed: a chamber tapped on its own. lit: chambers read so far, which counts up to the target. */
 let J,step=1,ask,sealed=0,lit=0,timer,tapped=null,g=1,raf,playing=0,fast=false,spots=[],before=[],hov=null;
+const when=t=>J.when?J.when[t-1]:`step ${t}`,When=t=>J.when?J.when[t-1]:`Step ${t}`;
 const held=t=>J.facts.filter(f=>f[2]<=t&&(f[3]===null||f[3]>t));
-const chambers=()=>{const m=new Map;for(const f of J.facts)if(f[3]!==null&&f[3]<=step){if(!m.has(f[3]))m.set(f[3],[]);m.get(f[3]).push(f)}return[...m].sort((a,b)=>b[0]-a[0])};
-const say=()=>{const e=J.steps[step-1],p=esc(J.pages[e.page].title),w=esc(e.what);return{
+const chambers=()=>{const m=new Map;for(const f of J.facts)if(f[3]!==null&&f[3]<=step&&!f.never){if(!m.has(f[3]))m.set(f[3],[]);m.get(f[3]).push(f)}return[...m].sort((a,b)=>b[0]-a[0])};
+const say=()=>{const e=J.steps[step-1];if(J.held)return`<span class="soft">Source: <a href="${esc(e.source[1])}">${esc(e.source[0])}</a></span>`;const p=esc(J.pages[e.page].title),w=esc(e.what);return{
 start:`You open <b>${p}</b>.`,need:`<b>${p}</b> needs something first: ${w}`,open:`You follow the link and open <b>${p}</b>.`,
 back:`You finish that page and go back to <b>${p}</b>. Sorted: ${w}`,done:`The steps are right here on <b>${p}</b>. Sorted: ${w}`}[e.kind]};
 const need=v=>{const i=v.lastIndexOf(' · ');return`<li>${esc(v.slice(0,i))}<small>needed by ${esc(v.slice(i+3))}</small></li>`};
@@ -150,28 +163,209 @@ const group=(fs,k,h,f=x=>`<li>${esc(x)}</li>`)=>{const m=fs.filter(x=>x[0]===k);
 const KIND={goal:'The goal',reading:'Reading','open page':'Page open',need:'Still needed'};
 
 const brief=v=>{const t=v.split(' · ')[0];return t.length>90?t.slice(0,88).trimEnd()+'…':t};
-const NEWS={goal:['the goal','the goal'],reading:['now reading','no longer reading'],'open page':['page open','page closed'],need:['needed','sorted']};
+const NEWS={goal:['the goal','the goal'],reading:['now reading','no longer reading'],'open page':['page open','page closed'],need:['needed','sorted'],'tallest mountain':['tallest','not the tallest'],[RULER]:['height','replaced']};
 const news=(fs,i)=>fs.length?fs.map(f=>`${NEWS[f[0]][i]}: ${esc(brief(f[1]))}`).join('<br>'):'nothing';
 
 function picture(){
- const open=held(step),L=chambers(),past=ask<step,rest=open.filter(f=>f[0]!=='goal');
+ const all=held(step),open=J.held&&view==='3d'?all.filter(f=>!flag(f)):all,L=chambers(),past=ask<step,rest=open.filter(f=>f[0]!=='goal');
  spots=open.map(f=>{const i=rest.indexOf(f),a=i<0?3:rest.length>1?BODY-6-i*(BODY-26)/(rest.length-1):60;return{f,a,p:at(a)}});
- const rim=spots.map(({f,p:[x,y]})=>`<circle class="dot${f[0]==='goal'?' goal':''}${past&&f[2]>ask?' later':''}${tapped===f?' on':''}" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${(f[0]==='goal'?13:6)+(tapped===f?5:0)}"/>`).join('');
+ const rim=spots.map(({f,p:[x,y]})=>`<circle class="dot${f[0]==='goal'?' goal':''}${past&&f[2]>ask?' later':''}${tapped===f?' on':''}${J.held&&flag(f)?' hot':''}" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${(f[0]==='goal'||J.held?13:6)+(tapped===f?5:0)}"/>`).join('');
  /* what just stopped being true drops off the wall into the new chamber */
  const to=spot(BODY+EACH/2+4,.5),fall=g<1?before.filter(s=>s.f[3]===step).filter((s,i,l)=>once(l.map(x=>x.f))(s.f)).map(({p:[x,y]})=>`<circle class="dot on" cx="${x+(to[0]-x)*g}" cy="${y+(to[1]-y)*g}" r="${11-4*g}"/>`).join(''):'';
- const c=spot(52,.44),t=at(3),big=past||sealed?lit+1:open.length,small=past||sealed?(lit?'reads':'read'):'still true';
- $('shell').innerHTML=shell(L.length,lit,sealed,`<text x="${c[0]}" y="${c[1]}" font-size="74">${big}</text><text x="${c[0]}" y="${c[1]+30}" font-size="27">${small}</text><text class="tag" x="${t[0]-21}" y="${t[1]+3}">Goal</text>${rim}${fall}`,g,EACH,{holds:L.map(l=>l[1].filter(once(l[1])).length),fresh:L[0]?.[0]===step?1:0,hov:L.findIndex(l=>l[0]===hov)+1});
+ const c=spot(52,.44),t=at(3),big=past||sealed?lit+1:J.held?all.filter(f=>!flag(f)).length:open.length,small=past||sealed?(lit?'reads':'read'):J.held?'settled':'still true';
+ if(view==='3d'){draw3(L,big,small,past);return}
+ $('shell').innerHTML=shell(L.length,lit,sealed,`<text x="${c[0]}" y="${c[1]}" font-size="74">${big}</text><text x="${c[0]}" y="${c[1]+30}" font-size="27">${small}</text>${J.held?'':`<text class="tag" x="${t[0]-21}" y="${t[1]+3}">Goal</text>`}${rim}${fall}`,g,EACH,{holds:L.map(l=>l[1].filter(once(l[1])).length),fresh:L[0]?.[0]===step?1:0,hov:L.findIndex(l=>l[0]===hov)+1});
 }
+/* ---- the same shell in 3D. The coil runs down, so depth is time, and each older chamber sits lower. ---- */
+let view='3d';
+const cv=$('deep'),cx=cv.getContext('2d'),TURN=26,k3=Math.log(1.62)/360,TALL=3.3,TUBE=.8,TILT0=.27,HOME=-125*Math.PI/180,MOUTH=-32*Math.PI/180;
+let yaw=HOME,yawTo=HOME,tilt=TILT0,zoom=0,zoomTo=1,mid=0,midTo=0,look=0,lookTo=0,peek=false,mine=false,stage=null,stageAt=0,cameAt=0,visit={},raf3,faces=[],dots3=[],tint={},last3;
+const shrink=a=>Math.exp(-k3*a),zAt=a=>-TALL*(1-shrink(a)),rad=d=>d*Math.PI/180;
+const on3=(a,u,m=1)=>{const e=shrink(a),t=rad(a+20),r=e*(1+TUBE*m*Math.cos(u));return[r*Math.cos(t),r*Math.sin(t),zAt(a)+e*TUBE*m*Math.sin(u)]};
+/* colours: canvas can't read light-dark(), so ask an element */
+function dye(){const e=document.createElement('i');document.body.append(e);for(const c of['bg','ink','soft','now','on-now','pearl','dug','wall','rule']){e.style.color=`var(--${c})`;tint[c]=(getComputedStyle(e).color.match(/[\d.]+/g)||[0,0,0]).slice(0,3).map(Number)}e.remove();
+ const lum=c=>c[0]+c[1]+c[2];tint.night=lum(tint.bg)<380;if(tint.night)tint.pearl=tint.pearl.map((v,i)=>v*.35+tint.ink[i]*.65);tint.fresh=tint.pearl.map((v,i)=>v*.62+tint.now[i]*.38);tint.mouth=tint.now.map(v=>v*.42)}
+const rgb=(c,a=1)=>`rgba(${c.map(v=>Math.round(v)).join()},${a})`;
+const lit3=(c,l)=>{const d=tint.night?.42:.58;return rgb(l<.62?c.map(v=>v*(d+(1-d)*l/.62)):c.map(v=>v+(255-v)*(l-.62)/.38*(tint.night?.22:.5)))};
+/* the angle on the coil where step t sits: walls are the steps that sealed them, and the far end is the start */
+function angleOf(t,L,end){let a=0,s=step+.0001;for(let i=0;i<=L.length;i++){const b=i===L.length?(i?end:BODY):i?BODY+(i-1+g)*TURN:BODY,u=i===L.length?0:L[i][0];if(t>=u)return a+(b-a)*(s-t)/Math.max(.001,s-u);a=b;s=u}return a}
+function draw3(L,big,small,past){
+ last3=[L,big,small,past];
+ const W=cv.clientWidth,H=cv.clientHeight,q=Math.min(2,devicePixelRatio||1);if(!W)return;
+ if(cv.width!==Math.round(W*q)||cv.height!==Math.round(H*q)){cv.width=Math.round(W*q);cv.height=Math.round(H*q)}
+ cx.setTransform(q,0,0,q,0,0);cx.clearRect(0,0,W,H);
+ const n=L.length,end=BODY+Math.max(0,n-1+g)*TURN,low=Math.max(end,330);
+ const sy=Math.sin(yaw),cy=Math.cos(yaw),st=Math.sin(tilt),ct=Math.cos(tilt);
+ const foot=zAt(low)-TUBE*shrink(low),span=ct*(TUBE-foot)+st*3;
+ zoomTo=Math.min((W-76)*.25,(H-24)/span*.97);midTo=((TUBE+foot)/2)*ct;if(!zoom||calm.matches){zoom=zoomTo;mid=midTo;look=lookTo}
+ /* looking in the mouth moves the camera in on it */
+ const Z=zoom*Math.pow(Math.min(W,H)*.36/TUBE/zoom,look),fx=look*Math.cos(rad(20)+yaw),fy=mid*(1-look)+look*Math.sin(rad(20)+yaw)*st,now=performance.now();
+ const X0=W/2+30*(1-look),Y0=H/2+4;
+ const eye=([x,y,z])=>{const a=x*cy-y*sy,b=x*sy+y*cy,d=b*ct-z*st,f=9/(9+d);return[X0+(a-fx)*Z*f,Y0-((z*ct+b*st)-fy)*Z*f,d]};
+ const facing=-(Math.sin(rad(20))*sy-Math.cos(rad(20))*cy)*ct,gate=eye(on3(0,0,0))[2],
+  /* seen from the front, the inside is drawn in one go, cut to the shape of the opening */ front=facing>.25,within=[],inner=o=>(front?within:items).push(o);
+ const N=24,items=[];faces=[];dots3=[];
+ const ring=a=>Array.from({length:N},(_,j)=>eye(on3(a,j/N*2*Math.PI)));
+ const lx=-.42,ly=-.55,lz=.72;
+ const tube=(from,to,who,base)=>{const m=Math.max(1,Math.ceil((to-from)/5));let A=ring(from);for(let i=0;i<m;i++){const a=from+(to-from)*i/m,b=from+(to-from)*(i+1)/m,B=ring(b);
+  for(let j=0;j<N;j++){const k=(j+1)%N,P=[A[j],A[k],B[k],B[j]];
+   if((P[1][0]-P[0][0])*(P[3][1]-P[0][1])-(P[1][1]-P[0][1])*(P[3][0]-P[0][0])<=0){if(!who&&a<84)inner({d:(P[0][2]+P[1][2]+P[2][2]+P[3][2])/4+.02,P,who,c:rgb(tint.now.map(v=>v*Math.max(.1,.5-a/150)))});continue}
+   const u=(j+.5)/N*2*Math.PI,t=rad((a+b)/2+20),nx=Math.cos(u)*Math.cos(t),ny=Math.cos(u)*Math.sin(t),nz=Math.sin(u),vx=nx*cy-ny*sy,vy=nx*sy+ny*cy;
+   items.push({d:(P[0][2]+P[1][2]+P[2][2]+P[3][2])/4,P,who,c:lit3(base,Math.max(0,Math.min(1,.42+.58*(vx*lx+vy*ly+nz*lz)))),edge:i===0&&who?1:0})}
+  A=B}};
+ const hovAt=L.findIndex(l=>l[0]===hov)+1;
+ tube(0,BODY,0,tint.now);
+ for(let i=0;i<n;i++){const a=i?BODY+(i-1+g)*TURN:BODY,b=BODY+(i+g)*TURN,me=i+1;if(b-a<.6)continue;
+  let c=i<lit?tint.dug:L[i][0]===step?tint.fresh:tint.pearl;if(me===sealed||me===hovAt)c=c.map((v,j)=>v*.78+tint.now[j]*.22);
+  tube(a,b,me,c);
+  const h=L[i][1].filter(once(L[i][1])).length,am=(a+b)/2;
+  if(J.held&&(i||g>.9))L[i][1].forEach((f,j,l)=>{const u=.1-(j-(l.length-1)/2)*.5,p=on3(am,u,1.01),e=eye(p),t=rad(am+20),nx=Math.cos(u)*Math.cos(t),ny=Math.cos(u)*Math.sin(t),out=(nx*sy+ny*cy)*ct-Math.sin(u)*st;if(out<-.45)items.push({d:e[2]-.7*shrink(am),dot:e,r:0,c:rgb([19,28,33]),label:f.of.key===RULER?num(f.of.value):f.of.value,size:Math.max(11,Z*.15*shrink(am)),al:Math.min(1,(-out-.45)*4)})});
+  else if(i||g>.9)for(let j=0;j<h;j++){const u=(j-(h-1)/2)*.42+.12,p=on3(am,u,1.01),e=eye(p),t=rad(am+20),nx=Math.cos(u)*Math.cos(t),ny=Math.cos(u)*Math.sin(t);if((nx*sy+ny*cy)*ct-Math.sin(u)*st<-.08)items.push({d:e[2]-.13*shrink(am),dot:e,r:Math.max(1.6,Z*.034*shrink(am)),c:rgb([19,28,33])})}}
+ /* the open mouth: its lip, and the dark at the back of it */
+ {const M=Array.from({length:72},(_,j)=>eye(on3(0,j/36*Math.PI))),B=ring(84);inner({d:eye(on3(84,0,0))[2]+.3,P:B,who:0,c:rgb(tint.now.map(v=>v*.1))});if(front)items.push({d:gate,P:M,who:0,c:rgb(tint.now.map(v=>v*.1)),within:within.sort((a,b)=>b.d-a.d)});M.forEach((A,j)=>items.push({d:front?gate-.01:(A[2]+M[(j+1)%72][2])/2-.03,A,B:M[(j+1)%72],c:rgb(tint.pearl),w:Math.max(2.5,Z*.035)}))}
+ /* the coil still to come */
+ {const from=n?end:BODY;for(let a=from;a<Math.max(from+70,low);a+=6){const A=eye(on3(a,0)),B=eye(on3(a+6,0));items.push({d:(A[2]+B[2])/2,A,B,c:rgb(tint.soft,.4),w:1.2})}}
+ /* what is still true: a dot on the body, and a thread down to the step it was noted at */
+ const cut=past?zAt(angleOf(ask,L,end)):null;
+ const fly=calm.matches?1:Math.min(1,(now-cameAt)/900),soft=fly*fly*(3-2*fly);
+ for(const s of spots){const a=s.a,rim=on3(a,0,1.02),newer=s.f[2]===step&&fly<1,p=newer?rim.map((v,i)=>{const o=on3(-26,.5,.5)[i],m=on3(0,0,.3)[i];return soft<.45?o+(m-o)*soft/.45:m+(v-m)*(soft-.45)/.55}):rim,goal=s.f[0]==='goal',old=past&&s.f[2]>ask,z=Math.min(p[2]-.02,zAt(angleOf(s.f[2],L,end))),pick=tapped===s.f,col=pick||past&&!old?tint.dug:goal?tint.ink:tint.now;
+  const m=newer?0:Math.max(1,Math.ceil((p[2]-z)/.14));let A=eye(p);for(let i=1;i<=m;i++){const B=eye([p[0],p[1],p[2]+(z-p[2])*i/m]);items.push({d:(A[2]+B[2])/2-.02,A,B,c:rgb(col,old?.12:goal||pick?1:.62),w:goal||pick?2.6:1.3});A=B}
+  if(!old&&!newer)items.push({d:A[2]-.02,dot:A,r:goal||pick?3.6:2.2,c:rgb(col)});
+  const e=eye(p),r=(goal?.085:Math.min(.055,1.3/spots.length))*Z*(1-look*.4)+(pick?3:0)+(newer?4:0);items.push({d:e[2]-.12,dot:e,r,c:rgb(pick||newer?tint.dug:tint.night?tint.bg:tint.pearl,old?.3:1),ring:rgb(goal?tint.ink:tint.now,old?.3:1),w:goal?3:2,s});if(J.held&&!newer&&look<.4){const t=rad(a+20),out=(Math.cos(t)*sy+Math.sin(t)*cy)*ct;if(out<-.6)items.push({d:e[2]-.6,dot:[e[0],e[1]-r-10],r:0,c:rgb(tint['on-now']),label:s.f[1],size:Math.max(12,Z*.115),al:Math.min(1,(-out-.6)*5)})}}
+ /* the step being asked about, as a level */
+ if(cut!==null){let A=eye([1.95,0,cut]);for(let i=1;i<=60;i++){const t=i/60*2*Math.PI,B=eye([1.95*Math.cos(t),1.95*Math.sin(t),cut]);items.push({d:(A[2]+B[2])/2,A,B,c:rgb(tint.dug),w:2.4});A=B}}
+ /* what just stopped being true drops into the new chamber */
+ if(g<1){const to=on3(BODY+TURN/2,0,1.05);before.filter(s=>s.f[3]===step).filter((s,i,l)=>once(l.map(x=>x.f))(s.f)).forEach(s=>{const o=on3(s.a,0,1.12),e=eye(o.map((v,i)=>v+(to[i]-v)*g));items.push({d:e[2]-.3,dot:e,r:Z*(.075-.03*g),c:rgb(tint.dug),ring:rgb(tint.ink),w:2})})}
+ items.sort((a,b)=>b.d-a.d);cx.lineJoin=cx.lineCap='round';
+ for(const o of items){
+  if(o.within){const path=P=>{cx.beginPath();P.forEach((p,i)=>i?cx.lineTo(p[0],p[1]):cx.moveTo(p[0],p[1]));cx.closePath()};cx.save();path(o.P);cx.clip();cx.lineWidth=.8;for(const w of[o,...o.within]){path(w.P);cx.fillStyle=cx.strokeStyle=w.c;cx.fill();cx.stroke()}cx.restore();faces.push(o)}
+  else if(o.P){cx.beginPath();o.P.forEach((p,i)=>i?cx.lineTo(p[0],p[1]):cx.moveTo(p[0],p[1]));cx.closePath();cx.fillStyle=o.c;cx.fill();cx.strokeStyle=o.lip?rgb(tint.pearl):o.c;cx.lineWidth=o.lip?2.5:.8;cx.stroke();
+   if(o.edge){cx.beginPath();cx.moveTo(o.P[0][0],o.P[0][1]);cx.lineTo(o.P[1][0],o.P[1][1]);cx.strokeStyle=rgb(tint.wall);cx.lineWidth=1.5;cx.stroke()}faces.push(o)}
+  else if(o.label){cx.globalAlpha=o.al;cx.fillStyle=o.c;cx.font=`500 ${o.size}px "IBM Plex Sans",system-ui,sans-serif`;cx.textAlign='center';cx.textBaseline='middle';cx.fillText(o.label,o.dot[0],o.dot[1]);cx.globalAlpha=1}
+  else if(o.dot){cx.beginPath();cx.arc(o.dot[0],o.dot[1],o.r,0,7);cx.fillStyle=o.c;cx.fill();if(o.ring){cx.strokeStyle=o.ring;cx.lineWidth=o.w;cx.stroke()}if(o.s)dots3.push({s:o.s,x:o.dot[0],y:o.dot[1],after:faces.length})}
+  else{cx.beginPath();cx.moveTo(o.A[0],o.A[1]);cx.lineTo(o.B[0],o.B[1]);cx.strokeStyle=o.c;cx.lineWidth=o.w;cx.stroke()}}
+ if(facing>.45)inMouth(eye,Z*TUBE,Math.min(1,(facing-.45)/.3),now);
+ /* the scale: steps, by depth */
+ cx.globalAlpha=Math.max(0,1-look*1.6);
+ const marks=[[step,When(step)],...(past?[[ask,When(ask)]]:[]),[1,When(1)],...(J.when?[9,8,7,6,5,4,3,2]:[.8,.6,.4,.2].map(f=>Math.round(step*f))).filter(t=>t>1&&t<step).map(t=>[t,J.when?When(t):`${t}`])],used=[];
+ cx.font='500 14px "IBM Plex Sans",system-ui,sans-serif';cx.textAlign='left';cx.textBaseline='middle';
+ const yOf=t=>Y0-(zAt(angleOf(t,L,end))*ct-fy)*Z;
+ cx.strokeStyle=rgb(tint.rule);cx.lineWidth=1.5;cx.beginPath();cx.moveTo(6,yOf(step));cx.lineTo(6,yOf(1));cx.stroke();
+ for(const[t,w]of marks){const y=yOf(t);if(used.some(v=>Math.abs(v-y)<19))continue;used.push(y);const is=past&&t===ask;cx.strokeStyle=rgb(is?tint.dug:tint.soft);cx.lineWidth=is?3:1.5;cx.beginPath();cx.moveTo(2,y);cx.lineTo(10,y);cx.stroke();cx.fillStyle=rgb(t===step||is?tint.ink:tint.soft);cx.fillText(w,15,y)}
+ cx.fillStyle=rgb(tint.ink);cx.textAlign='right';cx.font='46px "Instrument Serif",Georgia,serif';cx.fillText(big,W-4,H-54);cx.font='20px "Instrument Serif",Georgia,serif';cx.fillText(small,W-4,H-24);
+ cx.globalAlpha=1;
+}
+/* What is in the mouth: something the readings disagree on, or else the newest arrival. */
+function lines(t,wide,max){const o=[''];for(const w of t.split(' ')){const u=o[o.length-1]?o[o.length-1]+' '+w:w;if(cx.measureText(u).width>wide&&o[o.length-1])o.push(w);else o[o.length-1]=u}if(o.length>max){o.length=max;o[max-1]+='…'}return o}
+function inMouth(eye,R,alpha,now){
+ const white=[250,247,238],amber=tint.dug,put=(x,y,a=0)=>{const e=shrink(a),t=rad(a+20),r=e*(1+TUBE*x);return eye([r*Math.cos(t),r*Math.sin(t),zAt(a)+e*TUBE*y])};
+ cx.textAlign='center';cx.textBaseline='middle';
+ if(J.held&&fight().length){argument3(put,R,alpha,now);return}
+ const word=(t,p,size,c,al=1)=>{cx.globalAlpha=alpha*al;cx.font=`${size}px "Instrument Serif",Georgia,serif`;cx.fillStyle=rgb(c);cx.fillText(t,p[0],p[1])};
+ const later=stage!==null&&step!==visit.at;
+ if(later&&R<=110)for(const y of[.3,-.3]){const p=put(0,y);cx.globalAlpha=alpha;cx.beginPath();cx.arc(p[0],p[1],R*.11,0,7);cx.fillStyle=rgb(amber);cx.fill()}
+ if(later&&R>110){const o=visit.x.outcomes.fresh[2][2],z=Math.max(12,R*.09);word('Still unsettled',put(0,.74),z,amber);word(o.surface.map(v=>`${v} (${o.backing[v].length})`).join(' or '),put(0,.57),z,white)}
+ if(stage===null||later){
+  const f=J.facts.filter(f=>f[2]===step).pop();if(!f||R<(later?110:70)){cx.globalAlpha=1;return}
+  const k=calm.matches?1:Math.min(1,(now-cameAt)/500),c=put(0,later?-.12:.1),z=Math.max(15,R*.125);
+  cx.font=`${z}px "Instrument Serif",Georgia,serif`;const l=lines(brief(f[1]),R*1.35,4);
+  word({goal:'The goal',reading:'Now reading','open page':'Page opened',need:'Now needed','tallest mountain':'The tallest?',[RULER]:'Height'}[f[0]],[c[0],c[1]-(l.length/2+.6)*z*1.15],z*.9,amber,k);
+  l.forEach((t,i)=>word(t,[c[0],c[1]+(i-(l.length-1)/2+.25)*z*1.15],z,white,k));cx.globalAlpha=1;return}
+ const r=visit.x,m=calm.matches?1:1-(1-Math.min(1,(now-stageAt)/900))**3,n=Math.min(3,stage),o=n?r.outcomes.fresh[2][n-1]:null;
+ if(!o){word('?',put(0,0),R*.9,amber,m);cx.globalAlpha=1;return}
+ const had=n>1?r.outcomes.fresh[2][n-2].surface:[],slot=(l,v)=>l.length<2?0:l[0]===v?.42:-.4,fresh=stage===n,k=fresh?m:1;
+ const answer=(v,y,a,al,ids,counted)=>{const p=put(0,y,a),e=shrink(a),z=Math.max(9,R*.2*e);
+  if(o.flagged&&al>.9){const g=cx.createRadialGradient(p[0],p[1],0,p[0],p[1],R*.62);g.addColorStop(0,rgb(amber,.38+.12*Math.sin(now/420)));g.addColorStop(1,rgb(amber,0));cx.globalAlpha=alpha;cx.fillStyle=g;cx.fillRect(p[0]-R*.7,p[1]-R*.5,R*1.4,R)}
+  if(R>44)word(v,[p[0],p[1]-z*.35],z,white,al);
+  ids.forEach((id,i)=>{const h=[p[0]+(i-(ids.length-1)/2)*R*.27,p[1]+z*.72],isNew=fresh&&id===n,q=isNew?k:1,x=h[0]+(1-q)*R*.9,y2=h[1]+(1-q)*R*1.1,w=R*.105;cx.globalAlpha=alpha*al*q;cx.beginPath();cx.arc(x,y2,w,0,7);cx.fillStyle=rgb(counted.includes(id)?amber:tint.mouth);cx.fill();if(R>70){cx.fillStyle=rgb([19,28,33]);cx.font=`600 ${w*1.25}px "IBM Plex Sans",sans-serif`;cx.fillText(id,x,y2+1)}})};
+ for(const[v,t]of o.buried)if(t===n&&fresh&&k<1)answer(v,slot(had,v)*(1-k),k*70,1-k,[],[]);
+ for(const v of o.surface){const to=slot(o.surface,v),from=had.includes(v)?slot(had,v):to;answer(v,from+(to-from)*k,0,had.includes(v)||n===1&&stage>1?1:Math.max(.02,k),o.backing[v],o.counted[v])}
+ cx.globalAlpha=1;
+}
+/* Rival answers face each other until two people back one. The loser then drops down the shell. */
+function argument3(put,R,alpha,now){
+ const T=calm.matches?1e6:now-cameAt,ease=(a,b)=>{const x=Math.max(0,Math.min(1,(T-a)/(b-a)));return 1-(1-x)**3},inn=ease(200,1100),fall=ease(2300,3500),Q=fight(),white=[250,247,238],amber=tint.dug,dark=[19,28,33];
+ const slots=n=>n<2?[0]:n===2?[.4,-.3]:[.52,.04,-.44],small=Q.length>1,z=R*(small?.17:.24);
+ const text=(t,x,y,size,c,al,w=400,f='"Instrument Serif",Georgia,serif')=>{cx.globalAlpha=alpha*al;cx.font=`${w} ${size}px ${f}`;cx.fillStyle=rgb(c);cx.fillText(t,x,y)};
+ Q.forEach((q,c)=>{const X=small?(c?.36:-.36):0,all=[...q.was];q.now.forEach(f=>{if(!all.some(o=>same(o,f)))all.push(f)});const from=slots(all.length),done=q.gone.length>0;
+  {const h=put(X,small?.7:.78);if(R>95)text(q.k===RULER+'snow'?'To the snow':q.k===RULER+'rock'?'To the rock':'Tallest mountain',h[0],h[1],Math.max(12,R*.1),amber,1)}
+  all.forEach((old,i)=>{const f=q.now.find(o=>same(o,old)),lost=!f,fresh=!q.was.some(o=>same(o,old)),shown=f||old,down=lost?fall:0,y=from[i]*(1-(done&&f?fall:0)),p=put(X,y,down*75),e=shrink(down*75),al=(fresh?inn:1)*(1-down),ox=fresh?(1-inn)*R*1.1:0,x=p[0]+ox,yy=p[1]+(fresh?(1-inn)*R*.5:0);
+   if(al<.02)return;
+   if(!lost&&f.flagged||done&&fall<.5){const G=cx.createRadialGradient(x,yy,0,x,yy,R*.42);G.addColorStop(0,rgb(amber,.3+.1*Math.sin(now/420+i)));G.addColorStop(1,rgb(amber,0));cx.globalAlpha=alpha*al;cx.fillStyle=G;cx.fillRect(x-R*.45,yy-R*.45,R*.9,R*.9)}
+   if(R<=95){cx.globalAlpha=alpha*al;cx.beginPath();cx.arc(x,yy,R*.1,0,7);cx.fillStyle=rgb(amber);cx.fill();return}
+   text(f&&f.key===RULER||old.key===RULER?num(old.value):old.value,x,yy-z*.42,z*e*(old.value.length>9?.75:1),white,al);
+   const who=shown.who.length?nick(shown.who):nick(shown.before),n=shown.who.length?shown.votes:0,ws=Math.max(10.5,R*(small?.068:.082))*e,lines2=small&&who.length>1?[who.slice(0,-1).join(', ')+',',who[who.length-1]]:[who.join(', ')];
+   for(let v=0;v<2;v++){cx.globalAlpha=alpha*al;cx.beginPath();cx.arc(x+(v-.5)*R*(small?.1:.12),yy+R*(small?.045:.05)*e,R*(small?.032:.04)*e,0,7);cx.lineWidth=1.5;cx.strokeStyle=rgb(amber);cx.stroke();if(v<n){cx.fillStyle=rgb(amber);cx.fill()}}
+   lines2.forEach((t,k)=>text(t+(shown.who.length||k<lines2.length-1?'':', earlier'),x,yy+R*(small?.135:.155)*e+k*ws*1.15,ws,white,al*.85,500,'"IBM Plex Sans",system-ui,sans-serif'))})});
+ const settled=Q.every(q=>q.gone.length),foot=put(0,-.8);if(R>95)text(settled?(fall>.4?'Two agree':''):'Not settled',foot[0],foot[1],Math.max(12,R*.1),amber,settled?Math.max(0,fall-.4)/.6:inn);
+ cx.globalAlpha=1;
+}
+const again=()=>{if(view==='3d'&&last3)draw3(...last3)};
+const near=(to,from)=>from+Math.atan2(Math.sin(to-from),Math.cos(to-from));
+/* one loop: eases the camera, turns the shell while it plays, and stops when nothing moves. Once you drag, the view is yours. */
+let was3=0,seen=true;
+function settle(){cancelAnimationFrame(raf3);if(view!=='3d')return;if(calm.matches){yaw=yawTo;look=lookTo;again();return}
+ was3=performance.now();const f=t=>{const dt=Math.min(60,t-was3),k=1-Math.exp(-dt/260);was3=t;const orbit=seen&&playing&&!mine&&!lookTo&&ask===step&&!sealed;if(orbit)yawTo+=dt*.00017;
+  yaw+=(yawTo-yaw)*k;look+=(lookTo-look)*k;zoom+=(zoomTo-zoom)*k;mid+=(midTo-mid)*k;again();
+  if(orbit||seen&&playing&&stage!==null&&look>.3||t-cameAt<(J.held?3700:950)||t-stageAt<950||seen&&playing&&J.held&&look>.3&&fight().length||Math.abs(yawTo-yaw)>.002||Math.abs(lookTo-look)>.002||Math.abs(zoomTo-zoom)>.15||Math.abs(midTo-mid)>.002)raf3=requestAnimationFrame(f)};raf3=requestAnimationFrame(f)}
+function gaze(on){lookTo=on?1:0;if(on)yawTo=near(MOUTH,yaw);$('peek').setAttribute('aria-pressed',on);settle()}
+/* turn so that chamber i faces us, by the short way round */
+function face(i){peek=false;lookTo=0;yawTo=near(-Math.PI/2-rad(BODY+(i-.5)*TURN+20),yaw);$('peek').setAttribute('aria-pressed',false);settle()}
+function hit3(e){const b=cv.getBoundingClientRect(),x=e.clientX-b.left,y=e.clientY-b.top;let f=-1;
+ const inside=P=>{let c=false;for(let i=0,j=P.length-1;i<P.length;j=i++)if((P[i][1]>y)!==(P[j][1]>y)&&x<(P[j][0]-P[i][0])*(y-P[i][1])/(P[j][1]-P[i][1])+P[i][0])c=!c;return c};
+ for(let i=faces.length-1;i>=0;i--)if(inside(faces[i].P)){f=i;break}
+ const d=dots3.map(o=>({o,d:Math.hypot(o.x-x,o.y-y)})).filter(o=>o.o.after>f&&o.d<20).sort((a,b)=>a.d-b.d)[0];
+ return{dot:d&&d.o.s,who:f<0?null:faces[f].who}}
+
+/* what one more reading did, in words */
+function tell(r,mode,q,upto){
+ const o=r.outcomes[mode][q][upto-1],now=r.said[upto-1],gone=o.buried.filter(b=>b[1]===upto).map(b=>`“${b[0]}”`).join(' and '),n=o.counted[now].length,other=o.surface.find(v=>v!==now),stale=other&&o.backing[other].length>o.counted[other].length||o.backing[now].length>n,votes=`${n} of ${q} vote${q===1?'':'s'}`;
+ return upto===1?`Reading 1 says “${now}”. One reading is enough for something new.`:gone?`Reading ${upto} says “${now}”. That makes ${votes}, so ${gone} is sealed off.`:o.flagged?`Reading ${upto} says “${now}”. `+(other&&o.counted[other].length>=q?`The other answer has more votes, but a new report is never dismissed on arrival. Both stay, flagged.`:`It has ${votes}, so both answers stay, flagged.`)+(stale?' A stale reading, shown hollow, doesn’t count.':''):`Reading ${upto} agrees, so “${now}” now has two readings behind it. Nothing to replace.`}
 /* closing a page and no longer reading it are one thing to a reader */
 const once=fs=>f=>f[0]!=='reading'||!fs.some(x=>x[0]==='open page'&&x[1]===f[1]);
 const clip=(v,n=64)=>v.length>n?v.slice(0,n-2).trimEnd()+'…':v;
+/* ---- Everest: who said what, and what is being argued ---- */
+const rec=(t=step)=>J.held[t-1]||{open:[],sealed:[],struck:[]},flag=f=>rec().open.some(o=>o.flagged&&same(o,f.of));
+/* one entry for each question in play at this date: what stood before, and what stands now */
+function fight(t=step){
+ const S=rec(t),P=rec(t-1),gone=S.sealed.filter(f=>P.open.some(o=>same(o,f)));
+ return[...new Set([...S.open.filter(f=>f.flagged),...P.open.filter(f=>f.flagged),...gone].map(line))].map(k=>({k,was:P.open.filter(f=>line(f)===k),now:S.open.filter(f=>line(f)===k),gone:gone.filter(f=>line(f)===k)}))}
+const over=t=>J.held&&fight(t).some(q=>q.gone.length);
+function verdict(){
+ const S=rec(),P=rec(step-1),out=[],open=[];
+ for(const x of S.struck)if(!P.struck.some(y=>y.value===x.value))out.push(`${x.value} is struck out, not sealed, because it was never true.`);
+ for(const q of fight()){const to=q.now.find(f=>!f.flagged);
+  if(q.gone.length)out.push(`${and(nick(q.gone[0].who))} agree on ${title(to)}, so ${and(q.gone.map(title))} ${q.gone.length>1?'are':'is'} sealed off.`);
+  else if(q.now.some(f=>f.flagged))open.push(and(q.now.map(title),'or'))}
+ if(open.length)out.push(`Not settled: ${open.join(', and ')}. ${open.length>1?'They all':'Both'} stay ${view==='3d'?'in the mouth':'open, in gold,'} until two agree.`);
+ const quiet=S.open.filter(f=>!f.flagged&&!P.open.some(o=>same(o,f))&&!fight().some(q=>q.k===line(f)));
+ if(quiet.length)out.push(`Nothing disputes ${and(quiet.map(title))}, so ${quiet.length>1?'they go':'it goes'} straight on the wall.`);
+ return out.join(' ')||'Nothing changes.'}
+function board(){
+ const past=ask<step,row=f=>`<li>${esc(title(f))}${f.flagged?' <b>(disputed)</b>':''}<small>${f.who.length?`Backed by ${esc(and(f.who))}`:`Said earlier by ${esc(and(f.before))}`}</small></li>`;
+ if(tapped){const f=rec().open.find(o=>same(o,tapped.of));return`<p class="big">${esc(tapped[1])}</p><p class="goal">On record since ${when(tapped[2])}, and still there. That's why it's on the outer wall, where one read finds it.</p><ul>${f?row(f):''}</ul><button id="all">Show everything on record</button>`}
+ if(sealed){const[t,fs]=chambers()[sealed-1];return`<p class="big">Sealed off in ${when(t)}</p><p class="soft">It takes ${sealed+1} reads to reach.</p><ul>${fs.map(f=>{const x=rec().sealed.find(o=>same(o,f.of));return`<li>${esc(f[1])}<small>Replaced by ${esc(f[0]===RULER?num(x.by)+' m':x.by)}. ${esc(and(x.who))} agreed.</small></li>`}).join('')}</ul>`}
+ const o=rec(ask).open,of=(k,h)=>{const l=o.filter(f=>f.key===k);return l.length?`<h3>${h}</h3><ul>${l.map(row).join('')}</ul>`:''};
+ const gone=past?rec().struck.filter(x=>o.some(f=>f.key===x.key&&f.value===x.value)):[];
+ return`<p class="big">${past?`What was on record in ${when(ask)}`:'On record now'}</p>${of(RULER,'Height of Everest')}${of('tallest mountain','Tallest mountain')}${gone.length?`<p class="soft">${esc(and(gone.map(x=>x.value)))} was struck out later because it was never true. No chamber holds it, so the reads don’t find it. The ledger still has the claim.</p>`:''}`}
+/* closing a page and no longer reading it: what a chamber holds */
 function contents(fs){
+ if(J.held)return fs.map(f=>{const x=rec().sealed.find(o=>same(o,f.of));return`<span><b style="display:inline">${esc(f[1])}</b>, replaced by ${esc(f[0]===RULER?num(x.by)+' m':x.by)}. ${esc(and(x.who))} agreed.</span>`}).join('');
  const of=k=>fs.filter(once(fs)).filter(f=>f[0]===k).map(f=>f[1]);
  return[...of('open page').map(v=>['Page finished',v]),...of('reading').map(v=>['Was reading',v]),...of('need').map(v=>['Was needed, now sorted',v.split(' · ')[0]])].map(([k,v])=>`<span><i>${k}:</i> ${esc(clip(v))}</span>`).join('');
 }
 function told(){
  const L=chambers(),l=hov===null?L[0]:L.find(x=>x[0]===hov);
- $('sunk').innerHTML=l?`<b>${hov!==null?`Sealed at step ${l[0]}`:l[0]===step?'Just sealed in':`Last sealed in, step ${l[0]}`}</b>${contents(l[1])}`:'<b>Nothing sealed yet</b><span>Everything noted so far is still true.</span>';
+
+ if(ask<step&&hov===null&&view==='3d'){$('sunk').innerHTML=`<b>Looking back to ${when(ask)}</b><span class="say">The gold ring marks how deep that is. Threads that reach it were already there.</span>`;return}
+ if(J.held&&hov===null){$('sunk').innerHTML=`<b>${When(step)}: ${esc(J.steps[step-1].head)}</b><span class="say">${esc(J.steps[step-1].said)}</span><span class="say">${esc(verdict())}</span>`;return}
+ if(view==='3d'&&hov===null&&stage!==null&&step===visit.at){const r=visit.x,o=r.outcomes.fresh[2][2],pg=J.pages.find(p=>p.url===r.url).title;
+  $('sunk').innerHTML=stage===0?`<b>In the mouth: something unsettled</b><span class="say">To follow “${esc(clip(pg,80))}”, you need this: ${esc(clip(r.what,130))}. Where are the steps for it? A model read the page three times.</span>`
+   :stage<4?`<b>Reading ${stage} of 3</b><span class="say">${esc(tell(r,'fresh',2,stage))}</span>`
+   :o.flagged?`<b>Still unsettled</b><span class="say">${o.surface.map(v=>`“${esc(v)}”`).join(' and ')} both stay in the mouth, flagged. Nothing is sealed off until there is more to go on.</span>`
+   :`<b>Settled</b><span class="say">“${esc(o.surface[0])}” won, with two readings behind it. “${esc(o.buried[0][0])}” is sealed off, not deleted. The three readings have a shell of their own, so this one gains no chamber.</span>`;return}
+ if(view==='3d'&&hov===null&&lookTo){const came=J.facts.filter(f=>f[2]===step);$('sunk').innerHTML=`<b>In the mouth: ${came.length?'just arrived':'nothing new'}</b><span class="say">${came.length?(t=>t[0].toUpperCase()+t.slice(1))(news(came,0)):'This step only closed things.'}</span>${stage===4?'<span>The earlier disagreement is still here, unsettled.</span>':'<span>New things come in here, then take their place on the outer wall.</span>'}`;return}
+ $('sunk').innerHTML=l?`<b>${hov!==null?`Sealed ${J.when?'in':'at'} ${when(l[0])}`:l[0]===step?'Just sealed in':`Last sealed in, step ${l[0]}`}</b>${contents(l[1])}`:'<b>Nothing sealed yet</b><span>Everything noted so far is still true.</span>';
 }
 function slide(ms){g=0;cancelAnimationFrame(raf);const t0=performance.now(),f=t=>{g=Math.min(1,Math.max(0,(t-t0)/ms));picture();if(g<1)raf=requestAnimationFrame(f)};raf=requestAnimationFrame(f)}
 function run(target){
@@ -181,33 +375,51 @@ function run(target){
 function draw(){
  const open=held(step),L=chambers(),past=ask<step,deep=L.filter(l=>l[0]>ask).length;
  $('step').value=step;$('ask').max=step;$('ask').value=ask;$('ask').disabled=step===1;const came=J.facts.filter(f=>f[2]===step),went=J.facts.filter(f=>f[3]===step);
- $('flow').innerHTML=`<dt>Came in</dt><dd>${news(came,0)}</dd><dt>Sealed off</dt><dd>${news(went,1)}</dd><dt>Still true</dt><dd>${open.length}${step>1?` (${held(step-1).length} + ${came.length} − ${went.length})`:''}</dd>`;
+ $('flow').hidden=$('event').hidden=false;if(J.held)$('flow').hidden=true;else $('flow').innerHTML=`<dt>Came in</dt><dd>${news(came,0)}</dd><dt>Sealed off</dt><dd>${news(went,1)}</dd><dt>Still true</dt><dd>${open.length}${step>1?` (${held(step-1).length} + ${came.length} − ${went.length})`:''}</dd>`;
  $('back').disabled=step===1;$('next').disabled=step===J.steps.length;
- $('step-l').textContent=`Now: step ${step} of ${J.steps.length}`;$('event').innerHTML=say();
- $('ask-l').textContent=past?`What was true at step ${ask}?`:step===1?'Nothing to look back on yet':'Ask about an earlier step. Slide left.';
+ $('step-l').textContent=`Now: ${when(step)}${J.when?`, ${step}`:''} of ${J.steps.length}`;$('event').innerHTML=say();
+ $('ask-l').textContent=past?`What was ${J.when?`on record in`:'true at'} ${when(ask)}?`:step===1?'Nothing to look back on yet':`Ask about an earlier ${J.when?'date':'step'}. Slide left.`;
  const P=$('panel');P.className='panel'+(past||sealed?' deep':'');
  const list=fs=>`<div class="list" tabindex="0" role="region" aria-label="What was true">${group(fs,'reading',past?'You were reading':'Reading now')}${group(fs,'open page',past?'Pages open':'Pages still open')}${group(fs,'need',past?'Not sorted then':'Still not sorted',need)}</div>`;
- if(tapped){const[k,v,from]=tapped,i=v.lastIndexOf(' · ');P.className='panel';
+ if(J.held)P.innerHTML=board();
+ else if(tapped){const[k,v,from]=tapped,i=v.lastIndexOf(' · ');P.className='panel';
   P.innerHTML=`<p class="big">${{goal:'The goal',reading:'Where you are now','open page':'A page still open',need:'Something still needed'}[k]}</p><p class="goal">${esc(i<0?v:v.slice(0,i))}</p>${i<0?'':`<p>Needed by <b>${esc(v.slice(i+3))}</b>.</p>`}<p>Noted at step ${from}, and true ever since${step>from?`: ${s1(step-from,'step')} so far`:''}. That's why it's on the outer wall, where one read finds it.</p><button id="all">Show everything still true</button>`}
  else if(sealed){const[t,f]=L[sealed-1];
   P.innerHTML=`<p class="big">Sealed off at step ${t}</p><p class="soft">${sealed===1?'The newest wall':`Behind ${s1(sealed-1,'newer chamber')}`}, so it takes ${sealed+1} reads to reach: the surface, then ${sealed===1?'this chamber':`${sealed} chambers`}.</p><div class="list" tabindex="0" role="region" aria-label="What this chamber holds">${group(f,'reading','You were reading')}${group(f,'open page','Page closed')}${group(f,'need','Sorted',need)}</div>`}
  else{const fs=held(ask),still=fs.filter(f=>open.includes(f)).length,dug=fs.length-still;
   P.innerHTML=`<p class="big">${past?`At step ${ask}, ${s1(fs.length,'thing')} ${fs.length===1?'was':'were'} true`:'Still true right now'}</p>${past?`<p class="goal">${still} ${still===1?'is':'are'} still true, so the first read found ${still===1?'it':'them'}. ${dug?`The other ${dug} took ${s1(deep,'more read')}.`:deep?`It took ${s1(deep,'more read')} to be sure nothing else was.`:'No digging needed.'}</p>`:`<p class="goal">${esc(open.find(f=>f[0]==='goal')[1])}</p><p class="soft">The goal, noted at step 1${step>1?`, ${s1(step-1,'step')} ago`:''}</p>`}${list(fs)}`}
- $('shell-d').textContent=`${s1(J.claims_by_step[step-1],'note')} so far. Each dot is something still true, oldest on the left, with the goal at the mouth. The specks in a chamber are what it holds. Tap any of them.`;
- run(sealed||(past?deep:0));
+ $('shell-d').textContent=J.held?`Each dot is something settled. The chambers hold what it replaced.${view==='3d'?' The thread below a dot reaches down to when it was first said. Tap to look inside, drag to turn. On a keyboard, the arrow keys turn it and Enter goes one chamber deeper.':''}`:`${s1(J.claims_by_step[step-1],'note')} so far. Each dot is something still true, oldest on the left, with the goal at the mouth. The specks in a chamber are what it holds. ${view==='3d'?'The thread below a dot reaches down to when it was noted. Tap to look inside, drag to turn. On a keyboard, the arrow keys turn it and Enter goes one chamber deeper.':'Tap any of them.'}`;
+ if(view==='3d'&&(sealed||past&&deep))face(sealed||deep);run(sealed||(past?deep:0));if(J.held||view==='3d')told();
 }
-function go(t){before=t===step+1?spots:[];hov=null;const grew=t===step+1&&J.facts.some(f=>f[3]===t);step=t;ask=t;sealed=0;lit=0;tapped=null;cancelAnimationFrame(raf);g=1;draw();if(grew&&!calm.matches)slide(fast&&playing?260:620);told()}
+function go(t){before=t===step+1?spots:[];hov=null;const grew=t===step+1&&J.facts.some(f=>f[3]===t&&!f.never);step=t;ask=t;sealed=0;lit=0;tapped=null;cancelAnimationFrame(raf);g=1;cameAt=performance.now();
+ const X=visit.x&&view==='3d',open=X&&visit.x.outcomes.fresh[2][2].flagged;stage=X&&t===visit.at?(playing?0:4):X&&t>visit.at&&open?4:null;stageAt=cameAt;
+ if(view==='3d'&&!peek){const near=playing&&(J.held?fight(t).length>0:t>=visit.from&&t<=visit.to);if(!near)gaze(false);else if(!mine)gaze(true)}
+ draw();settle();if(grew&&!calm.matches){if(J.held&&playing&&view==='3d'){g=0;picture()}else slide(fast&&playing?260:620)}told()}
 /* linger when something is sealed, so there is time to read what */
 const pace=()=>(J.facts.some(f=>f[3]===step)?2000:Math.max(420,Math.min(900,30000/J.steps.length)))/(fast?3:1);
-function label(){$('run').textContent=playing?'Pause':step===J.steps.length?'Play again':'Play';$('event').setAttribute('aria-live',playing?'off':'polite')}
-function pause(){clearTimeout(playing);playing=0;label()}
-function play(){if(step===J.steps.length)go(1);const next=()=>{if(step>=J.steps.length){pause();return}go(step+1);playing=setTimeout(next,pace())};clearTimeout(playing);playing=setTimeout(next,pace());label()}
+/* what a screen reader hears: the story, but not while it plays by itself */
+function label(){const own=J.held||stage!==null&&step===visit.at;$('sunk').setAttribute('aria-live',own&&!playing?'polite':'off');$('run').textContent=playing?'Pause':step===J.steps.length?'Play again':'Play';$('event').setAttribute('aria-live',playing||own?'off':'polite')}
+let due=0,then=null;
+function later(f,ms){clearTimeout(playing);then=f;due=performance.now()+ms;playing=setTimeout(f,ms)}
+function pause(){clearTimeout(playing);playing=0;if(g===0&&J.held)slide(620);label()}
+/* when the page in hand is one the readings disagree on, stop and go through it */
+const LONG=[4200,2800,3400,4200,3600];
+function argue(k){stage=k;stageAt=performance.now();told();settle();later(()=>k<4?argue(k+1):next(),LONG[k]/(fast?2:1))}
+/* Everest: read the argument in the mouth, then back out to see the loser sealed in */
+const reading=()=>(2600+(J.steps[step-1].said.length+verdict().length)*40)/(fast?2:1);
+function leave(){if(g===0)slide(1400);if(!peek){gaze(false);if(!mine)yawTo=near(-Math.PI/2-rad(BODY+55),yaw)}later(next,3600/(fast?2:1))}
+function next(){if(step>=J.steps.length){pause();return}go(step+1);if(J.held)later(over(step)&&view==='3d'?leave:next,reading());else if(stage===0)argue(0);else later(next,pace())}
+function play(){mine=false;clearTimeout(playing);if(step===J.steps.length)go(1);if(lookTo)yawTo=near(MOUTH,yaw);if(J.held)later(lookTo&&over(step)?leave:next,reading());else if(view==='3d'&&step===visit.at&&stage!==null&&stage<4)argue(stage+1);else later(next,pace());label();settle()}
+/* the page of this job that three readings disagreed on, if there is one, and a step where you are on it */
+function plan(){if(J.held)return{at:-1,from:0,to:-1};const N=J.steps.length,x=D.readings.disputed.find(r=>J.pages.some(p=>p.url===r.url));let at=Math.round(N*.45);
+ if(x){const k=J.pages.findIndex(p=>p.url===x.url),on=J.steps.map((s,i)=>s.page===k?i+1:0).filter(Boolean);at=on.find(t=>t>=N*.3)||on[on.length-1]}
+ return{x,at,from:Math.max(2,at-3),to:x?at:at+3}}
 const hand=f=>e=>{pause();f(e);label()};
-function pick(i){J=D.journeys[i];$('step').max=J.steps.length;step=0;go(1)}
-$('job').innerHTML=D.journeys.map((j,i)=>`<option value="${i}">${esc(j.service)}: ${esc(j.goal)}</option>`).join('');
+function pick(i){J=i<0?EVEREST:D.journeys[i];$('pic').classList.toggle('under',!!J.held);[$('title').textContent,$('lead').textContent]=LEADS[i<0?0:1];visit=plan();mine=peek=false;yawTo=near(HOME,yaw);$('step').max=J.steps.length;step=0;go(1)}
+$('job').innerHTML=`<optgroup label="A real argument"><option value="-1">Everest: how tall is it, and is it the tallest?</option></optgroup><optgroup label="Ten how-to jobs">${D.journeys.map((j,i)=>`<option value="${i}">${esc(j.service)}: ${esc(j.goal)}</option>`).join('')}</optgroup>`;
 $('job').onchange=e=>{pause();pick(+e.target.value);calm.matches?label():play()};
 $('run').onclick=()=>playing?pause():play();
-$('fast').onclick=()=>{fast=!fast;$('fast').setAttribute('aria-pressed',fast)};
+$('fast').onclick=()=>{fast=!fast;if(playing){const left=Math.max(0,due-performance.now());later(then,fast?left/2:left*2)}$('fast').setAttribute('aria-pressed',fast)};
 $('step').oninput=hand(e=>go(+e.target.value));$('back').onclick=hand(()=>go(step-1));$('next').onclick=hand(()=>go(step+1));
 $('ask').oninput=hand(e=>{ask=+e.target.value;sealed=0;tapped=null;draw()});
 $('shell').onpointermove=e=>{
@@ -220,8 +432,27 @@ $('shell').onclick=hand(e=>{
  const svg=$('shell'),q=new DOMPoint(e.clientX,e.clientY).matrixTransform(svg.getScreenCTM().inverse());
  const near=spots.map(s=>({s,d:Math.hypot(s.p[0]-q.x,s.p[1]-q.y)})).sort((a,b)=>a.d-b.d)[0];
  const pin=Object.assign(svg.createSVGPoint(),{x:q.x,y:q.y}),hit=[...svg.querySelectorAll('.c')].findIndex(c=>c.isPointInFill(pin)),c=hit>=0?hit+1:svg.querySelector('.body').isPointInFill(pin)?0:null;
- if(near&&near.d<(c?14:46)){tapped=near.s.f;sealed=0;ask=step;draw();return}
- if(c===null)return;sealed=c;ask=step;tapped=null;hov=c?chambers()[c-1][0]:null;draw();told()});
+ choose(near&&near.d<(c?14:46)?near.s:null,c)});
+function choose(s,c){
+ if(s){tapped=s.f;sealed=0;ask=step;draw();return}
+ if(c===null)return;sealed=c;ask=step;tapped=null;hov=c?chambers()[c-1][0]:null;draw();told()}
+{let from=null,moved=0;
+cv.onpointerdown=e=>{from=[e.clientX,e.clientY,yaw,tilt];moved=0;cv.setPointerCapture(e.pointerId)};
+cv.onpointermove=e=>{
+ if(from){const dx=e.clientX-from[0],dy=e.clientY-from[1];moved=Math.max(moved,Math.hypot(dx,dy));if(moved>5){mine=true;$('turn').classList.add('off');yaw=yawTo=from[2]+dx*.009;if(e.pointerType!=='touch')tilt=Math.max(.05,Math.min(1.35,from[3]+dy*.006));again()}return}
+ if(e.pointerType==='touch')return;const{who}=hit3(e),was=hov;hov=who?chambers()[who-1][0]:null;if(hov!==was){picture();told()}};
+cv.onpointerup=e=>{const tap=from&&moved<=5;from=null;if(tap&&playing&&look>.5){clearTimeout(playing);if(J.held&&g===0)leave();else if(stage!==null&&stage<4&&step===visit.at)argue(stage+1);else next();return}if(tap){pause();const h=hit3(e);choose(h.dot,h.who);label()}};
+cv.onpointercancel=()=>{from=null};
+cv.onpointerleave=()=>{if(!from&&hov!==null){hov=null;picture();told()}};
+cv.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();pause();choose(null,(sealed+1)%(chambers().length+1));return}const x={ArrowLeft:-1,ArrowRight:1}[e.key],y={ArrowUp:-1,ArrowDown:1}[e.key];if(!x&&!y)return;e.preventDefault();mine=true;$('turn').classList.add('off');yaw=yawTo=yaw+(x||0)*.2;tilt=Math.max(.05,Math.min(1.35,tilt+(y||0)*.1));again()};}
+function show(v){view=v;$('shell').toggleAttribute('hidden',v!=='flat');cv.hidden=v!=='3d';$('peek').hidden=v!=='3d';if(v!=='3d'){peek=false;look=lookTo=0;stage=null}$('pic').classList.toggle('tall',v==='3d');for(const b of $('views').querySelectorAll('[data-v]'))b.setAttribute('aria-pressed',b.dataset.v===v)}
+$('peek').onclick=()=>{peek=!lookTo;mine=false;if(peek&&(ask!==step||sealed)){ask=step;sealed=0;tapped=null;draw()}if(!peek)yawTo=near(HOME,yaw);gaze(peek);told()};
+$('views').onclick=e=>{const v=e.target.dataset.v;if(v&&v!==view){pause();show(v);draw();told()}};
+const redye=()=>{dye();again()};
+matchMedia('(prefers-color-scheme:dark)').addEventListener('change',redye);
+const themed=new MutationObserver(redye);themed.observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+const inView=new IntersectionObserver(e=>{seen=e[e.length-1].isIntersecting;if(seen)settle()});inView.observe(cv);
+const sized=new ResizeObserver(()=>{zoom=0;again()});sized.observe(cv);document.fonts?.ready.then(again);
 
 /* readings */
 const X=D.readings.disputed,most=r=>r.said.find((s,i)=>r.said.indexOf(s)!==i),shape=r=>r.said[0]===r.said[1]?0:r.said[1]===r.said[2]?1:2;
@@ -254,10 +485,9 @@ function frame(m){
  $('mini').innerHTML=shell(seals.length,0,0,h,seals.some(b=>b[1]===upto)?m:1,WIDE);
 }
 function drawT(move){
- const r=X[cur],o=r.outcomes[mode][q][upto-1],now=r.said[upto-1],gone=o.buried.filter(b=>b[1]===upto).map(b=>`“${b[0]}”`).join(' and '),n=o.counted[now].length,other=o.surface.find(v=>v!==now),stale=other&&o.backing[other].length>o.counted[other].length||o.backing[now].length>n;
+ const r=X[cur];
  for(const b of $('reads').children)b.setAttribute('aria-pressed',+b.dataset.t===upto);
- const votes=`${n} of ${q} vote${q===1?'':'s'}`;
- $('mini-d').textContent=upto===1?`Reading 1 says “${now}”. One reading is enough for something new.`:gone?`Reading ${upto} says “${now}”. That makes ${votes}, so ${gone} is sealed off.`:o.flagged?`Reading ${upto} says “${now}”. `+(other&&o.counted[other].length>=q?`The other answer has more votes, but a new report is never dismissed on arrival. Both stay, flagged.`:`It has ${votes}, so both answers stay, flagged.`)+(stale?' A stale reading, shown hollow, doesn’t count.':''):`Reading ${upto} agrees, so “${now}” now has two readings behind it. Nothing to replace.`;
+ $('mini-d').textContent=tell(r,mode,q,upto);
  cancelAnimationFrame(mraf);if(!move||calm.matches){frame(1);return}
  const t0=performance.now(),f=t=>{const m=Math.min(1,Math.max(0,(t-t0)/900));frame(1-(1-m)**3);if(m<1)mraf=requestAnimationFrame(f)};frame(0);mraf=requestAnimationFrame(f);
 }
@@ -267,7 +497,7 @@ $('item').onclick=e=>{const b=e.target.closest('button');if(!b)return;stop();
 $('quorum').onclick=e=>{if(e.target.dataset.q){stop();q=+e.target.dataset.q;upto=3;drawR()}};
 $('fresh').onclick=e=>{if(e.target.dataset.f){stop();mode=e.target.dataset.f;upto=3;drawR()}};
 $('cells').onclick=e=>{if(e.target.dataset.i){stop();cur=+e.target.dataset.i;upto=3;drawR();$('cells').children[cur].focus()}};
-pick(0);drawR();label();
-if(!calm.matches){const eye=new IntersectionObserver(e=>{if(e.some(x=>x.isIntersecting)){eye.disconnect();if(step===1&&!playing)play()}},{threshold:.6});eye.observe($('shell'))}
+dye();show('3d');{const i=location.hash==='#jobs'?0:-1;$('job').value=i;pick(i)}drawR();label();
+if(!calm.matches){const eye=new IntersectionObserver(e=>{if(e.some(x=>x.isIntersecting)){eye.disconnect();if(step===1&&!playing)play()}},{threshold:.6});eye.observe($('pic'))}
 })()}
 </script>
