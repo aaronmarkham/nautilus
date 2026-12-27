@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Nautilus Journeys</title>
-<meta name="claude:search" content="An interactive explainer of layered memory. One of ten how-to jobs traced through AWS documentation plays itself out while a nautilus shell grows a chamber each time something stops being true. Ask about an earlier step to see chambers light up as a counter shows the cost. Then change how many readings must agree, and whether an old sighting counts, before a fact is replaced. Pale grey page, serif title, violet and amber shell, disputed facts glowing on its wall.">
+<meta name="claude:search" content="An interactive explainer of layered memory. One of ten how-to jobs traced through AWS documentation plays itself out while a nautilus shell grows a chamber each time something stops being true. Ask about an earlier step to see chambers light up as a counter shows the cost. Then change how many readings must agree, and whether an old sighting counts, before a fact is replaced. The shell turns in 3D, with time running down it, or lies flat. Pale grey page, serif title, violet and amber shell, disputed facts glowing on its wall.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
 <style>
@@ -46,6 +46,7 @@ input[type=range]{width:100%;height:44px;margin:0;accent-color:var(--now);cursor
 .pic{position:relative;max-width:560px;margin:0 auto}.sunk{min-height:7.4em;margin-top:8px;font-size:15px;line-height:1.4;color:var(--ink);overflow-wrap:anywhere}.sunk b{display:block;font-size:16px}.sunk span{display:block;margin-top:5px}.sunk i{font-style:normal;color:var(--soft)}
 @media(min-width:1000px){.sunk{position:absolute;right:0;bottom:0;width:34.5%;height:49.5%;font-size:14.5px;min-height:0;margin:0}}
 #shell .new{fill:color-mix(in srgb,var(--now) 32%,var(--pearl))}#shell .hov{stroke:var(--ink);stroke-width:3}.kept{fill:var(--ink)}
+#deep{display:block;width:100%;height:auto;aspect-ratio:1/.97;touch-action:pan-y;cursor:grab;border-radius:6px}#deep[hidden],#shell[hidden]{display:none}#deep:active{cursor:grabbing}.views{margin:14px 0 0}.pic.tall .sunk{position:static;width:auto;height:auto;min-height:7.4em;margin-top:8px;font-size:15px}
 #cost{margin:0 0 14px}#cost b{color:var(--ink)}
 .event{min-height:4.7em;font-size:17px;color:var(--ink);margin:6px 0 0}
 .panel{border-top:3px solid var(--now);padding-top:12px}.panel.deep{border-color:var(--dug)}
@@ -67,14 +68,15 @@ input[type=range]{width:100%;height:44px;margin:0;accent-color:var(--now);cursor
 <main>
 <div class="band"><div class="in">
 <h1>Deep in the docs, the goal is still on the surface</h1>
-<p>You set out to do one job. The page needs something first, so you open another, and that one needs something too. Watch a real one play out. Whatever is still true stays in the outer chamber, however old it is. Each time something stops being true, the shell seals off a new wall. Ask about an earlier step and watch what the answer costs.</p>
+<p>You set out to do one job. The page needs something first, so you open another, and that one needs something too. Watch a real one play out. Whatever is still true stays in the outer chamber, however old it is. Each time something stops being true, the shell seals off a new wall and pushes the older ones down. Ask about an earlier step and watch what the answer costs.</p>
 <label for="job">The job</label><select id="job"></select>
 <div class="tool">
 <div>
 <label for="step" id="step-l">Step</label>
 <div class="play"><button id="run"></button><button id="fast" aria-pressed="false">Faster</button></div>
 <div class="row"><button id="back" aria-label="Previous step">&larr;</button><input type="range" id="step" min="1" value="1"><button id="next" aria-label="Next step">&rarr;</button></div>
-<div class="pic"><svg id="shell" role="img" aria-labelledby="shell-d"></svg><div class="sunk" id="sunk"></div></div><p id="shell-d" class="soft" style="margin:8px auto 0;text-align:center"></p>
+<div class="seg views" role="group" aria-label="View" id="views"><button data-v="3d">3D, down is the past</button><button data-v="flat">Flat</button></div>
+<div class="pic tall" id="pic"><canvas id="deep" tabindex="0" role="img" aria-labelledby="shell-d"></canvas><svg id="shell" hidden role="img" aria-labelledby="shell-d"></svg><div class="sunk" id="sunk"></div></div><p id="shell-d" class="soft" style="margin:8px auto 0;text-align:center"></p>
 <p class="event" id="event" aria-live="polite"></p>
 <dl class="flow" id="flow"></dl>
 </div>
@@ -160,8 +162,89 @@ function picture(){
  /* what just stopped being true drops off the wall into the new chamber */
  const to=spot(BODY+EACH/2+4,.5),fall=g<1?before.filter(s=>s.f[3]===step).filter((s,i,l)=>once(l.map(x=>x.f))(s.f)).map(({p:[x,y]})=>`<circle class="dot on" cx="${x+(to[0]-x)*g}" cy="${y+(to[1]-y)*g}" r="${11-4*g}"/>`).join(''):'';
  const c=spot(52,.44),t=at(3),big=past||sealed?lit+1:open.length,small=past||sealed?(lit?'reads':'read'):'still true';
+ if(view==='3d'){draw3(L,big,small,past);return}
  $('shell').innerHTML=shell(L.length,lit,sealed,`<text x="${c[0]}" y="${c[1]}" font-size="74">${big}</text><text x="${c[0]}" y="${c[1]+30}" font-size="27">${small}</text><text class="tag" x="${t[0]-21}" y="${t[1]+3}">Goal</text>${rim}${fall}`,g,EACH,{holds:L.map(l=>l[1].filter(once(l[1])).length),fresh:L[0]?.[0]===step?1:0,hov:L.findIndex(l=>l[0]===hov)+1});
 }
+/* ---- the same shell in 3D. The coil runs down, so depth is time, and each older chamber sits lower. ---- */
+let view='3d';
+const cv=$('deep'),cx=cv.getContext('2d'),TURN=26,k3=Math.log(1.62)/360,TALL=3.3,TUBE=.8,TILT0=.27,HOME=-125*Math.PI/180;
+let yaw=HOME,yawTo=HOME,tilt=TILT0,zoom=0,zoomTo=1,mid=0,midTo=0,raf3,faces=[],dots3=[],tint={},last3;
+const shrink=a=>Math.exp(-k3*a),zAt=a=>-TALL*(1-shrink(a)),rad=d=>d*Math.PI/180;
+const on3=(a,u,m=1)=>{const e=shrink(a),t=rad(a+20),r=e*(1+TUBE*m*Math.cos(u));return[r*Math.cos(t),r*Math.sin(t),zAt(a)+e*TUBE*m*Math.sin(u)]};
+/* colours: canvas can't read light-dark(), so ask an element */
+function dye(){const e=document.createElement('i');document.body.append(e);for(const c of['bg','ink','soft','now','on-now','pearl','dug','wall','rule']){e.style.color=`var(--${c})`;tint[c]=(getComputedStyle(e).color.match(/[\d.]+/g)||[0,0,0]).slice(0,3).map(Number)}e.remove();
+ const lum=c=>c[0]+c[1]+c[2];tint.night=lum(tint.bg)<380;if(tint.night)tint.pearl=tint.pearl.map((v,i)=>v*.35+tint.ink[i]*.65);tint.fresh=tint.pearl.map((v,i)=>v*.62+tint.now[i]*.38);tint.mouth=tint.now.map(v=>v*.42)}
+const rgb=(c,a=1)=>`rgba(${c.map(v=>Math.round(v)).join()},${a})`;
+const lit3=(c,l)=>{const d=tint.night?.42:.58;return rgb(l<.62?c.map(v=>v*(d+(1-d)*l/.62)):c.map(v=>v+(255-v)*(l-.62)/.38*(tint.night?.22:.5)))};
+/* the angle on the coil where step t sits: walls are the steps that sealed them, and the far end is the start */
+function angleOf(t,L,end){let a=0,s=step+.0001;for(let i=0;i<=L.length;i++){const b=i===L.length?(i?end:BODY):i?BODY+(i-1+g)*TURN:BODY,u=i===L.length?0:L[i][0];if(t>=u)return a+(b-a)*(s-t)/Math.max(.001,s-u);a=b;s=u}return a}
+function draw3(L,big,small,past){
+ last3=[L,big,small,past];
+ const W=cv.clientWidth,H=cv.clientHeight,q=Math.min(2,devicePixelRatio||1);if(!W)return;
+ if(cv.width!==Math.round(W*q)||cv.height!==Math.round(H*q)){cv.width=Math.round(W*q);cv.height=Math.round(H*q)}
+ cx.setTransform(q,0,0,q,0,0);cx.clearRect(0,0,W,H);
+ const n=L.length,end=BODY+Math.max(0,n-1+g)*TURN,low=Math.max(end,330);
+ const sy=Math.sin(yaw),cy=Math.cos(yaw),st=Math.sin(tilt),ct=Math.cos(tilt);
+ const foot=zAt(low)-TUBE*shrink(low),span=ct*(TUBE-foot)+st*3;
+ zoomTo=Math.min((W-76)*.25,(H-24)/span*.97);midTo=((TUBE+foot)/2)*ct;if(!zoom||calm.matches){zoom=zoomTo;mid=midTo}
+ const X0=W/2+30,Y0=H/2+4;
+ const eye=([x,y,z])=>{const a=x*cy-y*sy,b=x*sy+y*cy,d=b*ct-z*st,f=9/(9+d);return[X0+a*zoom*f,Y0-((z*ct+b*st)-mid)*zoom*f,d]};
+ const N=24,items=[];faces=[];dots3=[];
+ const ring=a=>Array.from({length:N},(_,j)=>eye(on3(a,j/N*2*Math.PI)));
+ const lx=-.42,ly=-.55,lz=.72;
+ const tube=(from,to,who,base)=>{const m=Math.max(1,Math.ceil((to-from)/5));let A=ring(from);for(let i=0;i<m;i++){const a=from+(to-from)*i/m,b=from+(to-from)*(i+1)/m,B=ring(b);
+  for(let j=0;j<N;j++){const k=(j+1)%N,P=[A[j],A[k],B[k],B[j]];
+   if((P[1][0]-P[0][0])*(P[3][1]-P[0][1])-(P[1][1]-P[0][1])*(P[3][0]-P[0][0])<=0)continue;
+   const u=(j+.5)/N*2*Math.PI,t=rad((a+b)/2+20),nx=Math.cos(u)*Math.cos(t),ny=Math.cos(u)*Math.sin(t),nz=Math.sin(u),vx=nx*cy-ny*sy,vy=nx*sy+ny*cy;
+   items.push({d:(P[0][2]+P[1][2]+P[2][2]+P[3][2])/4,P,who,c:lit3(base,Math.max(0,Math.min(1,.42+.58*(vx*lx+vy*ly+nz*lz)))),edge:i===0&&who?1:0})}
+  A=B}};
+ const hovAt=L.findIndex(l=>l[0]===hov)+1;
+ tube(0,BODY,0,tint.now);
+ for(let i=0;i<n;i++){const a=i?BODY+(i-1+g)*TURN:BODY,b=BODY+(i+g)*TURN,me=i+1;if(b-a<.6)continue;
+  let c=i<lit?tint.dug:L[i][0]===step?tint.fresh:tint.pearl;if(me===sealed||me===hovAt)c=c.map((v,j)=>v*.78+tint.now[j]*.22);
+  tube(a,b,me,c);
+  const h=L[i][1].filter(once(L[i][1])).length,am=(a+b)/2;
+  if(i||g>.9)for(let j=0;j<h;j++){const u=(j-(h-1)/2)*.42+.12,p=on3(am,u,1.01),e=eye(p),t=rad(am+20),nx=Math.cos(u)*Math.cos(t),ny=Math.cos(u)*Math.sin(t);if((nx*sy+ny*cy)*ct-Math.sin(u)*st<-.08)items.push({d:e[2]-.13*shrink(am),dot:e,r:Math.max(1.6,zoom*.034*shrink(am)),c:rgb([19,28,33])})}}
+ /* the open mouth */
+ {const M=ring(0),c=eye(on3(0,0,0)),t=rad(20),f=(Math.sin(t)*sy-Math.cos(t)*cy)*ct;if(f<0)items.push({d:c[2]-.05,P:M,who:0,c:rgb(tint.mouth),lip:1})}
+ /* the coil still to come */
+ {const from=n?end:BODY;for(let a=from;a<Math.max(from+70,low);a+=6){const A=eye(on3(a,0)),B=eye(on3(a+6,0));items.push({d:(A[2]+B[2])/2,A,B,c:rgb(tint.soft,.4),w:1.2})}}
+ /* what is still true: a dot on the body, and a thread down to the step it was noted at */
+ const cut=past?zAt(angleOf(ask,L,end)):null;
+ for(const s of spots){const a=s.a,p=on3(a,0,1.02),goal=s.f[0]==='goal',old=past&&s.f[2]>ask,z=Math.min(p[2]-.02,zAt(angleOf(s.f[2],L,end))),pick=tapped===s.f,col=pick||past&&!old?tint.dug:goal?tint.ink:tint.now;
+  const m=Math.max(1,Math.ceil((p[2]-z)/.14));let A=eye(p);for(let i=1;i<=m;i++){const B=eye([p[0],p[1],p[2]+(z-p[2])*i/m]);items.push({d:(A[2]+B[2])/2-.02,A,B,c:rgb(col,old?.12:goal||pick?1:.62),w:goal||pick?2.6:1.3});A=B}
+  if(!old)items.push({d:A[2]-.02,dot:A,r:goal||pick?3.6:2.2,c:rgb(col)});
+  const e=eye(p),r=(goal?.085:Math.min(.055,1.3/spots.length))*zoom+(pick?3:0);items.push({d:e[2]-.12,dot:e,r,c:rgb(pick?tint.dug:tint.night?tint.bg:tint.pearl,old?.3:1),ring:rgb(goal?tint.ink:tint.now,old?.3:1),w:goal?3:2,s})}
+ /* the step being asked about, as a level */
+ if(cut!==null){let A=eye([1.95,0,cut]);for(let i=1;i<=60;i++){const t=i/60*2*Math.PI,B=eye([1.95*Math.cos(t),1.95*Math.sin(t),cut]);items.push({d:(A[2]+B[2])/2,A,B,c:rgb(tint.dug),w:2.4});A=B}}
+ /* what just stopped being true drops into the new chamber */
+ if(g<1){const to=on3(BODY+TURN/2,0,1.05);before.filter(s=>s.f[3]===step).filter((s,i,l)=>once(l.map(x=>x.f))(s.f)).forEach(s=>{const o=on3(s.a,0,1.12),e=eye(o.map((v,i)=>v+(to[i]-v)*g));items.push({d:e[2]-.3,dot:e,r:zoom*(.075-.03*g),c:rgb(tint.dug),ring:rgb(tint.ink),w:2})})}
+ items.sort((a,b)=>b.d-a.d);cx.lineJoin=cx.lineCap='round';
+ for(const o of items){
+  if(o.P){cx.beginPath();o.P.forEach((p,i)=>i?cx.lineTo(p[0],p[1]):cx.moveTo(p[0],p[1]));cx.closePath();cx.fillStyle=o.c;cx.fill();cx.strokeStyle=o.lip?rgb(tint.pearl):o.c;cx.lineWidth=o.lip?2.5:.8;cx.stroke();
+   if(o.edge){cx.beginPath();cx.moveTo(o.P[0][0],o.P[0][1]);cx.lineTo(o.P[1][0],o.P[1][1]);cx.strokeStyle=rgb(tint.wall);cx.lineWidth=1.5;cx.stroke()}faces.push(o)}
+  else if(o.dot){cx.beginPath();cx.arc(o.dot[0],o.dot[1],o.r,0,7);cx.fillStyle=o.c;cx.fill();if(o.ring){cx.strokeStyle=o.ring;cx.lineWidth=o.w;cx.stroke()}if(o.s)dots3.push({s:o.s,x:o.dot[0],y:o.dot[1],after:faces.length})}
+  else{cx.beginPath();cx.moveTo(o.A[0],o.A[1]);cx.lineTo(o.B[0],o.B[1]);cx.strokeStyle=o.c;cx.lineWidth=o.w;cx.stroke()}}
+ /* the scale: steps, by depth */
+ const marks=[[step,`Step ${step}`],...(past?[[ask,`Step ${ask}`]]:[]),[1,'Step 1'],...[.8,.6,.4,.2].map(f=>Math.round(step*f)).filter(t=>t>1&&t<step).map(t=>[t,`${t}`])],used=[];
+ cx.font='500 14px "IBM Plex Sans",system-ui,sans-serif';cx.textAlign='left';cx.textBaseline='middle';
+ const yOf=t=>Y0-(zAt(angleOf(t,L,end))*ct-mid)*zoom;
+ cx.strokeStyle=rgb(tint.rule);cx.lineWidth=1.5;cx.beginPath();cx.moveTo(6,yOf(step));cx.lineTo(6,yOf(1));cx.stroke();
+ for(const[t,w]of marks){const y=yOf(t);if(used.some(v=>Math.abs(v-y)<19))continue;used.push(y);const is=past&&t===ask;cx.strokeStyle=rgb(is?tint.dug:tint.soft);cx.lineWidth=is?3:1.5;cx.beginPath();cx.moveTo(2,y);cx.lineTo(10,y);cx.stroke();cx.fillStyle=rgb(t===step||is?tint.ink:tint.soft);cx.fillText(w,15,y)}
+ cx.fillStyle=rgb(tint.ink);cx.textAlign='right';cx.font='46px "Instrument Serif",Georgia,serif';cx.fillText(big,W-4,H-54);cx.font='20px "Instrument Serif",Georgia,serif';cx.fillText(small,W-4,H-24);
+}
+const again=()=>{if(view==='3d'&&last3)draw3(...last3)};
+/* ease the camera to where it should be */
+function settle(){cancelAnimationFrame(raf3);if(calm.matches){yaw=yawTo;again();return}
+ let was=performance.now();const f=t=>{const k=1-Math.exp(-Math.min(60,t-was)/170);was=t;yaw+=(yawTo-yaw)*k;zoom+=(zoomTo-zoom)*k;mid+=(midTo-mid)*k;again();if(Math.abs(yawTo-yaw)>.002||Math.abs(zoomTo-zoom)>.15||Math.abs(midTo-mid)>.002)raf3=requestAnimationFrame(f)};raf3=requestAnimationFrame(f)}
+/* turn so that chamber i faces us, by the short way round */
+function face(i){const to=i?-Math.PI/2-rad(BODY+(i-.5)*TURN+20):HOME;yawTo=yaw+Math.atan2(Math.sin(to-yaw),Math.cos(to-yaw));settle()}
+function hit3(e){const b=cv.getBoundingClientRect(),x=e.clientX-b.left,y=e.clientY-b.top;let f=-1;
+ const inside=P=>{let c=false;for(let i=0,j=P.length-1;i<P.length;j=i++)if((P[i][1]>y)!==(P[j][1]>y)&&x<(P[j][0]-P[i][0])*(y-P[i][1])/(P[j][1]-P[i][1])+P[i][0])c=!c;return c};
+ for(let i=faces.length-1;i>=0;i--)if(inside(faces[i].P)){f=i;break}
+ const d=dots3.map(o=>({o,d:Math.hypot(o.x-x,o.y-y)})).filter(o=>o.o.after>f&&o.d<20).sort((a,b)=>a.d-b.d)[0];
+ return{dot:d&&d.o.s,who:f<0?null:faces[f].who}}
+
 /* closing a page and no longer reading it are one thing to a reader */
 const once=fs=>f=>f[0]!=='reading'||!fs.some(x=>x[0]==='open page'&&x[1]===f[1]);
 const clip=(v,n=64)=>v.length>n?v.slice(0,n-2).trimEnd()+'…':v;
@@ -193,8 +276,8 @@ function draw(){
   P.innerHTML=`<p class="big">Sealed off at step ${t}</p><p class="soft">${sealed===1?'The newest wall':`Behind ${s1(sealed-1,'newer chamber')}`}, so it takes ${sealed+1} reads to reach: the surface, then ${sealed===1?'this chamber':`${sealed} chambers`}.</p><div class="list" tabindex="0" role="region" aria-label="What this chamber holds">${group(f,'reading','You were reading')}${group(f,'open page','Page closed')}${group(f,'need','Sorted',need)}</div>`}
  else{const fs=held(ask),still=fs.filter(f=>open.includes(f)).length,dug=fs.length-still;
   P.innerHTML=`<p class="big">${past?`At step ${ask}, ${s1(fs.length,'thing')} ${fs.length===1?'was':'were'} true`:'Still true right now'}</p>${past?`<p class="goal">${still} ${still===1?'is':'are'} still true, so the first read found ${still===1?'it':'them'}. ${dug?`The other ${dug} took ${s1(deep,'more read')}.`:deep?`It took ${s1(deep,'more read')} to be sure nothing else was.`:'No digging needed.'}</p>`:`<p class="goal">${esc(open.find(f=>f[0]==='goal')[1])}</p><p class="soft">The goal, noted at step 1${step>1?`, ${s1(step-1,'step')} ago`:''}</p>`}${list(fs)}`}
- $('shell-d').textContent=`${s1(J.claims_by_step[step-1],'note')} so far. Each dot is something still true, oldest on the left, with the goal at the mouth. The specks in a chamber are what it holds. Tap any of them.`;
- run(sealed||(past?deep:0));
+ $('shell-d').textContent=`${s1(J.claims_by_step[step-1],'note')} so far. Each dot is something still true, oldest on the left, with the goal at the mouth. The specks in a chamber are what it holds. ${view==='3d'?'The thread below a dot reaches down to when it was noted. Tap to look inside, drag to turn.':'Tap any of them.'}`;
+ if(view==='3d')face(sealed||(past?deep:0));run(sealed||(past?deep:0));
 }
 function go(t){before=t===step+1?spots:[];hov=null;const grew=t===step+1&&J.facts.some(f=>f[3]===t);step=t;ask=t;sealed=0;lit=0;tapped=null;cancelAnimationFrame(raf);g=1;draw();if(grew&&!calm.matches)slide(fast&&playing?260:620);told()}
 /* linger when something is sealed, so there is time to read what */
@@ -220,8 +303,25 @@ $('shell').onclick=hand(e=>{
  const svg=$('shell'),q=new DOMPoint(e.clientX,e.clientY).matrixTransform(svg.getScreenCTM().inverse());
  const near=spots.map(s=>({s,d:Math.hypot(s.p[0]-q.x,s.p[1]-q.y)})).sort((a,b)=>a.d-b.d)[0];
  const pin=Object.assign(svg.createSVGPoint(),{x:q.x,y:q.y}),hit=[...svg.querySelectorAll('.c')].findIndex(c=>c.isPointInFill(pin)),c=hit>=0?hit+1:svg.querySelector('.body').isPointInFill(pin)?0:null;
- if(near&&near.d<(c?14:46)){tapped=near.s.f;sealed=0;ask=step;draw();return}
- if(c===null)return;sealed=c;ask=step;tapped=null;hov=c?chambers()[c-1][0]:null;draw();told()});
+ choose(near&&near.d<(c?14:46)?near.s:null,c)});
+function choose(s,c){
+ if(s){tapped=s.f;sealed=0;ask=step;draw();return}
+ if(c===null)return;sealed=c;ask=step;tapped=null;hov=c?chambers()[c-1][0]:null;draw();told()}
+{let from=null,moved=0;
+cv.onpointerdown=e=>{from=[e.clientX,e.clientY,yaw,tilt];moved=0;cv.setPointerCapture(e.pointerId)};
+cv.onpointermove=e=>{
+ if(from){const dx=e.clientX-from[0],dy=e.clientY-from[1];moved=Math.max(moved,Math.hypot(dx,dy));if(moved>5){cancelAnimationFrame(raf3);yaw=yawTo=from[2]+dx*.009;if(e.pointerType!=='touch')tilt=Math.max(.05,Math.min(1.35,from[3]+dy*.006));again()}return}
+ if(e.pointerType==='touch')return;const{who}=hit3(e),was=hov;hov=who?chambers()[who-1][0]:null;if(hov!==was){picture();told()}};
+cv.onpointerup=e=>{const tap=from&&moved<=5;from=null;if(tap){pause();const h=hit3(e);choose(h.dot,h.who);label()}};
+cv.onpointercancel=()=>{from=null};
+cv.onpointerleave=()=>{if(!from&&hov!==null){hov=null;picture();told()}};
+cv.onkeydown=e=>{const x={ArrowLeft:-1,ArrowRight:1}[e.key],y={ArrowUp:-1,ArrowDown:1}[e.key];if(!x&&!y)return;e.preventDefault();cancelAnimationFrame(raf3);yaw=yawTo=yaw+(x||0)*.2;tilt=Math.max(.05,Math.min(1.35,tilt+(y||0)*.1));again()};}
+function show(v){view=v;$('shell').toggleAttribute('hidden',v!=='flat');cv.hidden=v!=='3d';$('pic').classList.toggle('tall',v==='3d');for(const b of $('views').children)b.setAttribute('aria-pressed',b.dataset.v===v)}
+$('views').onclick=e=>{const v=e.target.dataset.v;if(v&&v!==view){pause();show(v);draw();told()}};
+const redye=()=>{dye();again()};
+matchMedia('(prefers-color-scheme:dark)').addEventListener('change',redye);
+const themed=new MutationObserver(redye);themed.observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+const sized=new ResizeObserver(()=>{zoom=0;again()});sized.observe(cv);document.fonts?.ready.then(again);
 
 /* readings */
 const X=D.readings.disputed,most=r=>r.said.find((s,i)=>r.said.indexOf(s)!==i),shape=r=>r.said[0]===r.said[1]?0:r.said[1]===r.said[2]?1:2;
@@ -267,7 +367,7 @@ $('item').onclick=e=>{const b=e.target.closest('button');if(!b)return;stop();
 $('quorum').onclick=e=>{if(e.target.dataset.q){stop();q=+e.target.dataset.q;upto=3;drawR()}};
 $('fresh').onclick=e=>{if(e.target.dataset.f){stop();mode=e.target.dataset.f;upto=3;drawR()}};
 $('cells').onclick=e=>{if(e.target.dataset.i){stop();cur=+e.target.dataset.i;upto=3;drawR();$('cells').children[cur].focus()}};
-pick(0);drawR();label();
-if(!calm.matches){const eye=new IntersectionObserver(e=>{if(e.some(x=>x.isIntersecting)){eye.disconnect();if(step===1&&!playing)play()}},{threshold:.6});eye.observe($('shell'))}
+dye();show('3d');pick(0);drawR();label();
+if(!calm.matches){const eye=new IntersectionObserver(e=>{if(e.some(x=>x.isIntersecting)){eye.disconnect();if(step===1&&!playing)play()}},{threshold:.6});eye.observe($('pic'))}
 })()}
 </script>
