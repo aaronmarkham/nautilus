@@ -25,6 +25,18 @@ def test_the_everest_story_matches_the_library(tmp_path):
     assert json.loads(json.dumps(BUILD["everest"](tmp_path))) == DATA["everest"]
 
 
+def test_the_s3_story_matches_the_library(tmp_path):
+    assert json.loads(json.dumps(BUILD["link"](tmp_path))) == DATA["link"]
+
+
+def test_every_s3_answer_is_kept_with_its_condition():
+    held = DATA["link"]["held"]
+    assert [len(h["open"]) for h in held] == [1, 2, 3, 3, 3]
+    assert all(f["flagged"] for f in held[2]["open"])
+    assert {(f["value"], bool(f["to"]), f["flagged"]) for f in held[3]["open"]} == {
+        ("7 days", True, False), ("12 hours", True, False), ("1 hour", True, False)}
+
+
 def test_only_https_links_are_published():
     BUILD["check_links"](DATA)
     with pytest.raises(ValueError):
