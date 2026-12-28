@@ -159,6 +159,7 @@ func (c *Chain) add(e Event) {
 // Tail reads whole lines from a file as it grows. A line still being written waits for its end.
 type Tail struct {
 	Path string
+	Told []byte // the whole log, if it isn't in a file
 	off  int64
 	rest []byte
 }
@@ -166,6 +167,12 @@ type Tail struct {
 var errRewritten = errors.New("the log got shorter, so it was started again")
 
 func (t *Tail) read() ([]Event, int, error) {
+	if t.Told != nil {
+		got := t.Told[t.off:]
+		t.off = int64(len(t.Told))
+		events, bad := t.take(got)
+		return events, bad, nil
+	}
 	f, err := os.Open(t.Path)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, 0, nil // nothing has happened yet
@@ -186,6 +193,11 @@ func (t *Tail) read() ([]Event, int, error) {
 		return nil, 0, err
 	}
 	t.off += int64(len(got))
+	events, bad := t.take(got)
+	return events, bad, nil
+}
+
+func (t *Tail) take(got []byte) ([]Event, int) {
 	data := append(t.rest, got...)
 	end := bytes.LastIndexByte(data, '\n') + 1
 	t.rest = append([]byte(nil), data[end:]...)
@@ -201,7 +213,7 @@ func (t *Tail) read() ([]Event, int, error) {
 			bad++
 		}
 	}
-	return events, bad, nil
+	return events, bad
 }
 
 // logPath takes a store or the log itself.

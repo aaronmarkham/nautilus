@@ -212,3 +212,31 @@ func TestAFrameIsQuick(t *testing.T) {
 		t.Log("a 200x60 frame takes", each)
 	}
 }
+
+func TestTheDemoPlaysAtItsOwnPaceAndAgain(t *testing.T) {
+	tail := &Tail{Told: demoLog}
+	for i := 0; i < 2; i++ {
+		events, bad, err := tail.read()
+		if len(events) < 20 || bad != 0 || err != nil {
+			t.Fatal(len(events), bad, err)
+		}
+		if more, _, _ := tail.read(); len(more) != 0 {
+			t.Fatal("it was told twice")
+		}
+		v := newView("")
+		v.Pace, v.Steady, v.Queue = 1, true, events
+		for now := 1.0; now < 10.5; now += .05 {
+			v.step(now)
+		}
+		if v.Chain.N < 9 || v.Chain.N > 11 {
+			t.Error("in ten seconds it told", v.Chain.N)
+		}
+		for now := 11.0; now < 60; now += .05 {
+			v.step(now)
+		}
+		if v.Chain.N != len(events) || v.Chain.Bad != 0 {
+			t.Error(v.Chain.N, v.Chain.Bad)
+		}
+		tail.off, tail.rest = 0, nil
+	}
+}

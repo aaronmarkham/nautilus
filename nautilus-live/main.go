@@ -5,6 +5,7 @@
 package main
 
 import (
+	_ "embed"
 	"errors"
 	"flag"
 	"fmt"
@@ -14,12 +15,16 @@ import (
 	"time"
 )
 
+//go:embed demo.jsonl
+var demoLog []byte // made by testdata/make.py from examples/live/play.py
+
 const usage = `nautilus-live: watch a Nautilus memory as it changes.
 
+    nautilus-live --demo             a story that comes with it
     nautilus-live [flags] [STORE]
 
 STORE is the store's folder, or its nautilus-log.jsonl. Without one, it uses
-$NAUTILUS_STORE, or ~/.nautilus.
+$NAUTILUS_STORE, or ~/.nautilus. If there is none, it plays the demo.
 
 `
 
@@ -35,6 +40,7 @@ func colours() int {
 }
 
 func main() {
+	demo := flag.Bool("demo", false, "play the story of Everest and an S3 link")
 	replay := flag.Bool("replay", false, "play the log from the start, instead of picking up where it is")
 	pace := flag.Float64("pace", .5, "seconds between events when several are waiting")
 	frame := flag.String("frame", "", "print one frame, such as 100x30, and stop")
@@ -48,6 +54,9 @@ func main() {
 	if where == "" {
 		home, _ := os.UserHomeDir()
 		where = filepath.Join(home, ".nautilus")
+		if _, err := os.Stat(logPath(where)); err != nil {
+			*demo = true
+		}
 	}
 	if *colour < 0 {
 		*colour = colours()
@@ -56,12 +65,22 @@ func main() {
 		fail(errors.New("-pace has to be more than 0"))
 	}
 	path := logPath(where)
-	if _, err := os.Stat(filepath.Dir(path)); err != nil {
+	tail := &Tail{Path: path}
+	if *demo {
+		tail.Told, *replay = demoLog, true
+		paced := false
+		flag.Visit(func(f *flag.Flag) { paced = paced || f.Name == "pace" })
+		if !paced {
+			*pace = 1.3 // slow enough to read
+		}
+	} else if _, err := os.Stat(filepath.Dir(path)); err != nil {
 		fail(err)
 	}
 	v := newView(path)
-	v.Pace = *pace
-	tail := &Tail{Path: path}
+	v.Pace, v.Steady = *pace, *demo
+	if *demo {
+		v.Note = "DEMO"
+	}
 	past, bad, err := tail.read()
 	if err != nil {
 		fail(err)
@@ -99,7 +118,7 @@ func fail(err error) {
 func run(v *View, tail *Tail, colour int) error {
 	restore, err := raw()
 	if err != nil {
-		return fmt.Errorf("this needs a terminal (use -frame 100x30 without one): %w", err)
+		return fmt.Errorf("this needs a terminal. In Git Bash's own window, put winpty in front (%w)", err)
 	}
 	// Its own screen, no cursor. Put back whatever happens.
 	fmt.Print("\x1b[?1049h\x1b[?25l")
@@ -154,7 +173,10 @@ func run(v *View, tail *Tail, colour int) error {
 			case 'r':
 				tail.off, tail.rest = 0, nil
 				again := newView(v.Path)
-				again.Pace = v.Pace
+				again.Pace, again.Steady = v.Pace, v.Steady
+				if v.Steady {
+					again.Note = v.Note
+				}
 				*v = *again
 				checked = time.Time{}
 			}

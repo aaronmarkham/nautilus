@@ -54,7 +54,20 @@ def make(folder: Path, histories: int = 24, seed: int = 7) -> dict[str, Any]:
         return {place: expected(shell, place) for place in ["Everest", 'Zürich "Süd" \\ 山'] + [f"place {n}" for n in range(histories)]}
 
 
+def demo(path: Path) -> None:
+    """The story that ``nautilus-live --demo`` plays."""
+    with tempfile.TemporaryDirectory() as tmp:
+        argv, sys.argv = sys.argv, ["play.py", str(Path(tmp) / "demo"), "--wait", "0"]
+        try:
+            runpy.run_path(str(EVEREST.parents[1] / "live" / "play.py"), run_name="__main__")
+        finally:
+            sys.argv = argv
+        path.write_bytes((Path(tmp) / "demo" / "nautilus-log.jsonl").read_bytes())
+
+
 if __name__ == "__main__":
     where = Path(sys.argv[1]) if len(sys.argv) > 1 else HERE
     out = make(where, *map(int, sys.argv[2:4]))
     (where / "expected.json").write_text(json.dumps(out, ensure_ascii=False, indent=0) + "\n", encoding="utf-8")
+    if where == HERE:
+        demo(HERE.parent / "demo.jsonl")

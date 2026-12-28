@@ -21,6 +21,7 @@ type View struct {
 	Note   string
 	next   float64
 	Pace   float64 // seconds between events
+	Steady bool    // keep to the pace however many are waiting
 }
 
 func newView(path string) *View {
@@ -101,7 +102,7 @@ func (v *View) step(now float64) {
 		v.Queue = v.Queue[1:]
 		v.take(e, now, true)
 		pace := v.Pace
-		if len(v.Queue) > 12 {
+		if len(v.Queue) > 12 && !v.Steady {
 			pace *= 12 / float64(len(v.Queue))
 		}
 		v.next = math.Max(v.next, now-.25) + pace
@@ -163,7 +164,7 @@ func (v *View) draw(c *Canvas, now float64) {
 		keys = "PAUSED   " + keys
 	}
 	if v.Note != "" {
-		keys = v.Note
+		keys = v.Note + "   " + keys
 	}
 	c.text(1, c.H-1, c.W-2, keys, faint.mix(dim, .5), false)
 }

@@ -73,12 +73,15 @@ made them. The open mouth churns while they disagree. When something stops being
 wall closes behind it and pushes everything older further in.
 
 ```bash
-go install github.com/aaronmarkham/nautilus/nautilus-live@latest
-nautilus-live ~/.nautilus            # or nautilus-live --replay, to see it from the start
+go run github.com/aaronmarkham/nautilus/nautilus-live@latest --demo
 ```
 
-To have something to watch, run `python examples/live/play.py /tmp/demo` in one terminal and
-`nautilus-live /tmp/demo` in another.
+That is all it takes to see it, with no store and no Python. To watch your own:
+
+```bash
+go install github.com/aaronmarkham/nautilus/nautilus-live@latest
+nautilus-live ~/.nautilus            # add --replay to see it from the start
+```
 
 It is one program with no dependencies, for Linux, macOS and Windows. It only reads the log that
 every store keeps, `nautilus-log.jsonl`, so it can't change a memory, and it checks the hash of

@@ -16,6 +16,16 @@ def test_the_log_that_nautilus_live_is_tested_on_is_what_we_write_now(tmp_path):
     assert now == then, "run nautilus-live/testdata/make.py"
 
 
+def test_the_demo_that_comes_with_it_is_up_to_date(tmp_path):
+    runpy.run_path(str(DATA / "make.py"))["demo"](tmp_path / "demo.jsonl")
+
+    def told(path):     # claim ids hold the time they were made
+        lines = [json.loads(line) for line in path.read_bytes().splitlines()]
+        return [(e["type"], e.get("entity"), e.get("changes"), [(s["who"], s["key"], s["value"], s["at"]) for s in e.get("said") or ()])
+                for e in lines]
+    assert told(DATA.parent / "demo.jsonl") == told(tmp_path / "demo.jsonl"), "run nautilus-live/testdata/make.py"
+
+
 def test_there_is_something_to_watch(tmp_path, monkeypatch):
     play = Path(__file__).resolve().parents[1] / "examples" / "live" / "play.py"
     monkeypatch.setattr("sys.argv", [str(play), str(tmp_path / "demo"), "--wait", "0"])
