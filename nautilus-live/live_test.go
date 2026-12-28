@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"sort"
 	"strings"
 	"testing"
@@ -381,6 +382,18 @@ func TestAQuestionIsTypedAndHandedOver(t *testing.T) {
 
 // With STAND_IN set, this program plays the part of the nautilus command in the test above.
 func TestMain(m *testing.M) {
+	if dir := os.Getenv("FAKE_CLAUDE"); dir != "" {
+		in := filepath.Join(dir, "in")
+		if os.Args[2] == "login" {
+			os.WriteFile(in, nil, 0o600)
+		} else if _, err := os.Stat(in); err != nil {
+			os.Stdout.WriteString(`{"loggedIn": false}`)
+			os.Exit(1)
+		} else {
+			os.Stdout.WriteString(`{"loggedIn": true}`)
+		}
+		os.Exit(0)
+	}
 	if dir := os.Getenv("STAND_IN"); dir != "" {
 		os.WriteFile(filepath.Join(dir, "args"), []byte(strings.Join(os.Args, "|")), 0o600)
 		os.Stderr.WriteString("Working\nError: no such luck\n")
@@ -394,5 +407,45 @@ func TestOnlyWebPagesAreOpened(t *testing.T) {
 		if browse(url) {
 			t.Error("opened", url)
 		}
+	}
+}
+
+func TestItOffersToSignInBeforeItStarts(t *testing.T) {
+	dir := t.TempDir()
+	exe, _ := os.Executable()
+	raw, err := os.ReadFile(exe)
+	if err != nil {
+		t.Fatal(err)
+	}
+	name := "claude"
+	if runtime.GOOS == "windows" {
+		name += ".exe"
+	}
+	if err := os.WriteFile(filepath.Join(dir, name), raw, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir)
+	t.Setenv("FAKE_CLAUDE", dir)
+	t.Setenv("NAUTILUS_MODEL_CMD", "")
+	in := filepath.Join(dir, "in")
+	offered := func(answer string) bool {
+		var out bytes.Buffer
+		signIn(strings.NewReader(answer), &out)
+		return strings.Contains(out.String(), "Sign in now?")
+	}
+	if !offered("n\n") {
+		t.Fatal("it didn't ask")
+	}
+	if _, err := os.Stat(in); err == nil {
+		t.Fatal("it signed in after a no")
+	}
+	if !offered("\n") {
+		t.Fatal("it didn't ask again")
+	}
+	if _, err := os.Stat(in); err != nil {
+		t.Fatal("it didn't sign in")
+	}
+	if offered("") {
+		t.Fatal("it asked someone who is signed in")
 	}
 }

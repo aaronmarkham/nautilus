@@ -4,7 +4,7 @@ import pytest
 from click.testing import CliRunner
 
 from nautilus_memory import Nautilus
-from nautilus_memory.ask import AskFailed, Library, around, ask, command, fitted, plain, reply, sections
+from nautilus_memory.ask import AskFailed, Library, around, ask, claude, command, fitted, plain, reply, sections
 from nautilus_memory.cli import main
 from nautilus_memory.reconcile import reconcile
 
@@ -200,3 +200,11 @@ def test_the_server_is_spoken_to_as_mcp(monkeypatch):
     assert docs.search("x") == [{"title": "T", "url": "https://a/b", "context": "x"}]
     assert docs.read("https://a/b") == "abcdef"
     assert [c["method"] for c in calls][:3] == ["initialize", "notifications/initialized", "tools/list"]
+
+
+def test_not_being_signed_in_says_what_to_do(monkeypatch):
+    from subprocess import CompletedProcess
+    said = json.dumps({"is_error": True, "result": "Not logged in · Please run /login"})
+    monkeypatch.setattr("nautilus_memory.ask._run", lambda argv, prompt: CompletedProcess(argv, 1, said, ""))
+    with pytest.raises(AskFailed, match="claude auth login"):
+        claude("sonnet")("x")

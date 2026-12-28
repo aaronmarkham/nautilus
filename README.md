@@ -104,7 +104,7 @@ red while its values are fighting.
 | space, `r`, `+`, `-` | pause, replay, speed |
 
 The reading is done by [Claude Code](https://code.claude.com) if it is installed, as whoever is
-signed in, with no tools and no settings. A question takes about 10 calls. Otherwise it uses an
+signed in, with no tools and no settings. If nobody is, the app offers to sign you in as it starts. A question takes about 10 calls. Otherwise it uses an
 Anthropic API key from the spiritwriter keychain or `ANTHROPIC_API_KEY`. Any other program that
 takes a prompt and prints a reply will do: `--with "command"`, or `NAUTILUS_MODEL_CMD`.
 

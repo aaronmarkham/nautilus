@@ -106,6 +106,9 @@ func main() {
 		fmt.Println(c.render("\n"))
 		return
 	}
+	if !*demo {
+		signIn(os.Stdin, os.Stdout)
+	}
 	work := &Worker{Store: filepath.Dir(path), Pages: *pages}
 	if question != "" {
 		v.ask(work, question)

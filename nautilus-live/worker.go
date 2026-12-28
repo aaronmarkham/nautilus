@@ -1,9 +1,12 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"strings"
@@ -95,4 +98,33 @@ func (v *View) ask(work *Worker, question string) {
 		return
 	}
 	v.Running, v.Follow, v.touched, v.Paused, v.Note = true, true, false, false, ""
+}
+
+// signIn offers to sign in to Claude Code before the app takes over the screen, as there is no way
+// to do it from inside. It stays out of the way if something else does the reading, or if Claude
+// Code is too old to say whether anyone is signed in.
+func signIn(in io.Reader, out io.Writer) {
+	if os.Getenv("NAUTILUS_MODEL_CMD") != "" {
+		return
+	}
+	claude, err := exec.LookPath("claude")
+	if err != nil || signedIn(claude) {
+		return
+	}
+	fmt.Fprint(out, "Claude Code does the reading, and nobody is signed in to it.\nSign in now? [Y/n] ")
+	said, err := bufio.NewReader(in).ReadString('\n')
+	if err != nil || strings.HasPrefix(strings.ToLower(strings.TrimSpace(said)), "n") {
+		return
+	}
+	c := exec.Command(claude, "auth", "login")
+	c.Stdin, c.Stdout, c.Stderr = in, out, os.Stderr
+	if err := c.Run(); err != nil || !signedIn(claude) {
+		fail(errors.New("that didn't work. Run \"claude auth login\" yourself, then start this again"))
+	}
+}
+
+func signedIn(claude string) bool {
+	said, _ := exec.Command(claude, "auth", "status").Output() // it fails when nobody is, and says so too
+	var status struct{ LoggedIn *bool }
+	return json.Unmarshal(said, &status) != nil || status.LoggedIn == nil || *status.LoggedIn
 }

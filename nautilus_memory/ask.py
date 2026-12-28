@@ -137,6 +137,8 @@ def claude(model: str) -> Model:
         except (ValueError, KeyError, TypeError):
             said, wrong = (r.stderr or r.stdout).strip()[-300:] or "it said nothing", True
         if wrong or r.returncode:
+            if re.search(r"/login|not logged in|isn't signed in|authentication", said, re.I):
+                raise AskFailed("Claude Code isn't signed in. In a terminal, run: claude auth login")
             raise AskFailed(f"Claude Code: {said}")
         return said
     return ask
