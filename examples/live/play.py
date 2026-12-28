@@ -4,7 +4,7 @@
     python examples/live/play.py /tmp/demo          # in one terminal
     nautilus-live /tmp/demo                         # in another
 
-The two stories are told at once, as if different agents were at work.
+Everest comes first, then the S3 link.
 """
 
 from __future__ import annotations
@@ -12,7 +12,6 @@ from __future__ import annotations
 import argparse
 import runpy
 import time
-from itertools import zip_longest
 from pathlib import Path
 
 from nautilus_memory import Attribute, Nautilus, Schema
@@ -33,15 +32,15 @@ def main() -> None:
         **everest["schema"](True).attributes, journeys["LASTS"]: Attribute("one", fresh_for="evergreen")}))
     mountain = [("Everest", step[-1]) for step in everest["STEPS"]]
     link = [("S3 link", step[-1]) for step in journeys["LINK"]]
-    for pair in zip_longest(mountain, link):
-        for entity, claims in filter(None, pair):
-            for claim in claims:
-                shell.observe(claim)
-                time.sleep(a.wait / max(2, len(claims)))
-            time.sleep(a.wait / 2)
-    for entity, year in (("Everest", "1990"), ("Everest", "1900")):
-        print(shell.as_of(entity, year).text())
-    shell.recall("Everest", by="reporter")
+    for entity, claims in mountain + link:
+        if entity == "S3 link" and not shell.claims(entity):
+            shell.recall("Everest", by="reporter")      # the first story is over
+            time.sleep(a.wait)
+        for claim in claims:
+            shell.observe(claim)
+            time.sleep(a.wait / max(2, len(claims)))
+        time.sleep(a.wait / 2)
+    shell.recall("S3 link", by="developer")
 
 
 if __name__ == "__main__":
