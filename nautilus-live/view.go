@@ -166,8 +166,19 @@ func (v *View) step(now float64) {
 	}
 }
 
+// subjects are the places worth going to. A question that failed before anything was learnt isn't,
+// once you have moved on from it.
+func (v *View) subjects() (out []string) {
+	for _, n := range v.World.Order {
+		if p := v.World.Places[n]; n == v.Focus || p.Failed == "" || len(p.Claims) > 0 {
+			out = append(out, n)
+		}
+	}
+	return
+}
+
 func (v *View) turn(by int) {
-	names := v.World.Order
+	names := v.subjects()
 	if len(names) == 0 {
 		return
 	}
@@ -180,7 +191,7 @@ func (v *View) turn(by int) {
 	v.back()
 	v.Focus, v.Follow, v.Sel, v.top = names[(at+by+len(names))%len(names)], false, 0, 0
 	v.Tab = 1
-	if len(v.place().Answer) > 0 {
+	if p := v.place(); len(p.Answer) > 0 || p.Failed != "" {
 		v.Tab = 0
 	}
 }
@@ -627,7 +638,7 @@ func (v *View) footer(c *Canvas, now float64) {
 		}
 		return
 	}
-	keys := "/ ask  ↑↓ pick  enter open  tab panel  ←→ subject  o open page  space pause  q quit"
+	keys := "/ ask  ↑↓ pick  enter open  ←→ panel  tab subject  o open page  space pause  q quit"
 	if v.Detail != nil || v.Page != nil {
 		keys = "esc back  ↑↓ pick  o open page in the browser  / ask  q quit"
 	}
@@ -676,7 +687,7 @@ func (v *View) header(c *Canvas, now float64) {
 	if v.Focus != "" {
 		names = append(names, v.Focus)
 	}
-	rest := append([]string{}, v.World.Order...)
+	rest := v.subjects()
 	sort.SliceStable(rest, func(i, j int) bool { return v.World.Places[rest[i]].Beat > v.World.Places[rest[j]].Beat })
 	for _, n := range rest {
 		if n != v.Focus {

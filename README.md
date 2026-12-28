@@ -98,8 +98,8 @@ red while its values are fighting.
 |-----|---|
 | `/` | ask |
 | up, down, enter, esc | pick a fact or a page, open it, go back |
-| tab | answer, facts, pages |
-| left, right | other subjects |
+| left, right | answer, facts, pages |
+| tab | other subjects |
 | `o` | open the page in a browser |
 | space, `r`, `+`, `-` | pause, replay, speed |
 

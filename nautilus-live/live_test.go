@@ -293,7 +293,7 @@ func TestAQuestionIsFollowedToItsAnswerAndBackToItsSource(t *testing.T) {
 	see("“Rules use UTC”", "https://d/r", "True now")
 	press("esc")
 	see("Based on")
-	press("tab", "tab")
+	press("right", "right")
 	see("1 facts, 1 refused", "failed: not_found")
 	press("enter")
 	see("Refused: targets 7", "“Rules use UTC”")
@@ -447,5 +447,34 @@ func TestItOffersToSignInBeforeItStarts(t *testing.T) {
 	}
 	if offered("") {
 		t.Fatal("it asked someone who is signed in")
+	}
+}
+
+func TestAQuestionThatFailedIsNotLeftInTheWay(t *testing.T) {
+	failed := `{"type":"ask_started","entity":"how?","question":"how?"}
+{"type":"ask_failed","entity":"how?","why":"nobody is signed in"}`
+	events, _ := (&Tail{}).take([]byte(failed + asked + "\n"))
+	v := newView("x")
+	for i, e := range events {
+		v.take(e, float64(i), true)
+		if i == 1 && !strings.Contains(screen(v, 120, 36), "× nobody is signed in") {
+			t.Error("it doesn't say why it stopped")
+		}
+	}
+	events, _ = (&Tail{}).take([]byte(strings.ReplaceAll(failed, "how?", "another?") + "\n"))
+	for _, e := range events {
+		v.take(e, 50, true)
+	}
+	if v.Focus != "another?" {
+		t.Fatal(v.Focus)
+	}
+	for i := 0; i < 3; i++ {
+		v.press("tab", &Worker{}, nil)
+		if v.Focus != "Weekday job" {
+			t.Fatal("went to", v.Focus)
+		}
+	}
+	if s := screen(v, 120, 36); strings.Contains(strings.SplitN(s, "\n", 2)[0], "another?") {
+		t.Error("it is still in the header")
 	}
 }

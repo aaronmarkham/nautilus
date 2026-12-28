@@ -91,13 +91,13 @@ func (v *View) press(k string, work *Worker, tail *Tail) bool {
 		v.enter()
 	case "esc", "back":
 		v.up()
-	case "tab":
-		v.tab(1)
-	case "backtab":
-		v.tab(-1)
 	case "right", "l":
-		v.turn(1)
+		v.tab(1)
 	case "left", "h":
+		v.tab(-1)
+	case "tab":
+		v.turn(1)
+	case "backtab":
 		v.turn(-1)
 	case "f":
 		v.Follow, v.touched = true, false
