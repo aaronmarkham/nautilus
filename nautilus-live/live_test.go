@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"math/rand"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -144,9 +145,6 @@ func TestWhatAgentsWroteCannotDriveTheTerminal(t *testing.T) {
 			t.Fatalf("%q", s)
 		}
 	}
-	if strings.ContainsAny(v.title(), "\x1b\x07") {
-		t.Fatal(v.title())
-	}
 }
 
 func TestEveryFrameFillsItsWindow(t *testing.T) {
@@ -238,5 +236,163 @@ func TestTheDemoPlaysAtItsOwnPaceAndAgain(t *testing.T) {
 			t.Error(v.Chain.N, v.Chain.Bad)
 		}
 		tail.off, tail.rest = 0, nil
+	}
+}
+
+const asked = `
+{"type":"ask_started","entity":"how?","question":"how?"}
+{"type":"ask_named","entity":"how?","name":"Weekday job"}
+{"type":"ask_planned","entity":"Weekday job","question":"how?","searches":["a"],"keys":["time zone","targets"]}
+{"type":"ask_searched","entity":"Weekday job","phrase":"a","found":[{"title":"Rules","url":"https://d/r"}]}
+{"type":"ask_chose","entity":"Weekday job","pages":[{"title":"Rules","url":"https://d/r"},{"title":"Gone","url":"https://d/g"}]}
+{"type":"page_failed","entity":"Weekday job","title":"Gone","url":"https://d/g","why":"not_found"}
+{"type":"page_read","entity":"Weekday job","title":"Rules","url":"https://d/r","chars":90}
+{"type":"facts_quoted","entity":"Weekday job","title":"Rules","url":"https://d/r","quotes":[{"claim":"c1","quote":"Rules use UTC"}],"refused":[{"key":"targets","value":"7","quote":"seven"}]}
+{"type":"shard_created","entity":"Weekday job","said":[{"claim":"c1","key":"time zone","value":"UTC","at":"2026","who":"Rules"}],"changes":[{"what":"opened","key":"time zone","value":"UTC","at":"2026"}]}
+{"type":"ask_answered","entity":"Weekday job","question":"how?","lines":[{"part":"answer","text":"It runs in UTC.","cites":[1]},{"part":"steps","text":"cron(0 9)","cites":[1],"worked_out":true}],"missing":["who pays"],"facts":[{"key":"time zone","value":"UTC"}]}
+{"type":"ask_finished","entity":"Weekday job","seconds":3}`
+
+func screen(v *View, w, h int) string {
+	c := newCanvas(w, h, 0)
+	v.draw(c, 99)
+	return c.render("\n")
+}
+
+func TestAQuestionIsFollowedToItsAnswerAndBackToItsSource(t *testing.T) {
+	events, bad := (&Tail{}).take([]byte(asked + "\n"))
+	if bad != 0 {
+		t.Fatal(bad)
+	}
+	v := newView("x")
+	for i, e := range events {
+		v.take(e, float64(i), true)
+		if i == 6 && (v.place().Stage != "reading" || !strings.Contains(screen(v, 120, 36), "reading, 1 of 2 done")) {
+			t.Error("it doesn't say what is going on:", v.place().Stage)
+		}
+	}
+	if len(v.World.Order) != 1 || v.Focus != "Weekday job" {
+		t.Fatal(v.World.Order, v.Focus)
+	}
+	see := func(what ...string) {
+		t.Helper()
+		s := screen(v, 120, 36)
+		for _, w := range what {
+			if !strings.Contains(s, w) {
+				t.Errorf("%q isn't in\n%s", w, s)
+			}
+		}
+	}
+	press := func(keys ...string) {
+		for _, k := range keys {
+			v.press(k, &Worker{}, &Tail{Path: "x"})
+		}
+	}
+	see("It runs in UTC. [1]", "cron(0 9) [1] (worked out, not quoted)", "Not settled: who pays")
+	press("down", "enter")
+	see("“Rules use UTC”", "https://d/r", "True now")
+	press("esc")
+	see("Based on")
+	press("tab", "tab")
+	see("1 facts, 1 refused", "failed: not_found")
+	press("enter")
+	see("Refused: targets 7", "“Rules use UTC”")
+	press("down", "down", "enter")
+	see("True now")
+	press("esc")
+	see("Refused: targets 7")
+	press("esc")
+	see("failed: not_found")
+	if v.Page != nil || v.Detail != nil {
+		t.Error("something is still open")
+	}
+}
+
+func TestAnyKeysInAnyOrderAreSafe(t *testing.T) {
+	_, events := stories(t)
+	more, _ := (&Tail{}).take([]byte(asked + "\n"))
+	events = append(events, more...)
+	keys := []string{"up", "down", "down", "enter", "esc", "tab", "backtab", "left", "right", "f", " ", "+", "-"}
+	rng := rand.New(rand.NewSource(3))
+	v := newView("x")
+	v.Queue = events
+	for i := 0; i < 3000; i++ {
+		v.step(float64(i) * .1)
+		v.press(keys[rng.Intn(len(keys))], &Worker{}, &Tail{Path: "x"})
+		if i%10 == 0 {
+			size := [][2]int{{120, 36}, {60, 24}, {30, 10}}[i/10%3]
+			for _, r := range strings.Split(screen(v, size[0], size[1]), "\n") {
+				if textWidth(r) != size[0] {
+					t.Fatalf("%d wide: %q", textWidth(r), r)
+				}
+			}
+		}
+	}
+}
+
+func TestKeysAreReadWhateverPiecesTheyComeIn(t *testing.T) {
+	all := []byte("aé山\x1b[A\x1b[1;5C\x1bOB\x1b[Z\t\r\x7f")
+	want := []string{"a", "é", "山", "up", "right", "down", "backtab", "tab", "enter", "back"}
+	got, held := decode(all)
+	if !reflect.DeepEqual(got, want) || held != nil {
+		t.Fatal(got, held)
+	}
+	got, held = decode(all[:2])
+	more, _ := decode(append(held, all[2:]...))
+	if !reflect.DeepEqual(append(got, more...), want) {
+		t.Fatal(got, more)
+	}
+	if got, _ := decode([]byte{0x1b}); !reflect.DeepEqual(got, []string{"esc"}) {
+		t.Fatal(got)
+	}
+}
+
+func TestAQuestionIsTypedAndHandedOver(t *testing.T) {
+	dir := t.TempDir()
+	exe, _ := os.Executable()
+	t.Setenv("NAUTILUS_CMD", exe)
+	t.Setenv("STAND_IN", dir)
+	v, work := newView("x"), &Worker{Store: "a store", Pages: 4}
+	for _, k := range []string{"/", "q", "x", "back", " ", "$", "(", ")", "enter"} {
+		if v.press(k, work, nil) {
+			t.Fatal("it stopped at", k)
+		}
+	}
+	if !v.Running || v.Typing {
+		t.Fatal(v.Note)
+	}
+	if work.start("another") == nil {
+		t.Error("two at once")
+	}
+	for i := 0; i < 200; i++ {
+		if said, done := work.poll(); done {
+			if said != "no such luck" {
+				t.Errorf("%q", said)
+			}
+			got, _ := os.ReadFile(filepath.Join(dir, "args"))
+			if !strings.HasSuffix(string(got), "--store|a store|ask|--pages|4|--|q $()") {
+				t.Errorf("%s", got)
+			}
+			return
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	t.Fatal("it never ended")
+}
+
+// With STAND_IN set, this program plays the part of the nautilus command in the test above.
+func TestMain(m *testing.M) {
+	if dir := os.Getenv("STAND_IN"); dir != "" {
+		os.WriteFile(filepath.Join(dir, "args"), []byte(strings.Join(os.Args, "|")), 0o600)
+		os.Stderr.WriteString("Working\nError: no such luck\n")
+		os.Exit(1)
+	}
+	os.Exit(m.Run())
+}
+
+func TestOnlyWebPagesAreOpened(t *testing.T) {
+	for _, url := range []string{"", "file:///etc/passwd", "http://x", "javascript:x", "https://x/\" & calc", "https://x|y"} {
+		if browse(url) {
+			t.Error("opened", url)
+		}
 	}
 }

@@ -18,13 +18,14 @@ import (
 //go:embed demo.jsonl
 var demoLog []byte // made by testdata/make.py from examples/live/play.py
 
-const usage = `nautilus-live: watch a Nautilus memory as it changes.
+const usage = `nautilus-live: ask something, and watch the answer being worked out.
 
+    nautilus-live "how do I run a Lambda function every weekday at 9am?"
+    nautilus-live                    look around in what was found before, and ask more
     nautilus-live --demo             a story that comes with it
-    nautilus-live [flags] [STORE]
 
-STORE is the store's folder, or its nautilus-log.jsonl. Without one, it uses
-$NAUTILUS_STORE, or ~/.nautilus. If there is none, it plays the demo.
+It searches AWS documentation, reads the pages, and keeps the facts in a Nautilus store.
+The work is done by "nautilus ask", so the Python package has to be installed as well.
 
 `
 
@@ -40,23 +41,25 @@ func colours() int {
 }
 
 func main() {
+	store := flag.String("store", "", "the store's folder (default $NAUTILUS_STORE, or ~/.nautilus)")
+	pages := flag.Int("pages", 6, "how many pages to read for a question")
 	demo := flag.Bool("demo", false, "play the story of Everest and an S3 link")
-	replay := flag.Bool("replay", false, "play the log from the start, instead of picking up where it is")
-	pace := flag.Float64("pace", .5, "seconds between events when several are waiting")
+	replay := flag.Bool("replay", false, "play the store's log from the start")
+	pace := flag.Float64("pace", .3, "seconds between events when several are waiting")
 	frame := flag.String("frame", "", "print one frame, such as 100x30, and stop")
 	colour := flag.Int("color", -1, "24 for true colour, 8 for 256 colours, 0 for none (default: ask the terminal)")
 	flag.Usage = func() { fmt.Fprint(flag.CommandLine.Output(), usage); flag.PrintDefaults() }
 	flag.Parse()
-	where := flag.Arg(0)
-	if where == "" {
-		where = os.Getenv("NAUTILUS_STORE")
+	question := strings.TrimSpace(strings.Join(flag.Args(), " "))
+	if st, err := os.Stat(question); question != "" && err == nil && (st.IsDir() || strings.HasSuffix(question, ".jsonl")) {
+		*store, question = question, "" // it was a store
 	}
-	if where == "" {
+	if *store == "" {
+		*store = os.Getenv("NAUTILUS_STORE")
+	}
+	if *store == "" {
 		home, _ := os.UserHomeDir()
-		where = filepath.Join(home, ".nautilus")
-		if _, err := os.Stat(logPath(where)); err != nil {
-			*demo = true
-		}
+		*store = filepath.Join(home, ".nautilus")
 	}
 	if *colour < 0 {
 		*colour = colours()
@@ -64,7 +67,7 @@ func main() {
 	if *pace <= 0 {
 		fail(errors.New("-pace has to be more than 0"))
 	}
-	path := logPath(where)
+	path := logPath(*store)
 	tail := &Tail{Path: path}
 	if *demo {
 		tail.Told, *replay = demoLog, true
@@ -73,8 +76,6 @@ func main() {
 		if !paced {
 			*pace = 1.3 // slow enough to read
 		}
-	} else if _, err := os.Stat(filepath.Dir(path)); err != nil {
-		fail(err)
 	}
 	v := newView(path)
 	v.Pace, v.Steady = *pace, *demo
@@ -105,7 +106,13 @@ func main() {
 		fmt.Println(c.render("\n"))
 		return
 	}
-	if err := run(v, tail, *colour); err != nil {
+	work := &Worker{Store: filepath.Dir(path), Pages: *pages}
+	if question != "" {
+		v.ask(work, question)
+	} else if len(past) == 0 && !*demo {
+		v.Typing = true
+	}
+	if err := run(v, tail, work, *colour); err != nil {
 		fail(err)
 	}
 }
@@ -115,7 +122,7 @@ func fail(err error) {
 	os.Exit(1)
 }
 
-func run(v *View, tail *Tail, colour int) error {
+func run(v *View, tail *Tail, work *Worker, colour int) error {
 	restore, err := raw()
 	if err != nil {
 		return fmt.Errorf("this needs a terminal. In Git Bash's own window, put winpty in front (%w)", err)
@@ -125,22 +132,21 @@ func run(v *View, tail *Tail, colour int) error {
 	defer func() {
 		fmt.Print("\x1b[0m\x1b[?25h\x1b[?1049l")
 		restore()
+		work.stop()
 	}()
-	keys, stop := make(chan byte, 32), interrupted()
+	keys, stop := make(chan string, 64), interrupted()
 	go func() {
-		b := make([]byte, 32)
+		b := make([]byte, 256)
+		held := []byte{}
 		for {
 			n, err := os.Stdin.Read(b)
 			if err != nil {
 				return
 			}
-			for i := 0; i < n; i++ {
-				if b[i] == 0x1b && i+2 < n && b[i+1] == '[' { // an arrow key
-					keys <- map[byte]byte{'C': '>', 'D': '<', 'A': '<', 'B': '>'}[b[i+2]]
-					i += 2
-					continue
-				}
-				keys <- b[i]
+			var out []string
+			out, held = decode(append(held, b[:n]...))
+			for _, k := range out {
+				keys <- k
 			}
 		}
 	}()
@@ -155,29 +161,10 @@ func run(v *View, tail *Tail, colour int) error {
 		case <-stop:
 			return nil
 		case k := <-keys:
-			switch k {
-			case 'q', 3, 4:
+			if v.press(k, work, tail) {
 				return nil
-			case ' ':
-				v.Paused = !v.Paused
-			case '>', '\t', 'l':
-				v.turn(1)
-			case '<', 'h':
-				v.turn(-1)
-			case 'f':
-				v.Follow = true
-			case '+', '=':
-				v.Pace = max(.05, v.Pace/1.5)
-			case '-':
-				v.Pace = min(5, v.Pace*1.5)
-			case 'r':
-				tail.off, tail.rest = 0, nil
-				again := newView(v.Path)
-				again.Pace, again.Steady = v.Pace, v.Steady
-				if v.Steady {
-					again.Note = v.Note
-				}
-				*v = *again
+			}
+			if k == "r" && !v.Typing {
 				checked = time.Time{}
 			}
 		case <-tick.C:
@@ -193,7 +180,7 @@ func run(v *View, tail *Tail, colour int) error {
 				news, bad, err := tail.read()
 				if errors.Is(err, errRewritten) {
 					again := newView(v.Path)
-					again.Pace, again.Note = v.Pace, errRewritten.Error()
+					again.Pace, again.Note, again.Running = v.Pace, errRewritten.Error(), v.Running
 					*v = *again
 				} else if err != nil {
 					v.Note = clean(err.Error())
@@ -203,6 +190,12 @@ func run(v *View, tail *Tail, colour int) error {
 				}
 				v.Queue = append(v.Queue, news...)
 				checked = time.Now()
+			}
+			if said, done := work.poll(); done {
+				v.Running = false
+				if said != "" {
+					v.Note = clean(said)
+				}
 			}
 			v.step(now)
 			c := newCanvas(w, h, colour)

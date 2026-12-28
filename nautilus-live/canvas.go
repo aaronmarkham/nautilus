@@ -22,7 +22,7 @@ type cell struct {
 	bold   bool
 }
 
-// Canvas is a grid of characters. The picture is painted in half characters, so its pixels are square.
+// Canvas is a grid of characters.
 type Canvas struct {
 	W, H  int
 	cells []cell
@@ -37,35 +37,37 @@ func newCanvas(w, h, color int) *Canvas {
 	return c
 }
 
-// pixel paints the upper or lower half of a character. y counts halves.
-func (c *Canvas) pixel(x, y int, col RGB) {
-	if x < 0 || y < 0 || x >= c.W || y >= c.H*2 {
+// Braille characters have two dots across and four down, so lines come out fine and the dots are square.
+var dots = [4][2]rune{{0x01, 0x08}, {0x02, 0x10}, {0x04, 0x20}, {0x40, 0x80}}
+
+// dot lights one dot. A character has one colour, and the brightest line through it wins.
+func (c *Canvas) dot(x, y int, col RGB) {
+	if x < 0 || y < 0 || x >= c.W*2 || y >= c.H*4 {
 		return
 	}
-	if c.Color == 8 { // too few colours for smooth shading, so mix neighbours
-		d := [4]float64{-6, 2, 6, -2}[y%2*2+x%2]
-		col = RGB{col[0] + d, col[1] + d, col[2] + d}
+	p := &c.cells[y/4*c.W+x/2]
+	if p.r < 0x2800 || p.r > 0x28ff {
+		if p.r != ' ' {
+			return
+		}
+		p.r, p.fg = 0x2800, RGB{}
 	}
-	p := &c.cells[y/2*c.W+x]
-	if p.r != '▀' {
-		*p = cell{r: '▀', fg: p.bg, bg: p.bg}
-	}
-	if y%2 == 0 {
+	p.r |= dots[y%4][x%2]
+	if light(col) > light(p.fg) {
 		p.fg = col
-	} else {
-		p.bg = col
 	}
 }
 
-func (c *Canvas) under(x, y int) RGB {
-	if x < 0 || y < 0 || x >= c.W || y >= c.H*2 {
-		return sea
+func light(c RGB) float64 { return c[0]*.3 + c[1]*.59 + c[2]*.11 }
+
+func (c *Canvas) line(x0, y0, x1, y1 float64, col RGB) {
+	n := math.Max(1, math.Ceil(math.Max(math.Abs(x1-x0), math.Abs(y1-y0))))
+	if n > 4000 {
+		return
 	}
-	p := c.cells[y/2*c.W+x]
-	if p.r == '▀' && y%2 == 0 {
-		return p.fg
+	for i := 0.0; i <= n; i++ {
+		c.dot(int(math.Round(x0+(x1-x0)*i/n)), int(math.Round(y0+(y1-y0)*i/n)), col)
 	}
-	return p.bg
 }
 
 func width(r rune) int {
@@ -118,9 +120,6 @@ func (c *Canvas) text(x, y, n int, s string, fg RGB, bold bool) int {
 		}
 		p := &c.cells[y*c.W+x]
 		bg := p.bg
-		if p.r == '▀' {
-			bg = p.fg.mix(p.bg, .5)
-		}
 		*p = cell{r, fg, bg, bold}
 		if w == 2 {
 			c.cells[y*c.W+x+1] = cell{0, fg, bg, false}
@@ -192,9 +191,6 @@ func (c *Canvas) render(newline string) string {
 			}
 			r := p.r
 			if c.Color == 0 {
-				if r == '▀' {
-					r = shade(p.fg.mix(p.bg, .5))
-				}
 				out.WriteRune(r)
 				continue
 			}
@@ -216,9 +212,4 @@ func (c *Canvas) render(newline string) string {
 		}
 	}
 	return out.String()
-}
-
-func shade(c RGB) rune {
-	light := (c[0]*.3 + c[1]*.59 + c[2]*.11) / 255
-	return []rune(" .:-=+*#%")[int(math.Min(8, light*10))]
 }

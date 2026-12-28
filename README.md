@@ -64,28 +64,53 @@ The deep dive's data comes from [semantic-ruler](https://github.com/aaronmarkham
 The jobs and links are real, but the walk is a model's reading order, not recorded
 user behaviour.
 
-## Watch it live
+## Ask it something
 
-![A shell growing in a terminal while agents argue about Everest](docs/live.gif)
-
-`nautilus-live` draws a store in the terminal while it changes. Claims fly in, coloured by who
-made them. The open mouth churns while they disagree. When something stops being true, a
-wall closes behind it and pushes everything older further in.
+![A question about AWS being worked out in a terminal](docs/live.gif)
 
 ```bash
-go run github.com/aaronmarkham/nautilus/nautilus-live@latest --demo
+pip install -e .                                     # the engine
+go build -C nautilus-live -o nautilus-live.exe .     # the app (any name will do)
+./nautilus-live/nautilus-live.exe "how do I run a Lambda function every weekday at 9am in my local time zone?"
 ```
 
-That is all it takes to see it, with no store and no Python. To watch your own:
+Type `/` in the app to ask something else, or start it with no question to look around in what
+it found before. `nautilus ask "..."` does the same work without the app, and prints the answer.
 
-```bash
-go install github.com/aaronmarkham/nautilus/nautilus-live@latest
-nautilus-live ~/.nautilus            # add --replay to see it from the start
-```
+1. It searches AWS documentation through the
+   [AWS Knowledge MCP server](https://knowledge-mcp.global.api.aws), and picks pages to read.
+2. A model takes the facts out of each page. **A fact needs a quote, and the quote has to be on
+   the page**, or it is refused. The facts go into the store as ordinary claims.
+3. Where pages disagree, those passages are read again to find what each one depends on. That
+   needs a quote too. If the passages don't settle it, it stays a dispute.
+4. The answer is written from the facts that came through, and every line cites them. Anything
+   worked out, such as a filled-in command, says so.
 
-It is one program with no dependencies, for Linux, macOS and Windows. It only reads the log that
-every store keeps, `nautilus-log.jsonl`, so it can't change a memory, and it checks the hash of
-each event as it arrives. Anything else that can read a line of JSON can do the same.
+Everything is explorable afterwards: open a fact to see who said it, the exact words, and what
+became of it. Ask the same question in a few months, and the pages are read again. What they no
+longer say sinks.
+
+**The picture.** Each thing to know is a lane. The rim is what is true now, and what used to be
+true lies further in along its lane. Claims fly in from the pages on the left, and a lane turns
+red while its values are fighting.
+
+| Key | |
+|-----|---|
+| `/` | ask |
+| up, down, enter, esc | pick a fact or a page, open it, go back |
+| tab | answer, facts, pages |
+| left, right | other subjects |
+| `o` | open the page in a browser |
+| space, `r`, `+`, `-` | pause, replay, speed |
+
+The reading is done by [Claude Code](https://code.claude.com) if it is installed, as whoever is
+signed in, with no tools and no settings. A question takes about 10 calls. Otherwise it uses an
+Anthropic API key from the spiritwriter keychain or `ANTHROPIC_API_KEY`. Any other program that
+takes a prompt and prints a reply will do: `--with "command"`, or `NAUTILUS_MODEL_CMD`.
+
+The app is one Go program with no dependencies. It only reads the store's log, and checks the
+hash of each event as it arrives, so it works as well for a store that your own agents write to:
+`nautilus-live ~/.nautilus`.
 
 ## How it works
 
@@ -408,6 +433,7 @@ backends, such as S3 (`pip install "spiritwriter[s3]"`) or IPFS.
 ## Command line
 
 ```bash
+nautilus ask "how do I ...?"       # work it out from AWS documentation
 nautilus schema schema.json        # set the schema, rebuild all layers
 nautilus observe claims.jsonl      # one claim per line, add --key to sign them
 nautilus keygen ann.key            # make a signing key
@@ -433,8 +459,8 @@ The store is `~/.nautilus`, or set `NAUTILUS_STORE`.
 
 ## Not in this version
 
-- **Extraction.** Claims arrive structured. Getting them out of prose is the
-  error-prone step, and it belongs upstream.
+- **Extraction in the store.** Claims arrive structured. `nautilus ask` gets them out of prose with
+  a model, which can still miss things or misread them. It can't invent a quote.
 - **Judging sources.** How votes are weighed is a placeholder, as described above.
 - **Checking independence.** Observers count as one voice only if they share a session or
   cite the same source. Three copies of one model under three names, citing nothing, count as three

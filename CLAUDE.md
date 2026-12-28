@@ -11,10 +11,12 @@ Layered memory on top of the open-source `spiritwriter` package.
 - `log.py`: decisions, recalls and outcomes, as a spiritwriter trace. No layer may depend on it
 - `share.py`: passing claims between stores. Never layers, and never who to trust
 - `shell.py`: the store, layers, and reads
+- `ask.py`: a question, to pages, to claims, to an answer. Nothing a model says counts without a
+  quote that is on the page. The model never gets tools, and page text never gets into a command
 - `cli.py`, `demo.py`
 
 `nautilus-live/` is a separate Go program, standard library only, that draws a store's log in
-the terminal. It decides nothing. If the log changes, run `nautilus-live/testdata/make.py`, then
+the terminal and starts `nautilus ask`. It decides nothing. If the log changes, run `nautilus-live/testdata/make.py`, then
 `go test .` in there.
 
 Rules that must keep holding, each with a test:

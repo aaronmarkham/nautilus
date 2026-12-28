@@ -29,10 +29,42 @@ type Event struct {
 	Helped  *bool    `json:"helped"`
 	New     int      `json:"new"`
 	Because string   `json:"because"`
-	Raw     map[string]any
+
+	// What nautilus ask says about its work.
+	Question string      `json:"question"`
+	Name     string      `json:"name"`
+	Phrase   string      `json:"phrase"`
+	Why      string      `json:"why"`
+	URL      string      `json:"url"`
+	Title    string      `json:"title"`
+	Chars    int         `json:"chars"`
+	Seconds  int         `json:"seconds"`
+	Keys     []string    `json:"keys"`
+	Missing  []string    `json:"missing"`
+	Found    []Link      `json:"found"`
+	Pages    []Link      `json:"pages"`
+	Quotes   []Quote     `json:"quotes"`
+	Refused  []Quote     `json:"refused"`
+	Lines    []AnswerRow `json:"lines"`
+	Facts    []Said      `json:"facts"`
+	Raw      map[string]any
+}
+
+type Link struct{ Title, URL string }
+
+type Quote struct {
+	Claim, Quote, Because, Key, Value string
+}
+
+type AnswerRow struct {
+	Part, Text string
+	Cites      []int
+	WorkedOut  bool `json:"worked_out"`
 }
 
 type Said struct {
+	Claim   string            `json:"claim"`
+	SameAs  string            `json:"same_as"`
 	Key     string            `json:"key"`
 	Value   string            `json:"value"`
 	Given   map[string]string `json:"given"`
@@ -218,10 +250,10 @@ func (t *Tail) take(got []byte) ([]Event, int) {
 
 // logPath takes a store or the log itself.
 func logPath(p string) string {
-	if st, err := os.Stat(p); err == nil && st.IsDir() {
-		return filepath.Join(p, "nautilus-log.jsonl")
+	if strings.HasSuffix(p, ".jsonl") {
+		return p
 	}
-	return p
+	return filepath.Join(p, "nautilus-log.jsonl")
 }
 
 // clean makes text from the log safe to print. Agents wrote it, so it could hold codes that drive the terminal.

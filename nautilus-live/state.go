@@ -33,6 +33,88 @@ type Place struct {
 	Reads  int
 	Said   int
 	Beat   float64 // when it last had news, for the glow on its tab
+	Keys   []string
+	Claims []Heard
+
+	// From nautilus ask.
+	Question string
+	Stage    string // what is being done, or ""
+	Failed   string
+	Pages    []*Page
+	Answer   []AnswerRow
+	Rests    []Said // the facts the answer cites, from 1
+	Missing  []string
+}
+
+// Heard is one claim, and the passage it was taken from if there is one.
+type Heard struct {
+	Said
+	Title, URL, Quote, Because string
+}
+
+// Page is something that was read.
+type Page struct {
+	Title, URL string
+	Chars      int
+	State      string // waiting, reading, read or failed
+	Why        string
+	Facts      int
+	Refused    []Quote
+	Beat       float64
+}
+
+func (p *Place) page(url, title string) *Page {
+	for _, x := range p.Pages {
+		if x.URL == url {
+			return x
+		}
+	}
+	x := &Page{Title: title, URL: url, State: "waiting"}
+	p.Pages = append(p.Pages, x)
+	return x
+}
+
+func (p *Place) key(k string) int {
+	for i, x := range p.Keys {
+		if fold(x) == fold(k) {
+			return i
+		}
+	}
+	p.Keys = append(p.Keys, k)
+	return len(p.Keys) - 1
+}
+
+func fold(s string) string {
+	return strings.TrimRight(strings.ToLower(strings.Join(strings.Fields(s), " ")), ". ")
+}
+
+// voices are the claims behind a fact, with those made in other words, and the ones that took it back.
+func (p *Place) voices(f Fact) (out []Heard) {
+	also := map[string]bool{fold(f.Value): true}
+	for range 3 {
+		for _, h := range p.Claims {
+			if h.SameAs != "" && fold(h.Key) == fold(f.Key) && also[fold(h.Value)] {
+				also[fold(clean(h.SameAs))] = true
+			}
+		}
+	}
+	for _, h := range p.Claims {
+		if h.SameAs == "" && fold(h.Key) == fold(f.Key) && also[fold(h.Value)] && fold(given(h.Given)) == fold(f.Given) {
+			out = append(out, h)
+		}
+	}
+	return
+}
+
+// history is what became of one key, newest first.
+func (p *Place) sealed(key string) (out []Fact) {
+	for _, f := range p.Facts {
+		if f.End != "" && fold(f.Key) == fold(key) {
+			out = append(out, f)
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].End > out[j].End })
+	return
 }
 
 func (p *Place) open() []Fact {
@@ -87,10 +169,11 @@ type World struct {
 	Names  []string
 	Sealed int
 	Struck int
+	quotes map[string]Heard
 }
 
 func newWorld() *World {
-	return &World{Places: map[string]*Place{}, Agents: map[string]*Agent{}}
+	return &World{Places: map[string]*Place{}, Agents: map[string]*Agent{}, quotes: map[string]Heard{}}
 }
 
 func (w *World) place(name string) *Place {
@@ -138,9 +221,108 @@ func (w *World) apply(e Event, now float64) {
 		p.Reads++
 		w.agent(clean(e.By)).Beat = now
 	}
+	w.asked(p, e, now)
+	for _, s := range e.Said {
+		h := Heard{Said: s}
+		h.Key, h.Value, h.Who = clean(s.Key), clean(s.Value), clean(s.Who)
+		if q, ok := w.quotes[s.Claim]; ok {
+			h.Title, h.URL, h.Quote, h.Because = q.Title, q.URL, q.Quote, q.Because
+		}
+		p.Claims = append(p.Claims, h)
+		p.key(h.Key)
+	}
+	for _, c := range e.Changes {
+		p.key(clean(c.Key))
+	}
 	fresh := map[int]bool{} // touched by this event, so a strike in it isn't about them
 	for _, c := range e.Changes {
 		w.change(p, c, fresh)
+	}
+}
+
+// asked follows a question being worked on.
+func (w *World) asked(p *Place, e Event, now float64) {
+	at := func() *Page {
+		x := p.page(clean(e.URL), clean(e.Title))
+		x.Beat = now
+		return x
+	}
+	switch e.Type {
+	case "ask_started":
+		p.Question, p.Stage, p.Failed = clean(e.Question), "planning", ""
+	case "ask_named": // it was filed under the question until there was a better name
+		name := clean(e.Name)
+		to := w.Places[name]
+		if to == nil {
+			to = p
+			delete(w.Places, p.Name)
+			w.Places[name] = to
+			for i, n := range w.Order {
+				if n == p.Name {
+					w.Order[i] = name
+				}
+			}
+			to.Name = name
+		} else if to != p {
+			to.Question, to.Stage, to.Failed = p.Question, p.Stage, ""
+			w.forget(p)
+		}
+	case "ask_planned":
+		p.Question, p.Stage = clean(e.Question), "searching"
+		p.Answer, p.Rests, p.Missing = nil, nil, nil
+		for _, k := range e.Keys {
+			p.key(clean(k))
+		}
+	case "ask_chose":
+		p.Stage = "reading"
+		for _, l := range e.Pages {
+			x := p.page(clean(l.URL), clean(l.Title))
+			x.State, x.Facts, x.Refused = "waiting", 0, nil
+		}
+	case "page_read":
+		x := at()
+		x.State, x.Chars = "reading", e.Chars
+	case "page_failed":
+		x := at()
+		x.State, x.Why = "failed", clean(e.Why)
+	case "facts_quoted":
+		x := at()
+		if x.State != "read" {
+			x.State, x.Facts, x.Refused = "read", len(e.Quotes), e.Refused
+		}
+		for _, q := range e.Quotes {
+			w.quotes[q.Claim] = Heard{Title: x.Title, URL: x.URL, Quote: clean(q.Quote), Because: clean(q.Because)}
+		}
+	case "ask_settling":
+		p.Stage = "settling disagreements"
+	case "ask_answered":
+		p.Answer, p.Rests, p.Missing = nil, nil, nil
+		for _, l := range e.Lines {
+			l.Text = clean(l.Text)
+			p.Answer = append(p.Answer, l)
+		}
+		for _, f := range e.Facts {
+			f.Key, f.Value = clean(f.Key), clean(f.Value)
+			p.Rests = append(p.Rests, f)
+		}
+		for _, m := range e.Missing {
+			p.Missing = append(p.Missing, clean(m))
+		}
+		p.Stage = ""
+	case "ask_finished":
+		p.Stage = ""
+	case "ask_failed":
+		p.Stage, p.Failed = "", clean(e.Why)
+	}
+}
+
+func (w *World) forget(p *Place) {
+	delete(w.Places, p.Name)
+	for i, n := range w.Order {
+		if n == p.Name {
+			w.Order = append(w.Order[:i:i], w.Order[i+1:]...)
+			return
+		}
 	}
 }
 
@@ -300,8 +482,28 @@ func tell(e Event) []Line {
 		}
 	case "claims_fetched":
 		out = append(out, Line{"", fmt.Sprintf("%d claims came in from another store", e.New), "note"})
-	case "rules_changed":
-		out = append(out, Line{"", "the rules changed, so every layer was rebuilt", "note"})
+	case "ask_started":
+		out = append(out, Line{"", "asked: " + clean(e.Question), "ask"})
+	case "ask_searched":
+		out = append(out, Line{"", fmt.Sprintf("searched \"%s\": %d pages", clean(e.Phrase), len(e.Found)), "ask"})
+	case "ask_chose":
+		out = append(out, Line{"", fmt.Sprintf("chose %d pages to read", len(e.Pages)), "ask"})
+	case "page_read":
+		out = append(out, Line{clean(e.Title), "opened, reading", "page"})
+	case "page_failed":
+		out = append(out, Line{clean(e.Title), "couldn't be used: " + clean(e.Why), "struck"})
+	case "facts_quoted":
+		for _, q := range e.Refused {
+			out = append(out, Line{clean(e.Title), "refused, the quote isn't on the page: " + clean(q.Key) + " " + clean(q.Value), "struck"})
+		}
+	case "ask_settling":
+		out = append(out, Line{"", "pages disagree about " + and(e.Keys) + ", so those passages are read again", "disputed"})
+	case "ask_answered":
+		out = append(out, Line{"", "answered", "settled"})
+	case "ask_finished":
+		out = append(out, Line{"", fmt.Sprintf("done in %d seconds", e.Seconds), "ask"})
+	case "ask_failed":
+		out = append(out, Line{"", "stopped: " + clean(e.Why), "struck"})
 	case "log_mended":
 		out = append(out, Line{"", "the log was cut short here, and mended", "note"})
 	}

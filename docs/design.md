@@ -145,6 +145,12 @@ Outcomes go in it too. `credibility` treats a report that something helped as te
 it holds, from an observer of its own ("builder, from use"), so whoever reports badly loses
 weight there and not as a source of claims. They are not claims and never vote.
 
+**Documentation gets a quorum of one, and disagreement on a day stays open.** `nautilus ask`
+declares its keys that way. One page is enough to put a fact on record, two that differ on the
+same day are a dispute, and a page that says something new later replaces what it said. In a
+dispute the page speaks again, in the same voice: it takes back the bare statement and makes the
+one with its condition. That is no vote, only a page being read properly.
+
 **A session is the voice, not the agent.** An agent has one memory per session, so what it says
 ten times in one is one observation, and what it finds again in a fresh one is a second. The
 claim points at the session's trace, and the trace's run id is who gets counted. Sub-agents
