@@ -1,0 +1,1188 @@
+{
+"Everest": {
+"facts": [
+[
+"height of Everest",
+"8840",
+"measured to: snow",
+"1856",
+"1975",
+false
+],
+[
+"height of Everest",
+"8844",
+"measured to: rock",
+"2005",
+"",
+false
+],
+[
+"height of Everest",
+"8848",
+"measured to: snow",
+"1955",
+"2020-12",
+false
+],
+[
+"height of Everest",
+"8849",
+"measured to: snow",
+"2020-12",
+"",
+false
+],
+[
+"height of Everest",
+"8850",
+"measured to: rock",
+"1999",
+"2010-04",
+false
+],
+[
+"height of Everest",
+"8851",
+"measured to: snow",
+"1999",
+"2010-04",
+false
+],
+[
+"tallest mountain",
+"Everest",
+"",
+"1856",
+"",
+false
+],
+[
+"tallest mountain",
+"K2",
+"",
+"1987-03",
+"1987-08",
+false
+]
+],
+"chambers": 4
+},
+"Zürich \"Süd\" \\ 山": {
+"facts": [
+[
+"use",
+"tab\there, <b> & ‘é’ 🐚 ",
+"",
+"1900",
+"",
+false
+]
+],
+"chambers": 0
+},
+"place 0": {
+"facts": [
+[
+"has",
+"b",
+"",
+"1909",
+"",
+false
+],
+[
+"owner",
+"c",
+"",
+"1901",
+"",
+false
+],
+[
+"use",
+"a",
+"",
+"1900",
+"1903",
+false
+],
+[
+"use",
+"a",
+"season: winter",
+"1901",
+"",
+false
+],
+[
+"use",
+"c",
+"",
+"1903",
+"1906",
+false
+]
+],
+"chambers": 2
+},
+"place 1": {
+"facts": [
+[
+"has",
+"c",
+"",
+"1901",
+"",
+false
+],
+[
+"owner",
+"b",
+"",
+"1909",
+"",
+false
+],
+[
+"use",
+"a",
+"",
+"1901",
+"",
+false
+]
+],
+"chambers": 0
+},
+"place 2": {
+"facts": [
+[
+"has",
+"b",
+"season: winter",
+"1910",
+"",
+false
+],
+[
+"has",
+"c",
+"season: winter",
+"1901",
+"",
+false
+],
+[
+"owner",
+"a",
+"",
+"1903",
+"",
+true
+],
+[
+"owner",
+"b",
+"season: winter",
+"1903",
+"",
+false
+],
+[
+"owner",
+"c",
+"",
+"1908",
+"",
+true
+],
+[
+"use",
+"a",
+"",
+"1902",
+"1904",
+false
+],
+[
+"use",
+"b",
+"",
+"1902",
+"1904",
+false
+],
+[
+"use",
+"c",
+"",
+"1904",
+"",
+false
+]
+],
+"chambers": 1
+},
+"place 3": {
+"facts": [
+[
+"has",
+"a",
+"",
+"1903",
+"",
+false
+],
+[
+"has",
+"b",
+"",
+"1907",
+"",
+false
+],
+[
+"owner",
+"a",
+"",
+"1905",
+"",
+true
+],
+[
+"owner",
+"c",
+"",
+"1912",
+"",
+true
+],
+[
+"owner",
+"c",
+"season: winter",
+"1905",
+"",
+false
+],
+[
+"use",
+"a",
+"season: winter",
+"1908",
+"",
+false
+],
+[
+"use",
+"c",
+"",
+"1905",
+"",
+false
+],
+[
+"use",
+"c",
+"season: winter",
+"1905",
+"1908",
+false
+]
+],
+"chambers": 1
+},
+"place 4": {
+"facts": [
+[
+"has",
+"a",
+"",
+"1911",
+"",
+false
+],
+[
+"has",
+"b",
+"",
+"1902",
+"",
+false
+],
+[
+"has",
+"c",
+"",
+"1902",
+"",
+false
+],
+[
+"owner",
+"c",
+"",
+"1905",
+"",
+false
+],
+[
+"use",
+"a",
+"",
+"1903",
+"",
+false
+]
+],
+"chambers": 0
+},
+"place 5": {
+"facts": [
+[
+"owner",
+"c",
+"",
+"1908",
+"",
+false
+],
+[
+"use",
+"a",
+"",
+"1903",
+"1908",
+false
+],
+[
+"use",
+"b",
+"",
+"1908",
+"",
+false
+],
+[
+"use",
+"c",
+"",
+"1900",
+"1903",
+false
+]
+],
+"chambers": 2
+},
+"place 6": {
+"facts": [
+[
+"has",
+"a",
+"season: winter",
+"1905",
+"",
+false
+],
+[
+"has",
+"c",
+"",
+"1904",
+"",
+false
+],
+[
+"owner",
+"c",
+"",
+"1908",
+"",
+false
+],
+[
+"use",
+"a",
+"",
+"1901",
+"1908",
+false
+],
+[
+"use",
+"a",
+"",
+"1910",
+"",
+false
+],
+[
+"use",
+"b",
+"",
+"1908",
+"1910",
+false
+],
+[
+"use",
+"b",
+"season: winter",
+"1907",
+"1910",
+false
+],
+[
+"use",
+"c",
+"season: winter",
+"1910",
+"",
+false
+]
+],
+"chambers": 2
+},
+"place 7": {
+"facts": [
+[
+"has",
+"b",
+"season: winter",
+"1909",
+"",
+false
+],
+[
+"has",
+"c",
+"",
+"1906",
+"",
+false
+],
+[
+"owner",
+"c",
+"",
+"1912",
+"",
+false
+],
+[
+"owner",
+"c",
+"season: winter",
+"1901",
+"",
+false
+],
+[
+"use",
+"a",
+"season: winter",
+"1904",
+"",
+false
+],
+[
+"use",
+"c",
+"",
+"1902",
+"",
+false
+]
+],
+"chambers": 0
+},
+"place 8": {
+"facts": [
+[
+"owner",
+"a",
+"",
+"1900",
+"",
+true
+],
+[
+"owner",
+"b",
+"",
+"1904",
+"",
+true
+],
+[
+"owner",
+"c",
+"",
+"1904",
+"",
+true
+],
+[
+"use",
+"a",
+"",
+"1904",
+"",
+false
+],
+[
+"use",
+"c",
+"season: winter",
+"1911",
+"",
+false
+]
+],
+"chambers": 0
+},
+"place 9": {
+"facts": [
+[
+"owner",
+"b",
+"",
+"1902",
+"",
+false
+],
+[
+"use",
+"c",
+"",
+"1909",
+"",
+false
+]
+],
+"chambers": 0
+},
+"place 10": {
+"facts": [
+[
+"has",
+"b",
+"",
+"1901",
+"",
+false
+],
+[
+"has",
+"c",
+"season: winter",
+"1900",
+"",
+false
+],
+[
+"use",
+"a",
+"",
+"1907",
+"",
+false
+]
+],
+"chambers": 0
+},
+"place 11": {
+"facts": [
+[
+"owner",
+"b",
+"",
+"1912",
+"",
+true
+],
+[
+"owner",
+"c",
+"",
+"1911",
+"",
+true
+],
+[
+"use",
+"b",
+"",
+"1904",
+"1907",
+false
+],
+[
+"use",
+"c",
+"",
+"1903",
+"1904",
+false
+],
+[
+"use",
+"c",
+"",
+"1907",
+"",
+false
+]
+],
+"chambers": 2
+},
+"place 12": {
+"facts": [
+[
+"has",
+"b",
+"season: winter",
+"1904",
+"",
+false
+],
+[
+"owner",
+"a",
+"",
+"1905",
+"",
+false
+],
+[
+"owner",
+"a",
+"season: winter",
+"1903",
+"",
+false
+],
+[
+"use",
+"b",
+"",
+"1908",
+"",
+false
+],
+[
+"use",
+"c",
+"",
+"1908",
+"1912",
+false
+]
+],
+"chambers": 1
+},
+"place 13": {
+"facts": [
+[
+"has",
+"b",
+"",
+"1905",
+"",
+false
+],
+[
+"has",
+"c",
+"",
+"1906",
+"",
+false
+],
+[
+"owner",
+"a",
+"",
+"1904",
+"",
+false
+],
+[
+"use",
+"b",
+"",
+"1907",
+"",
+false
+]
+],
+"chambers": 0
+},
+"place 14": {
+"facts": [
+[
+"has",
+"a",
+"",
+"1901",
+"",
+false
+],
+[
+"has",
+"b",
+"",
+"1900",
+"",
+false
+],
+[
+"has",
+"c",
+"",
+"1903",
+"",
+false
+],
+[
+"use",
+"b",
+"",
+"1902",
+"1905",
+false
+],
+[
+"use",
+"c",
+"",
+"1901",
+"1902",
+false
+],
+[
+"use",
+"c",
+"",
+"1905",
+"",
+false
+]
+],
+"chambers": 2
+},
+"place 15": {
+"facts": [
+[
+"has",
+"b",
+"",
+"1900",
+"",
+false
+],
+[
+"owner",
+"a",
+"",
+"1902",
+"",
+true
+],
+[
+"owner",
+"b",
+"",
+"1905",
+"",
+true
+],
+[
+"use",
+"a",
+"",
+"1903",
+"1905",
+false
+],
+[
+"use",
+"a",
+"season: winter",
+"1908",
+"",
+false
+],
+[
+"use",
+"b",
+"",
+"1901",
+"1903",
+false
+],
+[
+"use",
+"b",
+"season: winter",
+"1906",
+"1908",
+false
+],
+[
+"use",
+"c",
+"",
+"1900",
+"1901",
+false
+],
+[
+"use",
+"c",
+"",
+"1905",
+"",
+false
+]
+],
+"chambers": 4
+},
+"place 16": {
+"facts": [
+[
+"has",
+"b",
+"",
+"1912",
+"",
+false
+],
+[
+"owner",
+"a",
+"",
+"1900",
+"",
+false
+],
+[
+"owner",
+"b",
+"",
+"1901",
+"1908",
+false
+],
+[
+"use",
+"b",
+"",
+"1901",
+"1911",
+false
+],
+[
+"use",
+"c",
+"",
+"1911",
+"",
+false
+]
+],
+"chambers": 2
+},
+"place 17": {
+"facts": [
+[
+"has",
+"c",
+"",
+"1901",
+"",
+false
+],
+[
+"owner",
+"c",
+"",
+"1904",
+"",
+false
+],
+[
+"owner",
+"c",
+"season: winter",
+"1903",
+"",
+false
+],
+[
+"use",
+"c",
+"",
+"1912",
+"",
+false
+]
+],
+"chambers": 0
+},
+"place 18": {
+"facts": [
+[
+"owner",
+"b",
+"",
+"1902",
+"",
+false
+],
+[
+"use",
+"a",
+"",
+"1901",
+"1908",
+false
+],
+[
+"use",
+"a",
+"",
+"1910",
+"",
+false
+],
+[
+"use",
+"b",
+"",
+"1908",
+"1910",
+false
+]
+],
+"chambers": 2
+},
+"place 19": {
+"facts": [
+[
+"has",
+"a",
+"season: winter",
+"1910",
+"",
+false
+],
+[
+"has",
+"b",
+"",
+"1910",
+"",
+false
+],
+[
+"use",
+"b",
+"",
+"1906",
+"1907",
+false
+],
+[
+"use",
+"b",
+"season: winter",
+"1907",
+"",
+false
+],
+[
+"use",
+"c",
+"",
+"1907",
+"",
+false
+]
+],
+"chambers": 1
+},
+"place 20": {
+"facts": [
+[
+"owner",
+"a",
+"",
+"1902",
+"",
+false
+],
+[
+"use",
+"a",
+"",
+"1906",
+"",
+false
+],
+[
+"use",
+"a",
+"season: winter",
+"1907",
+"",
+false
+],
+[
+"use",
+"b",
+"",
+"1901",
+"1906",
+false
+]
+],
+"chambers": 1
+},
+"place 21": {
+"facts": [
+[
+"has",
+"b",
+"",
+"1912",
+"",
+false
+],
+[
+"has",
+"b",
+"season: winter",
+"1906",
+"",
+false
+],
+[
+"owner",
+"a",
+"",
+"1912",
+"",
+true
+],
+[
+"owner",
+"b",
+"",
+"1909",
+"",
+true
+],
+[
+"owner",
+"b",
+"season: winter",
+"1902",
+"",
+false
+],
+[
+"use",
+"a",
+"",
+"1902",
+"",
+false
+],
+[
+"use",
+"a",
+"season: winter",
+"1909",
+"",
+false
+]
+],
+"chambers": 0
+},
+"place 22": {
+"facts": [
+[
+"owner",
+"b",
+"",
+"1902",
+"",
+false
+]
+],
+"chambers": 0
+},
+"place 23": {
+"facts": [
+[
+"has",
+"b",
+"",
+"1900",
+"",
+false
+],
+[
+"owner",
+"a",
+"season: winter",
+"1912",
+"",
+true
+],
+[
+"owner",
+"b",
+"",
+"1904",
+"",
+false
+],
+[
+"owner",
+"c",
+"season: winter",
+"1900",
+"",
+true
+],
+[
+"use",
+"a",
+"",
+"1909",
+"1910",
+false
+],
+[
+"use",
+"b",
+"",
+"1907",
+"1909",
+false
+],
+[
+"use",
+"c",
+"",
+"1910",
+"",
+false
+]
+],
+"chambers": 2
+}
+}

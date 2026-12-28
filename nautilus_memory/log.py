@@ -23,6 +23,7 @@ from typing import Any, Callable, ContextManager
 from spiritwriter.fabric import TraceEmitter, emitter, latest_trace_ref, parse_trace_ref, verify_trace_chain
 from spiritwriter.fabric.emitter import TraceChainError
 
+from nautilus_memory.claims import Claim
 from nautilus_memory.reconcile import Fact, Timeline
 
 logger = logging.getLogger(__name__)
@@ -80,10 +81,14 @@ class Log:
         with open(self.path, "r+b") as f:
             if emitter.fcntl is not None:
                 emitter.fcntl.flock(f.fileno(), emitter.fcntl.LOCK_EX)  # let go of on closing
+            if f.seek(0, os.SEEK_END) == 0:
+                return None
+            f.seek(-1, os.SEEK_END)
+            if f.read(1) == b"\n":
+                return None
+            f.seek(0)
             raw = f.read()
             keep = raw.rfind(b"\n") + 1
-            if keep == len(raw):
-                return None
             aside = self.path.with_suffix(".torn")
             mode = os.fstat(f.fileno()).st_mode & 0o777   # as private as the log itself
             with os.fdopen(os.open(aside, os.O_WRONLY | os.O_CREAT | os.O_APPEND, mode), "ab") as g:
@@ -122,6 +127,13 @@ class Log:
             return False
 
 
+def said(c: Claim, verdict: Any = None) -> dict[str, Any]:
+    """One claim as the log tells it. Many change nothing, and then this is all it says of them."""
+    also = {k: v for k, v in (("given", dict(c.given)), ("same_as", c.same_as), ("ended", c.ended), ("never", c.never)) if v}
+    return {"claim": c.id, "key": c.key, "value": c.value, **also, "at": c.at, "who": c.observer,
+            **({"verdict": verdict.value} if verdict is not None else {})}
+
+
 def changes(before: Timeline | None, after: Timeline) -> list[dict[str, Any]]:
     """What is different, fact by fact. A plain restatement is no change."""
     def named(kind: str, f: Any, **more: Any) -> dict[str, Any]:
@@ -134,16 +146,22 @@ def changes(before: Timeline | None, after: Timeline) -> list[dict[str, Any]]:
         if old is None:
             out.append(named("opened", f, at=f.start))
         elif old.end is not None and f.end is None:
-            out.append(named("reopened", f))
+            out.append(named("reopened", f, since=f.start))
         if f.end is not None and (old is None or old.end != f.end):
-            out.append(named("sealed", f, at=f.end, why=f.closed_by, who=list(f.closed_by_whom),
+            out.append(named("sealed", f, since=f.start, at=f.end, why=f.closed_by, who=list(f.closed_by_whom),
                              **({"replaced_by": f.replaced_by} if f.replaced_by else {})))
         elif f.end is None and f.contested != bool(old and old.end is None and old.contested):
-            out.append(named("disputed" if f.contested else "settled", f))
-    known = set(before.struck) if before else set()
-    struck = [s for s in after.struck if s not in known]
-    out += [named("struck", s, who=list(s.struck_by)) for s in struck]
+            out.append(named("disputed" if f.contested else "settled", f, since=f.start))
+    # Claims about its rivals can still move when a struck fact would have ended. That is not news.
+    def strike(s: Any) -> tuple[Any, ...]:
+        return s.key, s.value, s.given, s.struck_by, s.struck_at
+
+    known = {strike(s) for s in before.struck} if before else set()
+    struck = [s for s in after.struck if strike(s) not in known]
     gone = {(s.key, s.value, s.given) for s in struck}
+    for s in struck:    # "took" is which spells of it left the record, as it may have been true at other times
+        took = sorted(f.start for f in was.values() if (f.key, f.value, f.given) == (s.key, s.value, s.given))
+        out.append(named("struck", s, who=list(s.struck_by), took=took))
     # A late claim can redraw the past, so that something began or ended elsewhere.
     out += [named("redrawn", f, at=f.start) for f in was.values() if (f.key, f.value, f.given) not in gone]
     return out

@@ -296,6 +296,10 @@ def _told(e):
         what = ", ".join(name(f) for f in e["facts"]) or e["entity"]
         yield f"{e['agent_id']} says it {'helped' if e['helped'] else 'did not help'}: {what}" + (
             f" ({e['note']})" if e.get("note") else "")
+    elif e["type"] == "claims_recorded":
+        for c in e["said"]:
+            verb = "says this was never true:" if c.get("never") else "says this ended:" if c.get("ended") else "says"
+            yield f"{c['who']} {verb} {name(c)}. Nothing changed" + (f" ({c['verdict']})" if c.get("verdict") else "")
     for c in e.get("changes", ()):
         more = f", {c['why']}" + (f" by {c['replaced_by']}" if c.get("replaced_by") else "") if c.get("why") else ""
         yield f"{c['what']}  {name(c)}{more}" + (f", says {' and '.join(c['who'])}" if c.get("who") else "")

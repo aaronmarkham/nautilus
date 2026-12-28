@@ -48,6 +48,12 @@
 - `Claim(never=True)` corrects the record. What was never true leaves the layers, and
   what it buried comes back. `Nautilus.struck` and `nautilus struck` list it, and
   `Fact.doubted_by` marks a correction still short of the votes it needs.
+- `nautilus-live`, a program in Go that draws a store in the terminal while it changes, and
+  `examples/live/play.py` to give it something to show.
+- The log has every claim as it arrives (`said`, or a `claims_recorded` event if nothing came of
+  it). Changes say which spell of a fact they are about (`since`), and strikes which ones they
+  took off the record (`took`). A strike is no longer logged again when a later claim moves
+  when the fact would have ended.
 
 ### Changed
 - Needs spiritwriter 0.12.5. Conditions, disputes, denials and sessions use its own

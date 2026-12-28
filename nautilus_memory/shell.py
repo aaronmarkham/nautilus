@@ -30,7 +30,7 @@ from spiritwriter.fabric.network import ShardManifest
 from spiritwriter.fabric.store import ShardStore
 
 from nautilus_memory.claims import Claim, assuming, claims_scope, instant, now, shown, worded
-from nautilus_memory.log import Log, Recall, changes
+from nautilus_memory.log import Log, Recall, changes, said
 from nautilus_memory.reconcile import RULES, Fact, Kind, Struck, Timeline, linked, reconcile
 from nautilus_memory.schema import Schema, text
 from nautilus_memory.share import SCOPE, Carrier, Fetched, collect
@@ -303,10 +303,13 @@ class Nautilus:
         old = self._top(entity)
         timeline, top = self._rebuild(entity)
         changed = changes(before, timeline)
+        heard = [said(c, timeline.verdicts.get(c.id)) for c in new]
         if changed:
             self.log.add("shard_superseded" if old else "shard_created", entity=timeline.entity,
                          **({"old_shard_id": old, "new_shard_id": top} if old else {"shard_id": top}),
-                         changes=changed, claims=sorted({c.id for c in new}))
+                         changes=changed, claims=sorted({c.id for c in new}), said=heard or None)
+        elif heard:
+            self.log.add("claims_recorded", entity=timeline.entity, said=heard)
         return timeline
 
     # ── sharing ──────────────────────────────────────────────────────

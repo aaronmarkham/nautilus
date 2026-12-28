@@ -13,6 +13,10 @@ Layered memory on top of the open-source `spiritwriter` package.
 - `shell.py`: the store, layers, and reads
 - `cli.py`, `demo.py`
 
+`nautilus-live/` is a separate Go program, standard library only, that draws a store's log in
+the terminal. It decides nothing. If the log changes, run `nautilus-live/testdata/make.py`, then
+`go test .` in there.
+
 Rules that must keep holding, each with a test:
 
 - `reconcile` depends only on the set of claims, never their order.

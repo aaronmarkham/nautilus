@@ -64,6 +64,26 @@ The deep dive's data comes from [semantic-ruler](https://github.com/aaronmarkham
 The jobs and links are real, but the walk is a model's reading order, not recorded
 user behaviour.
 
+## Watch it live
+
+![A shell growing in a terminal while agents argue about Everest](docs/live.gif)
+
+`nautilus-live` draws a store in the terminal while it changes. Claims fly in, coloured by who
+made them. The open mouth churns while they disagree. When something stops being true, a
+wall closes behind it and pushes everything older further in.
+
+```bash
+go install github.com/aaronmarkham/nautilus/nautilus-live@latest
+nautilus-live ~/.nautilus            # or nautilus-live --replay, to see it from the start
+```
+
+To have something to watch, run `python examples/live/play.py /tmp/demo` in one terminal and
+`nautilus-live /tmp/demo` in another.
+
+It is one program with no dependencies, for Linux, macOS and Windows. It only reads the log that
+every store keeps, `nautilus-log.jsonl`, so it can't change a memory, and it checks the hash of
+each event as it arrives. Anything else that can read a line of JSON can do the same.
+
 ## How it works
 
 **Claims** are what observers said. They are kept forever and never edited.
