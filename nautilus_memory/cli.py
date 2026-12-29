@@ -11,7 +11,7 @@ from pathlib import Path
 import click
 from spiritwriter.fabric.shard import generate_signing_keypair
 
-from nautilus_memory import Attribute, Claim, Schema, Signer, Nautilus, demo
+from nautilus_memory import Attribute, Claim, Schema, Signer, Nautilus, demo, rules
 from nautilus_memory.ask import SERVER, AskFailed, Library, ask, pick
 from nautilus_memory.claims import shown, worded
 from nautilus_memory.schema import text
@@ -83,6 +83,8 @@ def schema(store, schema):
     shell, raw = Nautilus(store), json.load(schema)
     new = Schema.from_dict(raw)
     shell.migrate(lambda now: new if "signers" in raw else replace(new, signers=now.signers))
+    if both := [k for k in new.attributes if shell.schema.overridden(k)]:
+        click.echo(shown(f"note: {rules.FILE} has the last word on {', '.join(sorted(both))}"), err=True)
 
 
 @main.command()
@@ -154,10 +156,14 @@ def _set_signers(shell, change):
 @click.option("--key", type=click.File(encoding="utf-8"), help="Sign them with this private key.")
 @click.option("--live", is_flag=True, help="Record each line as it comes, so that it can be watched. A line may have a \"quote\".")
 @click.option("--wait", default=0.0, type=click.FloatRange(0), help="With --live, seconds between lines.")
+@click.option("--rules", "rules_file", type=click.Path(path_type=Path, dir_okay=False, exists=True),
+              help="Use this rules file from now on. It is copied into the store as nautilus.yaml.")
 @click.option("--one", is_flag=True, help="With --live, take it that a key the schema doesn't mention has one right value.")
 @click.pass_obj
-def observe(store, claims, key, live, wait, one):
+def observe(store, claims, key, live, wait, rules_file, one):
     """Record claims from a JSONL file, or - for stdin."""
+    if rules_file:
+        _use_rules(store, rules_file)
     if live:
         return _observe_live(Nautilus(store), claims, key.read().strip() if key else None, wait, one)
     batch = [Claim.from_dict(json.loads(line)) for line in claims if line.strip()]
@@ -168,6 +174,50 @@ def observe(store, claims, key, live, wait, one):
         click.echo(f"note: {len(report.unverified)} without a trusted signature, so recorded without a vote")
     for entity, key in report.undeclared:
         click.echo(shown(f"note: {entity} / {key}") + " holds several values and is not in the schema")
+
+
+def _use_rules(store, source):
+    kept = rules.install(source, store)
+    if kept:
+        click.echo(shown(f"note: the rules this store had are in {kept}"), err=True)
+
+
+@main.command("rules")
+@click.option("--init", is_flag=True, help="Write a starter file, with every key in the store, that changes nothing yet.")
+@click.option("--use", type=click.Path(path_type=Path, dir_okay=False, exists=True), help="Copy this file into the store and apply it.")
+@click.pass_obj
+def rules_command(store, init, use):
+    """How facts are judged here: what is in force, and what nautilus.yaml says.
+
+    Put a nautilus.yaml in the store's folder to change quorum, freshness and so
+    on. It applies the next time anything opens the store.
+    """
+    if use:
+        _use_rules(store, use)
+    shell = Nautilus(store)
+    names = {}
+    for e in shell.entities():
+        for c in shell.claims(e):
+            names.setdefault(text(c.key), c.key)
+    keys = [names.get(k, k) for k in sorted({*names, *shell.schema.attributes})]
+    path = Path(store) / rules.FILE
+    if init:
+        try:
+            with open(path, "x", encoding="utf-8", newline="\n") as f:
+                f.write(rules.starter(shell.schema, keys))
+        except FileExistsError:
+            raise click.ClickException(shown(f"{path} is there already")) from None
+        click.echo(shown(f"wrote {path}"))
+        return
+    if keys:
+        click.echo(shown_lines(rules.show(shell.schema, keys)))
+    everything = Attribute(**dict(shell.schema.overrides).get("*", {}))
+    click.echo(f"anything else: holds {everything.holds}, quorum {everything.quorum}")
+    click.echo(shown(f"* from {path}" if path.exists() else f"There is no {path}. To make one: nautilus rules --init"))
+
+
+def shown_lines(said):
+    return "\n".join(map(shown, said.splitlines()))
 
 
 def _observe_live(shell, lines, key, wait, one):
@@ -354,7 +404,7 @@ def _told(e):
     name = lambda f: f"{e['entity']} / {f['key']}: {f['value']}" + (
         f", when {worded(tuple(f['given'].items()))}" if f.get("given") else "")
     if e["type"] == "rules_changed":
-        yield "the rules or the schema changed, and every layer was rebuilt"
+        yield (f"{e['file']} changed" if e.get("file") else "the rules or the schema changed") + ", and every layer was rebuilt"
     elif e["type"] == "claims_fetched":
         yield f"{e['new']} claims fetched" + (f" from {e['publisher']}" if e["publisher"] else "")
     elif e["type"] == "log_mended":

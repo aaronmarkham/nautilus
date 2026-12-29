@@ -1,0 +1,11 @@
+# Rules for examples/live/claims.jsonl. Change one, run the feed again, and watch the difference:
+#
+#   nautilus-live --feed examples/live/claims.jsonl --rules examples/live/rules.yaml
+
+everything:
+  holds: one               # one right value at a time, so two values are a disagreement
+  quorum: 1                # the newest wins. With 2, a second source has to agree first
+
+keys:
+  "ordering":
+    fresh_for: evergreen

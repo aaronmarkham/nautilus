@@ -94,19 +94,41 @@ longer say sinks. A fact whose quote is gone, but which may only be worded diffe
 kept and flagged.
 
 **Your own data.** Put one claim on a line, and watch them come in one at a time. This needs no
-model and no network:
+model and no network, and starts a new store in a temporary folder unless you give it one:
 
 ```bash
-nautilus-live --store /tmp/trial --feed examples/live/claims.jsonl --one
+nautilus-live --feed examples/live/claims.jsonl --rules examples/live/rules.yaml
 ```
 
 ```json
 {"entity": "Queue service", "key": "maximum message size", "value": "1 MB", "at": "2025-08-10", "observer": "release notes", "source": "https://...", "quote": "The maximum message size is now 1 MB.", "given": {"queue type": "standard"}}
 ```
 
-`source`, `quote` and `given` are optional. `--one` says that a key has one right value at a
-time, so that two values are a disagreement. Without it, or a schema, they all stand.
-A program can also pipe its claims to `nautilus observe - --live`.
+`source`, `quote` and `given` are optional. A program can also pipe its claims to
+`nautilus observe - --live`.
+
+**Your own rules.** The rules file says how facts are judged. Change it, run the feed again, and
+watch the difference. With `quorum: 1` the newest wins, so the blog post's 14 days replaces the
+developer guide's 4. With `quorum: 2` both stay, marked as disputed.
+
+```yaml
+everything:
+  holds: one               # one right value at a time, so two values are a disagreement
+  quorum: 2                # how many sources have to agree before a fact is replaced
+
+keys:
+  "*timeout*":             # every key with "timeout" in it
+    fresh_for: 30 days     # how long a sighting counts as support
+  "maximum message size":
+    quorum: 1
+    resistance: 0          # however many sources back the old value
+```
+
+For a store you keep, put the file in its folder as `nautilus.yaml`. It applies the next time
+anything opens the store, and every fact is judged again. It has the last word over a schema set
+in code, and taking a line out brings back what was there before. A mistake in it is an error, and
+none of it is applied. `nautilus rules` shows what is in force, and `nautilus rules --init` writes
+a starter file with every setting explained. Signers and substitutions stay in the schema.
 
 **The picture.** Each thing to know is a lane. The rim is what is true now, and what used to be
 true lies further in along its lane. Claims fly in from the pages on the left, and a lane turns
@@ -452,6 +474,7 @@ backends, such as S3 (`pip install "spiritwriter[s3]"`) or IPFS.
 
 ```bash
 nautilus ask "how do I ...?"       # work it out from AWS documentation
+nautilus rules --init              # a commented nautilus.yaml, to change how facts are judged
 nautilus schema schema.json        # set the schema, rebuild all layers
 nautilus observe claims.jsonl      # one claim per line, add --key to sign them
 nautilus keygen ann.key            # make a signing key

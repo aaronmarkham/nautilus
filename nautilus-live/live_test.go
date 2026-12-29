@@ -402,6 +402,35 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
+func TestAFeedTakesItsRulesAlong(t *testing.T) {
+	dir := t.TempDir()
+	exe, _ := os.Executable()
+	t.Setenv("NAUTILUS_CMD", exe)
+	t.Setenv("STAND_IN", dir)
+	work := &Worker{Store: "s"}
+	if err := work.feed("a b.jsonl", "my rules.yaml", .5, true); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 200; i++ {
+		if _, done := work.poll(); done {
+			got, _ := os.ReadFile(filepath.Join(dir, "args"))
+			if !strings.HasSuffix(string(got), "--store|s|observe|--live|--wait|0.5|--one|--rules|my rules.yaml|--|a b.jsonl") {
+				t.Errorf("%s", got)
+			}
+			return
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	t.Fatal("it never ended")
+}
+
+func TestOnlyARulesFileIsNewsAboutTheRules(t *testing.T) {
+	events, _ := (&Tail{}).take([]byte(`{"type":"rules_changed","file":"nautilus.yaml"}` + "\n" + `{"type":"rules_changed"}` + "\n"))
+	if a, b := tell(events[0]), tell(events[1]); len(a) != 1 || !strings.Contains(a[0].Text, "nautilus.yaml") || len(b) != 0 {
+		t.Fatal(a, b)
+	}
+}
+
 func TestOnlyWebPagesAreOpened(t *testing.T) {
 	for _, url := range []string{"", "file:///etc/passwd", "http://x", "javascript:x", "https://x/\" & calc", "https://x|y"} {
 		if browse(url) {

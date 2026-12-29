@@ -32,7 +32,8 @@ from spiritwriter.fabric.store import ShardStore
 from nautilus_memory.claims import Claim, assuming, claims_scope, instant, now, shown, worded
 from nautilus_memory.log import Log, Recall, changes, said
 from nautilus_memory.reconcile import RULES, Fact, Kind, Struck, Timeline, linked, reconcile
-from nautilus_memory.schema import Schema, text
+from nautilus_memory import rules
+from nautilus_memory.schema import Overrides, Schema, text
 from nautilus_memory.share import SCOPE, Carrier, Fetched, collect
 from nautilus_memory.wording import Similar, likeness, similar
 from nautilus_memory.trust import REMEMBERS, Credibility, credibility
@@ -192,12 +193,23 @@ class Nautilus:
             with self.store._index_lock():
                 if self._open(schema) != RULES:
                     self.migrate(self.schema)
+        if self._rules_file() != self.schema.overrides:
+            with self.store._index_lock():
+                self._reload_schema()
+                if self._rules_file() != self.schema.overrides:  # nobody applied it while we waited
+                    self.migrate(lambda now: now)
+
+    def _rules_file(self) -> Overrides:
+        """What ``nautilus.yaml`` says now, if there is one."""
+        path = self.root / rules.FILE
+        return rules.load(path) if path.exists() else ()
 
     def _open(self, wanted: Schema | None) -> Any:
         """Read the store's schema, and return the rules its layers were built by."""
         raw = json.loads(self._schema_path.read_text("utf-8"))
         self.schema = Schema.from_dict(raw)
-        if wanted is not None and wanted.to_dict() != self.schema.to_dict():
+        # A rules file is there to change what the program says, so it is no mismatch.
+        if wanted is not None and replace(wanted, overrides=()).to_dict() != replace(self.schema, overrides=()).to_dict():
             raise SchemaMismatch(
                 f"{self.root} was built with a different schema; open it without "
                 "one and call migrate(new_schema) to rebuild its layers")
@@ -408,7 +420,7 @@ class Nautilus:
                 self.schema = saved
                 raise SchemaMismatch(f"somebody else changed the schema of {self.root} just now; "
                                      "look at it again, or pass a function that changes only what you mean to")
-            self._adopt(saved, schema)
+            self._adopt(saved, replace(schema, overrides=self._rules_file()))
 
     def _adopt(self, old: Schema, schema: Schema) -> None:
         self.schema = schema
@@ -429,7 +441,8 @@ class Nautilus:
                 except Exception as e:
                     logger.warning("%s was left half way through a change of schema, so make that change again: %s", entity, e)
             raise
-        self.log.add("rules_changed", rules=RULES, schema=self.schema.to_dict())
+        self.log.add("rules_changed", rules=RULES, schema=self.schema.to_dict(),
+                     file=rules.FILE if old.overrides != schema.overrides else None)
 
     def _move(self, entity: str, old: Schema) -> None:
         """Rebuild one place under a new schema, and log what that changed there."""

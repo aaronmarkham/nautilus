@@ -151,6 +151,13 @@ same day are a dispute, and a page that says something new later replaces what i
 dispute the page speaks again, in the same voice: it takes back the bare statement and makes the
 one with its condition. That is no vote, only a page being read properly.
 
+**A rules file lies on top of the schema.** `nautilus.yaml` holds only what someone wants different.
+The schema keeps what code and `nautilus ask` declared, and the file's settings are laid over it
+when a key is looked up. So nothing declared is lost, nobody has to merge anything, and taking a
+line out undoes it. The file wins, or it couldn't change what a program says. The store remembers
+which settings its layers were built by, so an open store and the file can't quietly disagree. It
+can't say whose signatures count: that should not hang on a file that is easy to edit.
+
 **A session is the voice, not the agent.** An agent has one memory per session, so what it says
 ten times in one is one observation, and what it finds again in a fresh one is a second. The
 claim points at the session's trace, and the trace's run id is who gets counted. Sub-agents

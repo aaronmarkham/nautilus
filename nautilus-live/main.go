@@ -22,7 +22,7 @@ const usage = `nautilus-live: ask something, and watch the answer being worked o
 
     nautilus-live "how do I run a Lambda function every weekday at 9am?"
     nautilus-live                    look around in what was found before, and ask more
-    nautilus-live --feed facts.jsonl --one     your own claims, one at a time
+    nautilus-live --feed facts.jsonl --rules rules.yaml     your own claims, one at a time
     nautilus-live --demo             a story that comes with it
 
 It searches AWS documentation, reads the pages, and keeps the facts in a Nautilus store.
@@ -46,6 +46,7 @@ func main() {
 	pages := flag.Int("pages", 6, "how many pages to read for a question")
 	feed := flag.String("feed", "", "record claims from this JSONL file, one at a time, and watch")
 	wait := flag.Float64("wait", .4, "with -feed, seconds between claims")
+	rules := flag.String("rules", "", "with -feed, a YAML file that says how facts are judged")
 	one := flag.Bool("one", false, "with -feed, take it that a key the schema doesn't mention has one right value")
 	demo := flag.Bool("demo", false, "play the story of Everest and an S3 link")
 	replay := flag.Bool("replay", false, "play the store's log from the start")
@@ -58,8 +59,19 @@ func main() {
 	if st, err := os.Stat(question); question != "" && err == nil && (st.IsDir() || strings.HasSuffix(question, ".jsonl")) {
 		*store, question = question, "" // it was a store
 	}
+	if *rules != "" && *feed == "" {
+		fail(errors.New("-rules goes with -feed. For a store you have, put the file in it as nautilus.yaml"))
+	}
 	if *store == "" {
 		*store = os.Getenv("NAUTILUS_STORE")
+	}
+	trial := ""
+	if *store == "" && *feed != "" { // a trial starts from nothing, and stays out of your own memory
+		dir, err := os.MkdirTemp("", "nautilus-")
+		if err != nil {
+			fail(err)
+		}
+		*store, trial = dir, dir
 	}
 	if *store == "" {
 		home, _ := os.UserHomeDir()
@@ -120,7 +132,7 @@ func main() {
 	}
 	work := &Worker{Store: filepath.Dir(path), Pages: *pages}
 	if *feed != "" {
-		if err := work.feed(*feed, *wait, *one); err != nil {
+		if err := work.feed(*feed, *rules, *wait, *one); err != nil {
 			fail(err)
 		}
 		v.Running = true
@@ -131,6 +143,9 @@ func main() {
 	}
 	if err := run(v, tail, work, *colour); err != nil {
 		fail(err)
+	}
+	if trial != "" {
+		fmt.Printf("To look at this again: nautilus-live --store \"%s\"\n", filepath.ToSlash(trial))
 	}
 }
 
