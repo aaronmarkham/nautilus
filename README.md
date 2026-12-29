@@ -82,13 +82,16 @@ it found before. `nautilus ask "..."` does the same work without the app, and pr
 2. A model takes the facts out of each page. **A fact needs a quote, and the quote has to be on
    the page**, or it is refused. The facts go into the store as ordinary claims.
 3. Where pages disagree, those passages are read again to find what each one depends on. That
-   needs a quote too. If the passages don't settle it, it stays a dispute.
+   needs a quote too. If the passages don't settle it, it stays a dispute. The model may also
+   say that two values are one in other words. That is its judgement, so it is only taken if no
+   number and no "not" differs.
 4. The answer is written from the facts that came through, and every line cites them. Anything
    worked out, such as a filled-in command, says so.
 
 Everything is explorable afterwards: open a fact to see who said it, the exact words, and what
 became of it. Ask the same question in a few months, and the pages are read again. What they no
-longer say sinks.
+longer say sinks. A fact whose quote is gone, but which may only be worded differently now, is
+kept and flagged.
 
 **Your own data.** Put one claim on a line, and watch them come in one at a time. This needs no
 model and no network:

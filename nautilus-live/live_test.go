@@ -478,3 +478,61 @@ func TestAQuestionThatFailedIsNotLeftInTheWay(t *testing.T) {
 		t.Error("it is still in the header")
 	}
 }
+
+func TestTheSameSubjectInAnotherCaseIsOnePlace(t *testing.T) {
+	events, _ := (&Tail{}).take([]byte(asked + "\n" + strings.ReplaceAll(asked[1:], `"Weekday job"`, `"weekday  JOB"`) + "\n"))
+	v := newView("x")
+	for i, e := range events {
+		v.take(e, float64(i), true)
+	}
+	if len(v.World.Order) != 1 || strings.Contains(screen(v, 120, 36), "no longer on record") {
+		t.Fatal(v.World.Order)
+	}
+}
+
+func TestAnEventThatDoesNotFitStillCounts(t *testing.T) {
+	events, bad := (&Tail{}).take([]byte(`{"type":"claims_fetched","new":1,"missing":2,"refused":3,"entity":"","hash":"x","prev_event_hash":null}` + "\n"))
+	if bad != 0 || len(events) != 1 || events[0].New != 1 {
+		t.Fatal(events, bad)
+	}
+	if lines := tell(events[0]); len(lines) != 1 || !strings.Contains(lines[0].Text, "another store") {
+		t.Fatal(lines)
+	}
+	if _, bad := (&Tail{}).take([]byte("{nonsense\n")); bad != 1 {
+		t.Fatal("nonsense was taken for an event")
+	}
+}
+
+func TestAQuestionNobodyIsWorkingOnIsNotShownAsRunning(t *testing.T) {
+	cut := strings.Join(strings.Split(asked, "\n")[:8], "\n") + "\n" // up to page_read
+	events, _ := (&Tail{}).take([]byte(cut))
+	v := newView("x")
+	v.Queue, v.over = events, true
+	for now := 1.0; now < 9; now += .1 {
+		v.step(now)
+	}
+	if s := screen(v, 120, 36); strings.Contains(s, "1 of 2 done") || v.place().Failed == "" {
+		t.Fatal(s)
+	}
+	if !quiet(Event{TS: "2020-01-01T00:00:00Z"}) || quiet(Event{TS: time.Now().UTC().Format(time.RFC3339Nano)}) {
+		t.Fatal("it can't tell an old log from one in use")
+	}
+	more, _ := (&Tail{}).take([]byte(asked + "\n")) // it is asked again, and works
+	for _, e := range more {
+		v.take(e, 20, true)
+	}
+	if v.place().Failed != "" || !strings.Contains(screen(v, 120, 36), "It runs in UTC.") {
+		t.Fatal("it still says that it was stopped")
+	}
+}
+
+func TestAFactFromAnEarlierReadingSaysSo(t *testing.T) {
+	events, _ := (&Tail{}).take([]byte(strings.Replace(asked, `"facts":[{"key"`, `"facts":[{"unconfirmed":true,"key"`, 1) + "\n"))
+	v := newView("x")
+	for _, e := range events {
+		v.take(e, 1, true)
+	}
+	if !strings.Contains(screen(v, 120, 36), "from an earlier reading") {
+		t.Fatal(screen(v, 120, 36))
+	}
+}

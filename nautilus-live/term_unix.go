@@ -44,3 +44,10 @@ func interrupted() <-chan os.Signal {
 	signal.Notify(c, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	return c
 }
+
+// apart puts a program in a group of its own, with whatever it starts, so that all of it can be stopped.
+func apart(c *exec.Cmd) { c.SysProcAttr = &syscall.SysProcAttr{Setpgid: true} }
+
+func interrupt(c *exec.Cmd) { syscall.Kill(-c.Process.Pid, syscall.SIGINT) }
+
+func end(c *exec.Cmd) { syscall.Kill(-c.Process.Pid, syscall.SIGKILL) }

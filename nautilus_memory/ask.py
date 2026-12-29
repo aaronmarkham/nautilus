@@ -13,7 +13,6 @@ gets no tools, since pages are other people's text and could hold instructions.
 
 from __future__ import annotations
 
-import asyncio
 import hashlib
 import json
 import re
@@ -35,6 +34,7 @@ from nautilus_memory.claims import Claim
 from nautilus_memory.reconcile import Fact, reconcile
 from nautilus_memory.schema import Attribute, text
 from nautilus_memory.shell import Nautilus
+from nautilus_memory.wording import doubts
 
 SERVER = "https://knowledge-mcp.global.api.aws"
 PAGE = 40_000       # characters of a page the model gets to see
@@ -109,7 +109,12 @@ class Library:
 
 def _run(argv: list[str], prompt: str) -> subprocess.CompletedProcess[str]:
     with tempfile.TemporaryDirectory() as empty:    # so that no project's files are in reach
-        return subprocess.run(argv, input=prompt, capture_output=True, text=True, encoding="utf-8", timeout=600, cwd=empty)
+        try:
+            return subprocess.run(argv, input=prompt, capture_output=True, text=True, encoding="utf-8", timeout=600, cwd=empty)
+        except subprocess.TimeoutExpired:
+            raise AskFailed(f"{Path(argv[0]).stem} took more than 10 minutes over one reply") from None
+        except OSError as e:
+            raise AskFailed(f"{argv[0]} couldn't be started: {e}") from e
 
 
 def command(line: str | list[str]) -> Model:
@@ -149,9 +154,32 @@ def pick(line: str | None, model: str) -> Model:
         return command(line)
     if shutil.which("claude"):
         return claude(model)
-    from spiritwriter.llm import AnthropicProvider
-    provider = AnthropicProvider()      # a key from its keychain, or ANTHROPIC_API_KEY
-    return lambda prompt: asyncio.run(provider.query(prompt))
+    return api(model)
+
+
+ALIASES = {"sonnet": "claude-sonnet-5-6", "opus": "claude-opus-5-6", "haiku": "claude-haiku-5-5"}
+
+
+def api(model: str) -> Model:
+    """The Anthropic API, with a key from spiritwriter's keychain or ANTHROPIC_API_KEY.
+
+    Not through spiritwriter's provider: that prefers an agent, and an agent has tools.
+    """
+    import anthropic
+    from spiritwriter.secrets import get_api_key
+    key = get_api_key("ANTHROPIC_API_KEY")
+    if not key:
+        raise AskFailed("there is nothing to read with. Install Claude Code, or set ANTHROPIC_API_KEY")
+    client = anthropic.Anthropic(api_key=key)
+
+    def ask(prompt: str) -> str:
+        try:
+            out = client.messages.create(model=ALIASES.get(model, model), max_tokens=16_000,
+                                         messages=[{"role": "user", "content": prompt}])
+        except anthropic.AnthropicError as e:
+            raise AskFailed(f"the Anthropic API said: {str(e)[:300]}") from e
+        return "".join(b.text for b in out.content if b.type == "text")
+    return ask
 
 
 def reply(model: Model, prompt: str) -> dict[str, Any]:
@@ -256,6 +284,7 @@ Reply with a JSON object only:
 - The one exception: if the question needs something worked out from them, such as a command or an expression
   filled in for this case, give it as a line of its own with "worked_out": true, still citing what it is built from.
 - Keep conditions: say in which case each thing holds. If a fact is marked DISPUTED, say that pages disagree.
+  If it is marked NOT FOUND THIS TIME, it is from an earlier reading: say that it may be out of date.
 - Plain words."""
 
 
@@ -265,6 +294,31 @@ def plain(s: str) -> str:
     """For finding a quote: formatting and spacing don't count, but every letter and digit does."""
     s = re.sub(r"!?\[([^\]]*)\]\([^)\s]*\)", r"\1", s).translate({0x2019: "'", 0x2018: "'", 0x201C: '"', 0x201D: '"', 0xA0: " "})
     return re.sub(r"\s+", " ", re.sub(r"[][*_`\\]", "", s)).strip().casefold()
+
+
+def on_page(quote: str, page: str) -> bool:
+    """Whether the page says it, and not only as part of a longer word or number. Both have been through ``plain``."""
+    return len(quote) >= 8 and _in(quote, page)
+
+
+def _in(quote: str, page: str) -> bool:
+    if not quote:
+        return False
+    before = r"(?<!\w)(?<!\d[.,])" if quote[0].isdigit() else r"(?<!\w)" if quote[0].isalpha() else ""
+    after = r"(?!\w)(?![.,]\d)" if quote[-1].isdigit() else r"(?!\w)" if quote[-1].isalpha() else ""
+    return re.search(before + re.escape(quote) + after, page) is not None
+
+
+_SPANS = {"second": 1, "sec": 1, "minute": 60, "min": 60, "hour": 3600, "hr": 3600, "day": 86400, "week": 604800}
+
+
+def same_amounts(a: str, b: str) -> bool:
+    """Whether two values could be one in other words. Not if a number, a "not" or a piece of code differs,
+    except that 60 seconds is 1 minute."""
+    def seconds(s: str) -> str:
+        return re.sub(r"(\d+(?:\.\d+)?)[ -]?(second|sec|minute|min|hour|hr|day|week)s?\b",
+                      lambda m: f"{float(m[1]) * _SPANS[m[2]]:g} seconds", s.casefold().replace(",", ""))
+    return not doubts(seconds(a), seconds(b))
 
 
 def sections(page: str) -> list[str]:
@@ -340,6 +394,7 @@ class _Run:
     today: str
     entity: str = ""
     quotes: dict[tuple, tuple[Page, str]] = field(default_factory=dict)   # (observer, key, value, given) -> where
+    doubtful: set[tuple] = field(default_factory=set)   # facts from before that no page showed this time
 
     def log(self, kind: str, **fields: Any) -> None:
         self.shell.log.add(kind, by="nautilus-ask", entity=self.entity, **fields)
@@ -356,7 +411,7 @@ def ask(shell: Nautilus, question: str, model: Model, library: Any = None, pages
     run.entity = _before(shell, question) or question[:80]
     run.log("ask_started", question=question)
     try:
-        run.library = library or Library()
+        run.library = library() if callable(library) else library or Library()
         answer = _work(run, pages)
     except BaseException as e:
         run.log("ask_failed", why=str(e)[:300] or type(e).__name__)
@@ -375,6 +430,25 @@ def _before(shell: Nautilus, question: str) -> str | None:
     return None
 
 
+def _on_record(shell: Nautilus, name: str) -> str:
+    """The name as it was first written, if there is something under it already."""
+    return shell.claims(name)[0].entity if text(name) in shell.entities() else name
+
+
+def _own(run: _Run, key: str) -> str:
+    """A name for a key that is safe to declare.
+
+    A schema holds for the whole store. If someone else already uses this key and never said how many
+    values it has, declaring it could bury what they know, so ours gets a name of its own.
+    """
+    if text(key) in {text(k) for k in run.shell.schema.attributes}:
+        return key
+    for e in run.shell.entities():
+        if e != text(run.entity) and any(text(c.key) == text(key) for c in run.shell.claims(e)):
+            return f"{key} ({run.entity})"
+    return key
+
+
 def _strings(found: Any, most: int, length: int = 200) -> list[str]:
     return [" ".join(s.split())[:length] for s in found if isinstance(s, str) and s.strip()][:most] if isinstance(found, list) else []
 
@@ -383,13 +457,15 @@ def _work(run: _Run, pages: int) -> Answer:
     known = run.entity if _before(run.shell, run.question) else None
     run.tell("Planning")
     plan = reply(run.model, PLAN.format(question=run.question))
-    name = known or " ".join(str(plan.get("title") or run.question).split())[:60]
+    name = known or _on_record(run.shell, " ".join(str(plan.get("title") or run.question).split())[:60])
     keys: dict[str, bool] = {}
     if known:       # keep to the names used before, or nothing would line up
         keys = {c.key: run.shell.schema.attribute(c.key).holds == "one" for c in run.shell.claims(known)}
+    run.entity, was = name, run.entity
     for k in plan.get("keys") if isinstance(plan.get("keys"), list) else []:
         if isinstance(k, dict) and str(k.get("key") or "").strip() and len(keys) < 16:
-            keys.setdefault(" ".join(str(k["key"]).split())[:80], bool(k.get("one", True)))
+            keys.setdefault(_own(run, " ".join(str(k["key"]).split())[:80]), bool(k.get("one", True)))
+    run.entity = was
     searches = _strings(plan.get("searches"), 4) or [run.question]
     if name != run.entity:
         run.log("ask_named", name=name)
@@ -408,7 +484,9 @@ def _work(run: _Run, pages: int) -> Answer:
     if known:       # what was read last time is read again, or a change there would go unnoticed
         for c in run.shell.claims(known):
             if c.source and c.source.startswith("https://"):
-                found.setdefault(c.source, {"title": c.observer, "score": 0, "context": ""})["score"] += 100
+                page = found.setdefault(c.source, {"title": c.observer, "score": 0, "context": ""})
+                page["title"] = c.observer      # the same voice as before
+                page["score"] += 100
     if not found:
         raise AskFailed("no pages were found")
     ranked = sorted(found.items(), key=lambda kv: -kv[1]["score"])
@@ -424,7 +502,10 @@ def _work(run: _Run, pages: int) -> Answer:
         return reply(run.model, READ.format(question=run.question, keys=names, title=p.title, url=p.url,
                                             page=fitted(p.text, wanted)))
 
-    with ThreadPoolExecutor(4) as pool:
+    before = run.shell.claims(known) if known else []
+    studied: dict[str, Page] = {}
+    pool = ThreadPoolExecutor(4)
+    try:
         reading = {}
         for p in shelf:
             try:
@@ -444,11 +525,15 @@ def _work(run: _Run, pages: int) -> Answer:
         for done in as_completed(reading):
             try:
                 _take(run, reading[done], done.result())
+                studied[reading[done].url] = reading[done]
             except AskFailed as e:
                 failed = e
                 run.log("page_failed", url=reading[done].url, title=reading[done].title, why=str(e)[:200])
         if failed and not run.quotes:
             raise failed
+    finally:
+        pool.shutdown(cancel_futures=True)      # or stopping would wait for pages nobody started on
+    _reread(run, before, studied)
     _settle(run)
     return _answer(run, shelf)
 
@@ -464,7 +549,7 @@ def _chosen(run: _Run, ranked: list[tuple[str, dict[str, Any]]], most: int, keys
     run.tell(f"Choosing from {len(ranked)} pages")
     out = reply(run.model, CHOOSE.format(question=run.question, keys="; ".join(keys), most=most, found="\n\n".join(
         f"[{i}] {v['title']}\n{url}\n{' '.join(v['context'].split())[:400]}" for i, (url, v) in enumerate(ranked, 1))))
-    picked = [i for i in out.get("read") or [] if type(i) is int and 0 < i <= len(ranked)]
+    picked = [i for i in (out.get("read") if isinstance(out.get("read"), list) else []) if type(i) is int and 0 < i <= len(ranked)]
     return [ranked[i - 1] for i in dict.fromkeys(picked)][:most] or ranked[:most]
 
 
@@ -513,10 +598,10 @@ def _take(run: _Run, page: Page, found: dict[str, Any]) -> None:
         key, value, quote = (" ".join(str(f.get(k) or "").split()) for k in ("key", "value", "quote"))
         if not key or not value:
             continue
-        if len(plain(quote)) < 8 or plain(quote) not in body:
+        if not on_page(plain(quote), body):
             refused.append({"key": key[:80], "value": value[:200], "quote": quote[:300]})
             continue
-        quoted.append((Claim(run.entity, key[:80], value[:300], run.today, page.title, source=page.url,
+        quoted.append((Claim(run.entity, _own(run, key[:80]), value[:300], run.today, page.title, source=page.url,
                              given=_given(f.get("given"))).stamped(), quote[:400]))
     _declare(run.shell, {c.key: False for c, _ in quoted})    # nobody said there is only one
     run.log("facts_quoted", url=page.url, title=page.title, refused=refused or None,
@@ -525,6 +610,45 @@ def _take(run: _Run, page: Page, found: dict[str, Any]) -> None:
     for c, q in quoted:
         run.quotes[_spot(c)] = (page, q)
         run.shell.observe(c)
+
+
+def _reread(run: _Run, before: list[Claim], studied: dict[str, Page]) -> None:
+    """See whether the pages still say what they said the last time.
+
+    If the quote is gone and so is the value, the page has stopped saying it, and that is what gets
+    recorded. If the quote is gone but the value might still be there in other words, or the page
+    couldn't be read, the fact stays and the answer says that it wasn't found this time.
+    """
+    was = {q["claim"]: q["quote"] for e in run.shell.log.events() if e["type"] == "facts_quoted"
+           and text(e["entity"]) == text(run.entity) for q in e["quotes"]}
+    schema = run.shell.schema
+
+    def spot(key: str, value: str, given: Any) -> tuple:
+        return text(key), schema.canonical(key, value), given
+
+    now = {(who, *spot(key, value, given)) for who, key, value, given in run.quotes}
+    replaced = {(who, key, given) for who, key, _, given in now if schema.attribute(key).holds == "one"}
+    found = {s[1:] for s in now}
+    gone: dict[tuple, Claim] = {}
+    for c in before:
+        s = spot(c.key, c.value, c.given)
+        if c.never or c.ended or c.id not in was or (text(c.observer), *s) in now:
+            continue
+        page = studied.get(c.source or "")
+        body = plain(page.text) if page else ""
+        if page and on_page(plain(was[c.id]), body):
+            found.add(s)
+        elif page and (text(c.observer), text(c.key), c.given) not in replaced and not _in(plain(c.value), body):
+            gone[(text(c.observer), *s)] = c
+        else:
+            run.doubtful.add(s)
+    for f in _facts(run):   # only what is still on record can stop being true
+        for (who, *s), c in gone.items():
+            if (text(f.key), f.canonical, f.given) == tuple(s) and who in map(text, f.observers):
+                run.tell(f"{c.observer} no longer says {c.key}: {c.value}")
+                run.shell.observe(replace(c, at=run.today, ended=True, same_as=None, observed_at=None))
+                run.doubtful.add(tuple(s))      # if others keep it on record
+    run.doubtful -= found
 
 
 def _facts(run: _Run) -> list[Fact]:
@@ -558,9 +682,9 @@ def _settle(run: _Run) -> None:
             continue
         c, page, quote = said[r["id"]]
         other, given, because = said.get(r.get("same_as")), _given(r.get("given")), " ".join(str(r.get("because") or "").split())
-        if other and other[0].key == c.key and other[0].value != c.value:
+        if other and other[0].key == c.key and other[0].value != c.value and same_amounts(c.value, other[0].value):
             run.shell.observe(replace(c, value=other[0].value, same_as=c.value, given=(), observed_at=None))
-        elif given and len(plain(because)) >= 8 and plain(because) in plain(page.text):
+        elif given and on_page(plain(because), plain(page.text)):
             new = Claim(run.entity, c.key, c.value, run.today, c.observer, source=c.source, given={**dict(c.given), **given}).stamped()
             if new.given == c.given:
                 continue
@@ -570,6 +694,10 @@ def _settle(run: _Run) -> None:
             run.shell.observe([replace(c, never=True, observed_at=None), new])
 
 
+def _doubted(run: _Run, f: Fact) -> bool:
+    return (text(f.key), f.canonical, f.given) in run.doubtful
+
+
 def _answer(run: _Run, shelf: list[Page]) -> Answer:
     facts = _facts(run)
     if not facts:
@@ -577,13 +705,15 @@ def _answer(run: _Run, shelf: list[Page]) -> Answer:
     run.tell("Writing the answer")
     listed = "\n".join(
         f"[{i}] {f.key}: {f.value}" + (f" (when {', '.join(f'{k}: {v}' for k, v in f.given)})" if f.given else "")
-        + (" DISPUTED" if f.contested else "") + f" (says {'; '.join(f.observers)})" for i, f in enumerate(facts, 1))
+        + (" DISPUTED" if f.contested else "")
+        + (" NOT FOUND THIS TIME" if _doubted(run, f) else "") + f" (says {'; '.join(f.observers)})" for i, f in enumerate(facts, 1))
     out = reply(run.model, ANSWER.format(question=run.question, facts=listed))
     lines, used = [], {}
     for part in ("answer", "steps"):
         n = 0
         for s in out.get(part) if isinstance(out.get(part), list) else []:
-            cites = [i for i in s.get("facts") or [] if type(i) is int and 0 < i <= len(facts)] if isinstance(s, dict) else []
+            cites = [i for i in s["facts"] if type(i) is int and 0 < i <= len(facts)] if (
+                isinstance(s, dict) and isinstance(s.get("facts"), list)) else []
             if not cites or not str(s.get("text") or "").strip():
                 continue        # nothing behind it
             n += 1
@@ -597,7 +727,8 @@ def _answer(run: _Run, shelf: list[Page]) -> Answer:
     order = sorted(used, key=used.__getitem__)
     run.log("ask_answered", question=run.question, lines=lines, missing=missing,
             facts=[{"key": facts[i - 1].key, "value": facts[i - 1].value,
-                    **({"given": dict(facts[i - 1].given)} if facts[i - 1].given else {})} for i in order])
+                    **({"given": dict(facts[i - 1].given)} if facts[i - 1].given else {}),
+                    **({"unconfirmed": True} if _doubted(run, facts[i - 1]) else {})} for i in order])
     step, told = 0, []
     for line in lines:
         step += line["part"] == "steps"

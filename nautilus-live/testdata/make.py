@@ -16,6 +16,7 @@ from typing import Any
 
 from nautilus_memory import Attribute, Claim, Nautilus, Schema
 from nautilus_memory.reconcile import reconcile
+from nautilus_memory.share import Folder
 
 HERE = Path(__file__).resolve().parent
 NOW = "2026-01-01"    # the same log each time, but for its hashes and the time
@@ -48,6 +49,10 @@ def make(folder: Path, histories: int = 24, seed: int = 7) -> dict[str, Any]:
                 shell.observe(Claim(f"place {n}", key, rng.choice("abc"), str(rng.randint(1900, 1912)), rng.choice(["ann", "bob", "cat"]),
                                     given={"season": "winter"} if rng.random() < .15 else {},
                                     never=how < .12, ended=.12 <= how < .25, observed_at=NOW))
+        # Another store's claims, some of them held back.
+        other, shared = Nautilus(Path(tmp) / "other"), Folder(Path(tmp) / "shared")
+        other.observe([Claim("place 2", "has", "mill", "1900", "dan", observed_at=NOW)])
+        shell.fetch(shared, other.share(shared), unsigned=True)
         shell.recall("place 1", by="reader")
         folder.mkdir(parents=True, exist_ok=True)
         (folder / "nautilus-log.jsonl").write_bytes((Path(tmp) / "nautilus-log.jsonl").read_bytes())

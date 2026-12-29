@@ -4,7 +4,9 @@ package main
 
 import (
 	"os"
+	"os/exec"
 	"os/signal"
+	"strconv"
 	"syscall"
 	"unsafe"
 )
@@ -59,4 +61,17 @@ func interrupted() <-chan os.Signal {
 	c := make(chan os.Signal, 1)
 	signal.Notify(c, os.Interrupt)
 	return c
+}
+
+func apart(c *exec.Cmd) {}
+
+// There is no polite way that reaches a program without a console of its own. The app says that the
+// question was stopped the next time it starts.
+func interrupt(c *exec.Cmd) { end(c) }
+
+// end stops a program and whatever it started.
+func end(c *exec.Cmd) {
+	if exec.Command("taskkill", "/T", "/F", "/PID", strconv.Itoa(c.Process.Pid)).Run() != nil {
+		c.Process.Kill()
+	}
 }

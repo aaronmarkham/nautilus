@@ -37,6 +37,7 @@ type View struct {
 	Typing  bool   // a question
 	Text    []rune // so far
 	Running bool   // a question is being worked on by us
+	over    bool   // it has ended, and what it logged is still coming in
 }
 
 var tabs = []string{"Answer", "Facts", "Pages"}
@@ -72,7 +73,7 @@ func (v *View) take(e Event, now float64, shown bool) {
 	if !shown {
 		was = -99
 	}
-	name := clean(e.Entity)
+	name := v.World.named(e.Entity)
 	v.World.apply(e, was)
 	if e.Type == "page_read" {
 		v.World.agent(clean(e.Title)) // so that it has its colour before it says anything
@@ -87,9 +88,9 @@ func (v *View) take(e Event, now float64, shown bool) {
 	}
 	if e.Type == "ask_named" {
 		if v.Focus == name {
-			v.Focus = clean(e.Name)
+			v.Focus = v.World.named(e.Name)
 		}
-		name = clean(e.Name)
+		name = v.World.named(e.Name)
 	}
 	if e.Type == "ask_started" && shown {
 		v.back()
@@ -163,6 +164,12 @@ func (v *View) step(now float64) {
 			pace *= .5
 		}
 		v.next = math.Max(v.next, now-.25) + pace
+	}
+	if v.over && len(v.Queue) == 0 {
+		v.over = false
+		if p := v.place(); p != nil {
+			p.halted() // if it was cut off
+		}
 	}
 }
 
@@ -409,6 +416,10 @@ func (v *View) answerRows(p *Place, w int) (out []Row) {
 			col = red
 		} else if f.Disputed {
 			text += " (pages disagree)"
+		}
+		if s.Unconfirmed {
+			text += " (from an earlier reading, not found this time)"
+			col = amber
 		}
 		r.lines = para(fmt.Sprintf("[%d] ", i+1), live, text, col, false, w)
 		out = append(out, r)

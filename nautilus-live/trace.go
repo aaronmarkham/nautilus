@@ -63,16 +63,17 @@ type AnswerRow struct {
 }
 
 type Said struct {
-	Claim   string            `json:"claim"`
-	SameAs  string            `json:"same_as"`
-	Key     string            `json:"key"`
-	Value   string            `json:"value"`
-	Given   map[string]string `json:"given"`
-	At      string            `json:"at"`
-	Who     string            `json:"who"`
-	Never   bool              `json:"never"`
-	Ended   bool              `json:"ended"`
-	Verdict string            `json:"verdict"`
+	Claim       string            `json:"claim"`
+	SameAs      string            `json:"same_as"`
+	Key         string            `json:"key"`
+	Value       string            `json:"value"`
+	Given       map[string]string `json:"given"`
+	At          string            `json:"at"`
+	Who         string            `json:"who"`
+	Never       bool              `json:"never"`
+	Ended       bool              `json:"ended"`
+	Verdict     string            `json:"verdict"`
+	Unconfirmed bool              `json:"unconfirmed"`
 }
 
 type Change struct {
@@ -90,7 +91,10 @@ type Change struct {
 
 func parse(line []byte) (Event, error) {
 	var e Event
-	if err := json.Unmarshal(line, &e); err != nil {
+	// Events have fields of the same name that hold different things. One that doesn't fit is left
+	// empty: the event still counts, and its hash is checked from Raw, which has everything.
+	var misfit *json.UnmarshalTypeError
+	if err := json.Unmarshal(line, &e); err != nil && !errors.As(err, &misfit) {
 		return e, err
 	}
 	d := json.NewDecoder(bytes.NewReader(line))

@@ -99,6 +99,11 @@ func main() {
 		for _, e := range past {
 			v.take(e, 0, false)
 		}
+		if len(past) > 0 && quiet(past[len(past)-1]) {
+			for _, p := range v.World.Places {
+				p.halted()
+			}
+		}
 	}
 	if *frame != "" {
 		var w, h int
@@ -127,6 +132,12 @@ func main() {
 	if err := run(v, tail, work, *colour); err != nil {
 		fail(err)
 	}
+}
+
+// quiet is whether a log has had nothing new for longer than any step of a question takes.
+func quiet(last Event) bool {
+	at, err := time.Parse(time.RFC3339, last.TS)
+	return err != nil || time.Since(at) > 11*time.Minute
 }
 
 func fail(err error) {
@@ -204,7 +215,9 @@ func run(v *View, tail *Tail, work *Worker, colour int) error {
 				checked = time.Now()
 			}
 			if said, done := work.poll(); done {
-				v.Running = false
+				v.Running, v.over = false, true
+				last, _, _ := tail.read() // whatever it said at the very end
+				v.Queue = append(v.Queue, last...)
 				if said != "" {
 					v.Note = clean(said)
 				}

@@ -88,6 +88,16 @@ func fold(s string) string {
 	return strings.TrimRight(strings.ToLower(strings.Join(strings.Fields(s), " ")), ". ")
 }
 
+// halted is for when nobody is working on a question any more, though the log never says that it ended.
+func (p *Place) halted() {
+	if p.Stage != "" {
+		p.Stage = ""
+		if len(p.Answer) == 0 {
+			p.Failed = "It was stopped before there was an answer. Ask again to go on."
+		}
+	}
+}
+
 // voices are the claims behind a fact, with those made in other words, and the ones that took it back.
 func (p *Place) voices(f Fact) (out []Heard) {
 	also := map[string]bool{fold(f.Value): true}
@@ -205,6 +215,20 @@ func given(m map[string]string) string {
 	return strings.Join(parts, ", ")
 }
 
+// named is the name a place already goes by. The library doesn't mind how a name is spaced or cased.
+func (w *World) named(name string) string {
+	name = clean(name)
+	if _, ok := w.Places[name]; ok {
+		return name
+	}
+	for n := range w.Places {
+		if strings.EqualFold(strings.Join(strings.Fields(n), " "), strings.Join(strings.Fields(name), " ")) {
+			return n
+		}
+	}
+	return name
+}
+
 func (w *World) apply(e Event, now float64) {
 	for _, s := range e.Said {
 		a := w.agent(clean(s.Who))
@@ -214,7 +238,7 @@ func (w *World) apply(e Event, now float64) {
 	if e.Entity == "" {
 		return
 	}
-	p := w.place(clean(e.Entity))
+	p := w.place(w.named(e.Entity))
 	p.Beat = now
 	p.Said += len(e.Said)
 	if e.Type == "shard_resolved" {
@@ -251,7 +275,7 @@ func (w *World) asked(p *Place, e Event, now float64) {
 	case "ask_started":
 		p.Question, p.Stage, p.Failed = clean(e.Question), "planning", ""
 	case "ask_named": // it was filed under the question until there was a better name
-		name := clean(e.Name)
+		name := w.named(e.Name)
 		to := w.Places[name]
 		if to == nil {
 			to = p
@@ -281,7 +305,7 @@ func (w *World) asked(p *Place, e Event, now float64) {
 		}
 	case "page_read":
 		x := at()
-		x.State, x.Chars = "reading", e.Chars
+		x.State, x.Chars, p.Stage, p.Failed = "reading", e.Chars, "reading", ""
 	case "page_failed":
 		x := at()
 		x.State, x.Why = "failed", clean(e.Why)
@@ -298,6 +322,7 @@ func (w *World) asked(p *Place, e Event, now float64) {
 	case "ask_settling":
 		p.Stage = "settling disagreements"
 	case "ask_answered":
+		p.Failed = ""
 		p.Answer, p.Rests, p.Missing = nil, nil, nil
 		for _, l := range e.Lines {
 			l.Text = clean(l.Text)

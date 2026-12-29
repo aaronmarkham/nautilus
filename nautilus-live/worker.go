@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"strings"
 	"sync"
+	"time"
 )
 
 // Worker runs "nautilus ask". What it finds arrives through the log, like everything else.
@@ -68,6 +69,7 @@ func (w *Worker) start(args ...string) error {
 	c.Env = append(os.Environ(), "PYTHONIOENCODING=utf-8", "PYTHONUTF8=1")
 	var out bytes.Buffer
 	c.Stderr = &out
+	apart(c)
 	if err := c.Start(); err != nil {
 		return err
 	}
@@ -97,12 +99,25 @@ func (w *Worker) poll() (string, bool) {
 	return w.said, done
 }
 
+// stop asks the work to end, so that it can say so in the log, and ends it if that takes too long.
 func (w *Worker) stop() {
 	w.mu.Lock()
-	defer w.mu.Unlock()
-	if w.cmd != nil {
-		w.cmd.Process.Kill()
+	c := w.cmd
+	w.mu.Unlock()
+	if c == nil {
+		return
 	}
+	interrupt(c)
+	for i := 0; i < 40; i++ {
+		time.Sleep(50 * time.Millisecond)
+		w.mu.Lock()
+		over := w.cmd == nil
+		w.mu.Unlock()
+		if over {
+			return
+		}
+	}
+	end(c)
 }
 
 func (v *View) ask(work *Worker, question string) {

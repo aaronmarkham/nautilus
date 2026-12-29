@@ -60,7 +60,7 @@ def ask_command(store, question, pages, model, line, server):
     Every step goes in the log, so nautilus-live can show it as it happens. The
     model is Claude Code if you have it, or else an Anthropic API key.
     """
-    out = ask(Nautilus(store), " ".join(question), pick(line, model), pages=pages, library=Library(server),
+    out = ask(Nautilus(store), " ".join(question), pick(line, model), pages=pages, library=lambda: Library(server),
               tell=lambda said: click.echo(shown(said), err=True))
     for line in out.text.splitlines():
         click.echo(shown(line))

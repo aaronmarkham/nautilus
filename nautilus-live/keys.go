@@ -127,7 +127,7 @@ func (v *View) press(k string, work *Worker, tail *Tail) bool {
 	case "r":
 		tail.off, tail.rest = 0, nil
 		again := newView(v.Path)
-		again.Pace, again.Steady, again.Running = v.Pace, v.Steady, v.Running
+		again.Pace, again.Steady, again.Running, again.over = v.Pace, v.Steady, v.Running, !v.Running
 		if v.Steady {
 			again.Note = v.Note
 		}
