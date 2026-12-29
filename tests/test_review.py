@@ -297,21 +297,27 @@ def test_hostile_wording_takes_no_time():
     assert time.perf_counter() - began < 3
 
 
-def test_a_write_during_a_migration_is_not_left_under_the_old_schema(tmp_path):
+@pytest.mark.parametrize("opened", ["before", "during"])
+def test_a_write_during_a_migration_is_not_left_under_the_old_schema(tmp_path, opened):
     shell = Nautilus(tmp_path, PEOPLE)
     shell.observe([c("Harrow", "people", v, "ann", at) for v, at in (("200", "1720"), ("900", "1890"))])
-    code = ("import sys;from nautilus_memory import *;print('up',flush=True)\n"
-            "Nautilus(sys.argv[1]).observe(Claim('Harrow','people','900','1890','bob',observed_at='1890'))")
-    move, runs = shell._move, []
+    code = ("import sys;from nautilus_memory import *\n"
+            "if sys.argv[2]=='before': n=Nautilus(sys.argv[1])\n"
+            "print('up',flush=True);sys.stdin.readline()\n"
+            "if sys.argv[2]=='during': n=Nautilus(sys.argv[1])\n"
+            "n.observe(Claim('Harrow','people','900','1890','bob',observed_at='1890'))")
+    writer = subprocess.Popen([sys.executable, "-c", code, str(tmp_path), opened], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+    writer.stdout.readline()
+    move = shell._move
 
     def then_write(*a):
         move(*a)
-        runs.append(subprocess.Popen([sys.executable, "-c", code, str(tmp_path)], stdout=subprocess.PIPE))
-        runs[0].stdout.readline()
+        writer.stdin.write(b"go\n")
+        writer.stdin.flush()
         time.sleep(0.3)
     shell._move = then_write
     shell.migrate(replace(PEOPLE, signers={}))
-    assert runs[0].wait() == 0
+    assert writer.wait() == 0
     again = Nautilus(tmp_path)
     assert again.surface("Harrow").facts == reconcile(again.claims("Harrow"), again.schema).facts
     assert all(f.agreement == 0 for f in again.surface("Harrow").facts)

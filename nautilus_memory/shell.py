@@ -218,6 +218,9 @@ class Nautilus:
     def _reload_schema(self) -> None:
         """Pick up a migration made by another process since we opened."""
         raw = json.loads(self._schema_path.read_text("utf-8"))
+        if raw.get("applying"):     # somebody is at it now, so wait for them
+            with self.store._index_lock():
+                raw = json.loads(self._schema_path.read_text("utf-8"))
         if raw.get("rules") != RULES:
             raise SchemaMismatch(f"a change of rules in {self.root} was cut short; open it again to finish that" if raw.get("applying")
                                  else f"{self.root} is in use by another version of nautilus-memory")
