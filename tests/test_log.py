@@ -38,7 +38,7 @@ def test_every_decision_is_logged_with_what_caused_it(shell):
     shell.observe(c("900", "1891", "cat"))  # nothing new
     assert said(shell) == [[("opened", "200")], [("disputed", "200"), ("opened", "900"), ("disputed", "900")],
                            [("sealed", "200"), ("settled", "900")]]
-    event = shell.log.events()[-1]
+    event = [e for e in shell.log.events() if "changes" in e][-1]
     assert event["claims"] == [last.id] and event["new_shard_id"] != event["old_shard_id"]
     sealed = event["changes"][0]
     assert (sealed["why"], sealed["replaced_by"], sealed["who"]) == ("replaced", "900", ["ann", "bob"])
@@ -159,3 +159,38 @@ def test_the_command_line(tmp_path):
     assert "builder says it did not help: Harrow / has: mill (it burned down)" in out
     assert "intact" in run("log", "--check").output
     assert run("outcome", ref, "--by", "builder").exit_code != 0  # helped or hurt has to be said
+
+
+def test_the_log_says_who_said_what_even_when_nothing_changes(tmp_path):
+    shell = Nautilus(tmp_path)
+    shell.observe([Claim("Everest", "height", "8848", "1955", "India", given={"measured to": "snow"})])
+    shell.observe([Claim("Everest", "height", "8848", "1975", "China", given={"measured to": "snow"})])
+    shell.observe([Claim("Everest", "height", "8848", "1975", "China", given={"measured to": "snow"})])  # nothing new
+    first, second = shell.log.events()
+    assert first["type"] == "shard_created" and [c["who"] for c in first["said"]] == ["India"]
+    assert second["type"] == "claims_recorded" and "changes" not in second
+    (c,) = second["said"]
+    assert (c["who"], c["value"], c["at"], c["given"]) == ("China", "8848", "1975", {"measured to": "snow"})
+    assert c["claim"] in {x.id for x in shell.claims("Everest")}
+
+
+def test_a_change_says_which_spell_of_a_fact_it_is_about(tmp_path):
+    shell = Nautilus(tmp_path, Schema({"use": Attribute("one", quorum=1)}))
+    for value, at in (("field", "1600"), ("town", "1700"), ("field", "1800"), ("town", "1900")):
+        shell.observe(Claim("Harrow", "use", value, at, "survey"))
+    sealed = [(x["value"], x["since"], x["at"]) for e in shell.log.events() for x in e["changes"] if x["what"] == "sealed"]
+    assert sealed == [("field", "1600", "1700"), ("town", "1700", "1800"), ("field", "1800", "1900")]
+
+
+def test_a_strike_is_logged_once_however_the_rest_turns_out(tmp_path):
+    shell = Nautilus(tmp_path, Schema({"tallest": Attribute("one", quorum=1)}))
+
+    def top(value, at, who, **more):
+        shell.observe(Claim("Everest", "tallest", value, at, who, **more))
+
+    top("Kangchenjunga", "1850", "India")
+    top("Kangchenjunga", "1856", "India", never=True)
+    top("Everest", "1857", "India")
+    top("Everest", "1987", "Desio")
+    struck = [x for e in shell.log.events() for x in e.get("changes", ()) if x["what"] == "struck"]
+    assert [x["value"] for x in struck] == ["Kangchenjunga"]

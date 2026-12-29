@@ -1,0 +1,7 @@
+{"entity": "Queue service", "key": "maximum message size", "value": "256 KB", "at": "2024-03-01", "observer": "developer guide", "quote": "Messages can be up to 256 KB."}
+{"entity": "Queue service", "key": "default retention", "value": "4 days", "at": "2024-03-01", "observer": "developer guide"}
+{"entity": "Queue service", "key": "maximum message size", "value": "1 MB", "at": "2025-08-10", "observer": "release notes", "quote": "The maximum message size is now 1 MB."}
+{"entity": "Queue service", "key": "ordering", "value": "best effort", "at": "2025-08-10", "observer": "API reference", "given": {"queue type": "standard"}}
+{"entity": "Queue service", "key": "maximum message size", "value": "1 MB", "at": "2025-08-12", "observer": "API reference"}
+{"entity": "Queue service", "key": "ordering", "value": "first in, first out", "at": "2025-08-10", "observer": "API reference", "given": {"queue type": "fifo"}}
+{"entity": "Queue service", "key": "default retention", "value": "14 days", "at": "2025-09-01", "observer": "blog post"}

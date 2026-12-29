@@ -6,3 +6,5 @@ build/
 .venv/
 .pytest_cache/
 .hypothesis/
+nautilus-live/nautilus-live*
+!nautilus-live/*.go

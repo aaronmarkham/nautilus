@@ -15,6 +15,7 @@ dependencies = [
     "spiritwriter>=0.12.5",  # qualifiers, status and session on shards
     "click>=8.1.0",
     "cryptography>=41.0.0",
+    "requests>=2.28",
 ]
 
 [project.urls]

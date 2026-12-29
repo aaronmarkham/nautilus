@@ -1,0 +1,340 @@
+import json
+import subprocess
+
+import pytest
+from click.testing import CliRunner
+
+from nautilus_memory import Claim, Nautilus
+from nautilus_memory.ask import AskFailed, Library, around, ask, claude, command, fitted, on_page, pick, plain, reply, sections
+from nautilus_memory.cli import main
+from nautilus_memory.reconcile import reconcile
+
+RULES = "# Rules (old)\n\nRules use the **UTC** time zone.\nA rule can have 5 targets."
+SCHEDULER = "# Scheduler\n\n## Time zones\n\nScheduler runs in [the time zone](https://x) you pick.\n"
+Q = "How do I run it at 9am local time?"
+
+
+class Docs:
+    def __init__(self, pages):
+        self.pages, self.reads = pages, []
+
+    def search(self, phrase):
+        return [{"title": f"{name} | AWS Docs", "url": f"https://docs.example/{name}", "context": (body or "")[:80]}
+                for name, body in self.pages.items()]
+
+    def read(self, url):
+        self.reads.append(url)
+        body = self.pages[url.rsplit("/", 1)[1]]
+        if body is None:
+            raise AskFailed("not_found")
+        return body
+
+
+def fact(key, value, quote, **given):
+    return {"key": key, "value": value, "quote": quote, "given": given}
+
+
+class Reader:
+    """A model that says what it is told to."""
+
+    def __init__(self, facts, rulings=(), answer=None):
+        self.facts, self.rulings, self.answer, self.seen = facts, rulings, answer, []
+
+    def __call__(self, prompt):
+        self.seen.append(prompt)
+        if prompt.startswith("Someone"):
+            return json.dumps({"title": "Local schedule", "searches": ["time zone", "schedule"],
+                               "keys": [{"key": "time zone", "one": True}, {"key": "targets", "one": True}]})
+        if prompt.startswith("Pick"):
+            return '{"read": [2, 1]}'
+        if prompt.startswith("You are taking"):
+            return "Here you are:\n```json\n" + json.dumps({"facts": self.facts[prompt.split('The page is "')[1].split('"')[0]]}) + "\n```"
+        if prompt.startswith("Pages"):
+            ids = {line.split(": ", 1)[1]: int(line.split()[1][:-1]) for line in prompt.splitlines() if line.startswith("Statement")}
+            return json.dumps({"rulings": [{**r, "id": ids[r["id"]], **({"same_as": ids[r["same_as"]]} if "same_as" in r else {})}
+                                           for r in self.rulings]})
+        listed = [line for line in prompt.splitlines() if line.startswith("[")]
+        return json.dumps(self.answer or {"answer": [{"text": "It depends.", "facts": list(range(1, len(listed) + 1))},
+                                                     {"text": "Trust me.", "facts": []}, {"text": "Also this.", "facts": [99]}]})
+
+
+FACTS = {"rules": [fact("time zone", "UTC", "Rules use the UTC time zone"), fact("targets", "5", "A rule can have 5 targets")],
+         "scheduler": [fact("time zone", "the one you pick", "Scheduler runs in the time zone you pick"),
+                       fact("targets", "500", "Scheduler can have 500 targets")]}
+SETTLED = [{"id": "UTC", "given": {"using": "rules"}, "because": "# Rules (old)"},
+           {"id": "the one you pick", "given": {"using": "Scheduler"}, "because": "Scheduler runs in"}]
+
+
+def now(shell, place="Local schedule"):
+    return {(f.key, f.value, dict(f.given).get("using", ""), f.contested)
+            for f in reconcile(shell.claims(place), shell.schema).facts if f.end is None}
+
+
+def test_pages_that_disagree_are_read_again_and_both_turn_out_right(tmp_path):
+    shell, reader = Nautilus(tmp_path), Reader(FACTS, SETTLED)
+    out = ask(shell, Q, reader, Docs({"rules": RULES, "scheduler": SCHEDULER}), today="2026-12-28")
+    assert now(shell) == {("time zone", "UTC", "rules", False), ("time zone", "the one you pick", "scheduler", False),
+                          ("targets", "5", "", False)}
+    assert out.entity == "Local schedule" and out.text == "It depends. [1][2][3]"     # what cites nothing is left out
+    kinds = [e["type"] for e in shell.log.events()]
+    assert [k for k in kinds if k.startswith("ask_")] == [
+        "ask_started", "ask_named", "ask_planned", "ask_searched", "ask_searched", "ask_chose", "ask_settling",
+        "ask_answered", "ask_finished"]
+    assert shell.log.intact()
+
+
+def test_a_quote_that_is_not_on_the_page_is_refused(tmp_path):
+    shell = Nautilus(tmp_path)
+    ask(shell, Q, Reader(FACTS, SETTLED), Docs({"rules": RULES, "scheduler": SCHEDULER}))
+    refused = [q for e in shell.log.events() for q in e.get("refused") or ()]
+    assert [(q["key"], q["value"]) for q in refused] == [("targets", "500")]
+    assert "500" not in {c.value for c in shell.claims("Local schedule")}
+
+
+def test_every_fact_leads_back_to_its_quote_and_its_page(tmp_path):
+    shell = Nautilus(tmp_path)
+    ask(shell, Q, Reader(FACTS, SETTLED), Docs({"rules": RULES, "scheduler": SCHEDULER}))
+    quoted = {q["claim"]: (e["url"], q["quote"]) for e in shell.log.events() if e["type"] == "facts_quoted" for q in e["quotes"]}
+    pages = {e["url"]: tmp_path / "pages" / f"{e['sha256']}.md" for e in shell.log.events() if e["type"] == "page_read"}
+    for c in shell.claims("Local schedule"):
+        if not c.never:
+            url, quote = quoted[c.id]
+            assert url == c.source and plain(quote) in plain(pages[url].read_text("utf-8"))
+
+
+def test_a_ruling_without_evidence_leaves_the_dispute_open(tmp_path):
+    shell = Nautilus(tmp_path)
+    made_up = [{"id": "UTC", "given": {"using": "rules"}, "because": "Rules are only for people who like UTC"}]
+    ask(shell, Q, Reader(FACTS, made_up), Docs({"rules": RULES, "scheduler": SCHEDULER}))
+    assert ("time zone", "UTC", "", True) in now(shell)
+
+
+def test_the_same_thing_in_other_words_is_one_fact(tmp_path):
+    shell = Nautilus(tmp_path)
+    same = [{"id": "the one you pick", "same_as": "UTC"}]
+    ask(shell, Q, Reader(FACTS, same), Docs({"rules": RULES, "scheduler": SCHEDULER}))
+    (f,) = [f for f in reconcile(shell.claims("Local schedule"), shell.schema).facts if f.key == "time zone"]
+    assert not f.contested and set(f.observers) == {"rules", "scheduler"}
+
+
+def test_asking_again_later_buries_what_the_page_no_longer_says(tmp_path):
+    shell, docs = Nautilus(tmp_path), Docs({"rules": RULES})
+    old = {"rules": [FACTS["rules"][1]]}
+    ask(shell, Q, Reader(old), docs, today="2026-12-28")
+    docs.pages = {"new": "# New\nnothing here", "rules": RULES.replace("5 targets", "10 targets")}
+    new = {"rules": [fact("targets", "10", "A rule can have 10 targets")], "new": []}
+    ask(shell, " how do i run it at 9am local time?", Reader(new), docs, pages=1, today="2027-03-01")
+    assert docs.reads[-1].endswith("/rules")        # what was read before is read again first
+    facts = reconcile(shell.claims("Local schedule"), shell.schema).facts
+    assert [(f.value, f.end) for f in facts if f.key == "targets"] == [("5", "2027-03-01"), ("10", None)]
+    assert shell.entities() == ["local schedule"]
+
+
+def test_a_page_that_cannot_be_read_does_not_stop_the_rest(tmp_path):
+    shell = Nautilus(tmp_path)
+    ask(shell, Q, Reader(FACTS), Docs({"rules": RULES, "scheduler": None}))
+    assert [e["title"] for e in shell.log.events() if e["type"] == "page_failed"] == ["scheduler"]
+    with pytest.raises(AskFailed, match="none of the pages"):
+        ask(shell, "Something else?", Reader(FACTS), Docs({"rules": None}))
+    assert shell.log.events()[-1]["type"] == "ask_failed"
+
+
+def test_nothing_a_page_says_becomes_part_of_a_command(tmp_path):
+    # The prompt goes in on standard input, whatever is in it.
+    script = tmp_path / "m.py"
+    script.write_text("import sys; print(len(sys.argv), len(sys.stdin.read()))")
+    import sys
+    assert command([sys.executable, str(script)])('"; rm -rf / $(x)').split() == ["1", "16"]
+
+
+def test_a_reply_that_is_not_json_is_asked_for_once_more():
+    said = iter(["Sorry, no.", '{"ok": 1}'])
+    assert reply(lambda prompt: next(said), "x") == {"ok": 1}
+    with pytest.raises(AskFailed, match="JSON"):
+        reply(lambda prompt: "no", "x")
+
+
+def test_a_long_page_keeps_whole_sections_and_the_ones_that_matter():
+    dull = "".join(f"## Part {i}\n\n{'word ' * 300}\n" for i in range(20))
+    page = "# Guide\n\nAbout.\n\n" + dull + "## Time zones\n\nPick a time zone:\n\n```\n# not a heading\nzone = here\n```\n"
+    got = fitted(page, ["time zone"], 5000)
+    assert len(got) < 5100 and got.startswith("# Guide") and "[…]" in got
+    assert "Pick a time zone:\n\n```\n# not a heading\nzone = here\n```" in got
+    assert "".join(sections(page)) == page
+    assert around(page, "zone = here").startswith("## Time zones")
+
+
+def test_the_command_prints_the_answer_and_what_it_rests_on(tmp_path, monkeypatch):
+    monkeypatch.setattr("nautilus_memory.cli.Library", lambda server: Docs({"rules": RULES}))
+    monkeypatch.setattr("nautilus_memory.cli.pick", lambda line, model: Reader(FACTS))
+    out = CliRunner().invoke(main, ["--store", str(tmp_path), "ask", *Q.split()])
+    assert out.exit_code == 0, out.output
+    assert "It depends. [1][2]" in out.output and "targets: 5: rules" in out.output
+    told = CliRunner().invoke(main, ["--store", str(tmp_path), "log"]).output
+    assert "asked: How do I run it" in told and "read rules" in told
+
+
+def test_the_server_is_spoken_to_as_mcp(monkeypatch):
+    calls = []
+
+    class Reply:
+        headers = {"content-type": "text/event-stream", "mcp-session-id": "s1"}
+        encoding = "utf-8"
+
+        def __init__(self, sent):
+            args = sent.get("params", {}).get("arguments", {})
+            r = {"tools/list": {"tools": [{"name": "aws___read_documentation"}, {"name": "aws___search_documentation"}]}}.get(sent["method"], {})
+            if sent["method"] == "tools/call":
+                if "requests" in args:
+                    at = args["requests"][0]["start_index"]
+                    found = [{"content": "abcdef"[at:at + 3], "truncated": at == 0, "end_index": at + 3}]
+                else:
+                    found = [{"title": "T", "url": "https://a/b#c", "context": "x"}, {"title": "no", "url": "javascript:x"}]
+                r = {"content": [{"type": "text", "text": json.dumps({"content": {"result": found}})}]}
+            self.text = f"event: message\ndata: {json.dumps({'jsonrpc': '2.0', 'id': sent.get('id'), 'result': r})}\n\n"
+
+        def raise_for_status(self):
+            pass
+
+    monkeypatch.setattr("requests.Session.post", lambda self, url, json, timeout: calls.append(json) or Reply(json))
+    docs = Library("https://docs.example")
+    assert docs.search("x") == [{"title": "T", "url": "https://a/b", "context": "x"}]
+    assert docs.read("https://a/b") == "abcdef"
+    assert [c["method"] for c in calls][:3] == ["initialize", "notifications/initialized", "tools/list"]
+
+
+def test_not_being_signed_in_says_what_to_do(monkeypatch):
+    from subprocess import CompletedProcess
+    said = json.dumps({"is_error": True, "result": "Not logged in · Please run /login"})
+    monkeypatch.setattr("nautilus_memory.ask._run", lambda argv, prompt: CompletedProcess(argv, 1, said, ""))
+    with pytest.raises(AskFailed, match="claude auth login"):
+        claude("sonnet")("x")
+
+
+def test_a_file_of_claims_can_be_watched_coming_in(tmp_path):
+    lines = [{"entity": "Queue", "key": "max size", "value": v, "at": at, "observer": who, "source": src, "quote": f"up to {v}"}
+             for v, at, who, src in (("256 KB", "2024", "guide", "https://a/guide"), ("1 MB", "2025", "blog", None),
+                                     ("1 MB", "2025", "reference", "https://a/ref"))]
+    feed = tmp_path / "f.jsonl"
+    feed.write_text("\n".join(map(json.dumps, lines)) + "\n\n", "utf-8")
+    run = lambda *a: CliRunner().invoke(main, ["--store", str(tmp_path / "s"), "observe", str(feed), "--live", *a])  # noqa: E731
+    assert "recorded: 3" in run("--one").output
+    shell = Nautilus(tmp_path / "s")
+    said = [[(c["what"], c["value"]) for c in e["changes"]] for e in shell.log.events() if e.get("changes")]
+    assert said == [[("opened", "256 KB")], [("disputed", "256 KB"), ("opened", "1 MB"), ("disputed", "1 MB")],
+                    [("sealed", "256 KB"), ("settled", "1 MB")]]
+    quotes = {q["claim"]: q["quote"] for e in shell.log.events() if e["type"] == "facts_quoted" for q in e["quotes"]}
+    assert [quotes[c.id] for c in shell.claims("Queue")] == ["up to 256 KB", "up to 1 MB", "up to 1 MB"]
+    feed.write_text('{"entity": "Queue"}\n', "utf-8")
+    assert "line 1:" in run().output
+
+
+def test_asking_does_not_change_the_rules_for_what_others_know(tmp_path):
+    shell = Nautilus(tmp_path)
+    shell.observe([Claim("Harrow", "targets", "a", "2020", "ann"), Claim("Harrow", "targets", "b", "2021", "bob")])
+    was = now(shell, "Harrow")
+    ask(shell, Q, Reader(FACTS, SETTLED), Docs({"rules": RULES, "scheduler": SCHEDULER}))
+    assert now(shell, "Harrow") == was and len(was) == 2
+    assert ("targets (Local schedule)", "5", "", False) in now(shell)
+
+
+@pytest.mark.parametrize("a, b, same", [
+    ("60 seconds", "1 minute", True), ("7 days", "604,800 seconds", True), ("5", "500", False), ("on", "not on", False),
+    ("a queue", "a list", True)])
+def test_different_numbers_are_never_the_same_thing(tmp_path, a, b, same):
+    pages = {"rules": f"The value is {a} here.", "scheduler": f"The value is {b} here."}
+    facts = {name: [fact("targets", v, f"The value is {v} here")] for name, v in (("rules", a), ("scheduler", b))}
+    shell = Nautilus(tmp_path)
+    ask(shell, Q, Reader(facts, [{"id": b, "same_as": a}]), Docs(pages))
+    assert len(now(shell)) == (1 if same else 2)
+
+
+@pytest.mark.parametrize("page, quote, there", [
+    ("A rule can have 15 targets per rule.", "5 targets per rule", False), ("About 1.5 targets per rule", "5 targets per rule", False),
+    ("The limit is 5,000.", "The limit is 5", False), ("The limit is 5.", "The limit is 5", True),
+    ("(5 targets per rule)", "5 targets per rule", True), ("Use `--rate 5`, always", "--rate 5, always", True)])
+def test_a_quote_is_whole_words_and_whole_numbers(page, quote, there):
+    assert on_page(plain(quote), plain(page)) is there
+
+
+FIVE = "A rule can have 5 targets"
+
+
+def again(tmp_path, page, facts=(), **pages):
+    shell, docs = Nautilus(tmp_path), Docs({"rules": FIVE + ". More."})
+    ask(shell, Q, Reader({"rules": [fact("targets", "5", FIVE), fact("extra", "blue", "5 targets. More")]}), docs, today="2026-12-28")
+    docs.pages = {"rules": page, **pages}
+    out = ask(shell, Q, Reader({"rules": list(facts), **{p: [] for p in pages}}), docs, today="2027-06-01")
+    (said,) = [e for e in shell.log.events() if e["type"] == "ask_answered"][-1:]
+    return shell, out, {f["value"]: f.get("unconfirmed", False) for f in said["facts"]}
+
+
+def test_what_a_page_stopped_saying_sinks(tmp_path):
+    shell, out, rests = again(tmp_path, "Rules have names now.", [fact("time zone", "UTC", "Rules have names now")])
+    assert rests == {"UTC": False}
+    ended = {(f.value, f.end) for f in reconcile(shell.claims("Local schedule"), shell.schema).facts if f.end}
+    assert ended == {("5", "2027-06-01"), ("blue", "2027-06-01")}       # a key with many values too
+    assert shell.log.intact()
+
+
+def test_what_may_only_be_worded_differently_is_kept_and_flagged(tmp_path):
+    assert again(tmp_path, "You get 5 of them, in blue.")[2] == {"5": True, "blue": True}
+
+
+def test_a_quote_that_is_still_there_is_enough(tmp_path):
+    assert again(tmp_path, "Intro. " + FIVE + ". More.")[2] == {"5": False, "blue": False}
+
+
+def test_a_page_that_is_gone_leaves_its_facts_flagged(tmp_path):
+    assert again(tmp_path, None, other="Something else entirely.")[2] == {"5": True, "blue": True}
+
+
+def test_one_slow_page_or_an_odd_reply_costs_only_itself(tmp_path, monkeypatch):
+    class Slow(Reader):
+        def __call__(self, prompt):
+            if 'The page is "rules"' in prompt:
+                raise AskFailed("claude took more than 10 minutes over one reply")
+            return super().__call__(prompt)
+    shell = Nautilus(tmp_path)
+    odd = {"answer": [{"text": "x", "facts": 1}, {"text": "Yes.", "facts": [1]}, "no"], "steps": 4, "missing": 7}
+    out = ask(shell, Q, Slow(FACTS, answer=odd), Docs({"rules": RULES, "scheduler": SCHEDULER}))
+    assert out.text == "Yes. [1]"
+
+    def slow(*a, **k):
+        raise subprocess.TimeoutExpired("x", 600)
+    monkeypatch.setattr("subprocess.run", slow)
+    with pytest.raises(AskFailed, match="10 minutes"):
+        command("x")("y")
+
+
+def test_no_network_is_said_plainly_and_logged(tmp_path):
+    out = CliRunner().invoke(main, ["--store", str(tmp_path), "ask", "--server", "http://127.0.0.1:1", "--with", "cat", "x"])
+    assert out.exit_code == 1 and out.output.startswith("Error: ") and isinstance(out.exception, SystemExit)
+    assert [e["type"] for e in Nautilus(tmp_path).log.events()] == ["ask_started", "ask_failed"]
+
+
+def test_without_claude_code_the_api_is_asked_and_gets_no_tools(monkeypatch):
+    sent = []
+
+    class Client:
+        def __init__(self, api_key):
+            self.messages = self
+
+        def create(self, **what):
+            sent.append(what)
+            return type("R", (), {"content": [type("B", (), {"type": "text", "text": "hello"})]})
+
+    monkeypatch.setattr("shutil.which", lambda name: None)
+    monkeypatch.setattr("anthropic.Anthropic", Client)
+    monkeypatch.setattr("spiritwriter.secrets.get_api_key", lambda name: "k")
+    assert pick(None, "opus")("page") == "hello"
+    assert sent[0]["model"] == "claude-opus-5-6" and "tools" not in sent[0]
+    monkeypatch.setattr("spiritwriter.secrets.get_api_key", lambda name: None)
+    with pytest.raises(AskFailed, match="ANTHROPIC_API_KEY"):
+        pick(None, "opus")
+
+
+def test_a_title_in_another_case_is_the_same_subject(tmp_path):
+    shell = Nautilus(tmp_path)
+    shell.observe(Claim("local SCHEDULE", "note", "x", "2020", "ann"))
+    assert ask(shell, Q, Reader(FACTS, SETTLED), Docs({"rules": RULES, "scheduler": SCHEDULER})).entity == "local SCHEDULE"

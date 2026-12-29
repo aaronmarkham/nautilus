@@ -138,9 +138,18 @@ unwritten, so a claim that makes `reconcile` fail would do so forever. Each is t
 Spiritwriter trace beside the store: what changed, and which claims did it. Layers never read
 it, so losing it loses the story and not the memory, and a log that can't be written only
 warns. The chain shows an edit or a gap. It can't show that events were cut off the end.
+Every claim is in it as well, said by whom and about when, even if nothing
+came of it. So the log is enough to draw the whole process, and `nautilus-live` uses nothing
+else: its tests check that what it draws is what `reconcile` gives.
 Outcomes go in it too. `credibility` treats a report that something helped as testimony that
 it holds, from an observer of its own ("builder, from use"), so whoever reports badly loses
 weight there and not as a source of claims. They are not claims and never vote.
+
+**Documentation gets a quorum of one, and disagreement on a day stays open.** `nautilus ask`
+declares its keys that way. One page is enough to put a fact on record, two that differ on the
+same day are a dispute, and a page that says something new later replaces what it said. In a
+dispute the page speaks again, in the same voice: it takes back the bare statement and makes the
+one with its condition. That is no vote, only a page being read properly.
 
 **A session is the voice, not the agent.** An agent has one memory per session, so what it says
 ten times in one is one observation, and what it finds again in a fresh one is a second. The

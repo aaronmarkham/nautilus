@@ -4,13 +4,15 @@ from __future__ import annotations
 
 import json
 import os
+import time
 from dataclasses import replace
 from pathlib import Path
 
 import click
 from spiritwriter.fabric.shard import generate_signing_keypair
 
-from nautilus_memory import Claim, Schema, Signer, Nautilus, demo
+from nautilus_memory import Attribute, Claim, Schema, Signer, Nautilus, demo
+from nautilus_memory.ask import SERVER, AskFailed, Library, ask, pick
 from nautilus_memory.claims import shown, worded
 from nautilus_memory.schema import text
 from nautilus_memory.share import Folder, IntegrityError, NetworkTimeout, NetworkUnavailable
@@ -42,6 +44,32 @@ def main(ctx, store):
 def demo_command():
     """Watch a field become a town. Uses a temporary store."""
     demo.run()
+
+
+@main.command("ask")
+@click.argument("question", nargs=-1, required=True)
+@click.option("--pages", default=6, show_default=True, type=click.IntRange(1, 20), help="How many pages to read.")
+@click.option("--model", default="sonnet", show_default=True, help="Which model Claude Code should use.")
+@click.option("--with", "line", envvar="NAUTILUS_MODEL_CMD", metavar="COMMAND",
+              help="Another program to do the reading: a prompt goes in, a reply comes out.")
+@click.option("--server", envvar="NAUTILUS_DOCS_MCP", default=SERVER, show_default=True, help="Where to look things up.")
+@click.pass_obj
+def ask_command(store, question, pages, model, line, server):
+    """Look something up in AWS documentation, and work out what is true.
+
+    Every step goes in the log, so nautilus-live can show it as it happens. The
+    model is Claude Code if you have it, or else an Anthropic API key.
+    """
+    out = ask(Nautilus(store), " ".join(question), pick(line, model), pages=pages, library=lambda: Library(server),
+              tell=lambda said: click.echo(shown(said), err=True))
+    for line in out.text.splitlines():
+        click.echo(shown(line))
+    for n, f in enumerate(out.facts, 1):
+        click.echo(shown(f"[{n}] {f.key}: {f.value}" + (f", when {worded(f.given)}" if f.given else "")
+                         + (" (pages disagree)" if f.contested else "") + f": {', '.join(f.observers)}"))
+    for what in out.missing:
+        click.echo(shown(f"Not settled: {what}"))
+    click.echo(shown(f"Kept under {out.entity!r}"), err=True)
 
 
 @main.command()
@@ -124,9 +152,14 @@ def _set_signers(shell, change):
 @main.command()
 @click.argument("claims", type=click.File(encoding="utf-8"))
 @click.option("--key", type=click.File(encoding="utf-8"), help="Sign them with this private key.")
+@click.option("--live", is_flag=True, help="Record each line as it comes, so that it can be watched. A line may have a \"quote\".")
+@click.option("--wait", default=0.0, type=click.FloatRange(0), help="With --live, seconds between lines.")
+@click.option("--one", is_flag=True, help="With --live, take it that a key the schema doesn't mention has one right value.")
 @click.pass_obj
-def observe(store, claims, key):
+def observe(store, claims, key, live, wait, one):
     """Record claims from a JSONL file, or - for stdin."""
+    if live:
+        return _observe_live(Nautilus(store), claims, key.read().strip() if key else None, wait, one)
     batch = [Claim.from_dict(json.loads(line)) for line in claims if line.strip()]
     report = Nautilus(store).observe(batch, key.read().strip() if key else None)
     for kind, n in sorted(report.counts.items()):
@@ -135,6 +168,28 @@ def observe(store, claims, key):
         click.echo(f"note: {len(report.unverified)} without a trusted signature, so recorded without a vote")
     for entity, key in report.undeclared:
         click.echo(shown(f"note: {entity} / {key}") + " holds several values and is not in the schema")
+
+
+def _observe_live(shell, lines, key, wait, one):
+    done = 0
+    for n, line in enumerate(lines, 1):
+        if not line.strip():
+            continue
+        try:
+            d = json.loads(line)
+            quote = d.pop("quote", None)
+            claim = Claim.from_dict(d).stamped()
+        except (ValueError, TypeError, AttributeError) as e:
+            raise click.ClickException(shown(f"line {n}: {e}")) from None
+        if one and text(claim.key) not in {text(k) for k in shell.schema.attributes}:
+            shell.migrate(lambda now: replace(now, attributes={**now.attributes, claim.key: Attribute("one")}))
+        if quote:
+            shell.log.add("facts_quoted", entity=claim.entity, url=claim.source or "", title=claim.observer,
+                          quotes=[{"claim": claim.id, "quote": " ".join(str(quote).split())[:400]}])
+        shell.observe(claim, key)
+        done += 1
+        time.sleep(wait)
+    click.echo(f"recorded: {done}")
 
 
 @main.command()
@@ -281,6 +336,20 @@ def log(store, entity, check, since):
             click.echo(shown(f"{e['ts'][:19]}  {line}"))
 
 
+_ASKED = {  # what nautilus ask says about its work
+    "ask_started": lambda e: f"asked: {e['question']}",
+    "ask_searched": lambda e: f"searched {e['phrase']!r}: {len(e['found'])} pages",
+    "ask_chose": lambda e: f"chose {len(e['pages'])} pages to read",
+    "page_read": lambda e: f"read {e['title']} ({e['url']})",
+    "page_failed": lambda e: f"could not use {e['title']}: {e['why']}",
+    "facts_quoted": lambda e: f"{len(e['quotes'])} facts quoted from {e['title']}"
+                              + (f", {len(e['refused'])} refused" if e.get("refused") else ""),
+    "ask_settling": lambda e: f"pages disagree about {', '.join(e['keys'])}",
+    "ask_answered": lambda e: "answered: " + " ".join(line["text"] for line in e["lines"]),
+    "ask_failed": lambda e: f"stopped: {e['why']}",
+}
+
+
 def _told(e):
     name = lambda f: f"{e['entity']} / {f['key']}: {f['value']}" + (
         f", when {worded(tuple(f['given'].items()))}" if f.get("given") else "")
@@ -296,6 +365,12 @@ def _told(e):
         what = ", ".join(name(f) for f in e["facts"]) or e["entity"]
         yield f"{e['agent_id']} says it {'helped' if e['helped'] else 'did not help'}: {what}" + (
             f" ({e['note']})" if e.get("note") else "")
+    elif e["type"] in _ASKED:
+        yield _ASKED[e["type"]](e)
+    elif e["type"] == "claims_recorded":
+        for c in e["said"]:
+            verb = "says this was never true:" if c.get("never") else "says this ended:" if c.get("ended") else "says"
+            yield f"{c['who']} {verb} {name(c)}. Nothing changed" + (f" ({c['verdict']})" if c.get("verdict") else "")
     for c in e.get("changes", ()):
         more = f", {c['why']}" + (f" by {c['replaced_by']}" if c.get("replaced_by") else "") if c.get("why") else ""
         yield f"{c['what']}  {name(c)}{more}" + (f", says {' and '.join(c['who'])}" if c.get("who") else "")
