@@ -96,11 +96,16 @@ def _check(path: Path, raw: bytes) -> Overrides:
         raise ValueError(f"{path.name}: {e}") from None
 
 
+def _brief(found: Any) -> str:
+    said = reprlib.repr(found)      # which can still be long, for lists in lists
+    return said if len(said) <= 80 else said[:77] + "..."
+
+
 def _mapping(found: Any, what: str) -> dict[Any, Any]:
     if found is None:       # a heading with everything under it commented out
         return {}
     if not isinstance(found, dict):
-        raise ValueError(f"{what} should have settings under it, not {reprlib.repr(found)}")
+        raise ValueError(f"{what} should have settings under it, not {_brief(found)}")
     return found
 
 
@@ -116,7 +121,7 @@ def _parse(found: Any) -> Overrides:
     patterns, exact = [], []
     for key, settings in _mapping(top.get("keys"), "'keys'").items():
         if not isinstance(key, str) or not text(key):
-            raise ValueError(f"the key {reprlib.repr(key)} should be text; put it in quotes")
+            raise ValueError(f"the key {_brief(key)} should be text; put it in quotes")
         if text(key) in seen:
             raise ValueError(f"the key {key!r} is there twice")
         seen.add(text(key))
@@ -130,12 +135,14 @@ def _settings(found: Any, what: str) -> dict[str, Any]:
     for name, value in _mapping(found, what).items():
         if name not in SETTINGS:
             raise ValueError(f"{what}: unknown setting {name!r}; use {', '.join(SETTINGS)}")
+        if isinstance(value, (list, dict, set)):    # small files can nest these very large
+            raise ValueError(f"{what}: {name} should be a single value, not a list or more settings")
         if name == "fresh_for" and isinstance(value, str) and (days := re.fullmatch(r"\s*(\d{1,6})\s*days?\s*", value)):
             value = int(days[1])
         try:
             Attribute(**{name: value})
         except (ValueError, TypeError) as e:
-            raise ValueError(f"{what}: {e if isinstance(e, ValueError) else f'{name} can not be {reprlib.repr(value)}'}") from None
+            raise ValueError(f"{what}: {e if isinstance(e, ValueError) else f'{name} can not be {_brief(value)}'}") from None
         out[name] = value
     return out
 

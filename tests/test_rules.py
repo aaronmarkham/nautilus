@@ -104,8 +104,8 @@ def test_a_store_that_is_already_open_judges_by_what_was_last_applied(root):
     ("keys: {size: {quorum: two}}", "'size': quorum must be a whole number from 1, got 'two'"),
     ("keys: {size: {quorum: 0}}", "'size': quorum must be a whole number from 1, got 0"),
     ("keys: {size: {quorum: yes}}", "'size': quorum must be a whole number"),
-    ("keys: {size: {holds: [one]}}", "'size': holds must be 'one' or 'many'"),
-    ("keys: {size: {normalize: [text]}}", "'size': normalize can not be ['text']"),
+    ("keys: {size: {holds: [one]}}", "'size': holds should be a single value, not a list"),
+    ("keys: {size: {normalize: [text]}}", "'size': normalize should be a single value, not a list"),
     ("keys: {size: {fresh_for: 3 weeks}}", "'size': fresh_for must be 0 to 36500 days or 'evergreen', got '3 weeks'"),
     ("keys: {size: 2}", "'size' should have settings under it, not 2"),
     ("keys: {yes: {quorum: 1}}", "the key True should be text; put it in quotes"),
@@ -134,6 +134,15 @@ def test_a_file_with_nothing_in_it_changes_nothing(root, said):
     put(root, said)
     shell = Nautilus(root)
     assert facts(shell) == DISPUTED and "rules_changed" not in [e["type"] for e in shell.log.events()]
+
+
+def test_a_small_file_that_nests_a_huge_value_is_refused_at_once(root):
+    rows = ["&a0 [x,x,x,x,x,x,x,x,x,x]"] + [f"&a{n} [{','.join([f'*a{n - 1}'] * 10)}]" for n in range(1, 12)]
+    for said in (f"everything: {{quorum: [{', '.join(rows)}]}}", f"everything: [{', '.join(rows)}]"):
+        put(root, said + "\n")
+        with pytest.raises(ValueError) as e:
+            Nautilus(root)
+        assert len(str(e.value)) < 300
 
 
 def test_the_starter_changes_nothing_until_a_line_is_uncommented(root):
