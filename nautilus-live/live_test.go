@@ -361,7 +361,7 @@ func TestAQuestionIsTypedAndHandedOver(t *testing.T) {
 	if !v.Running || v.Typing {
 		t.Fatal(v.Note)
 	}
-	if work.start("another") == nil {
+	if work.ask("another") == nil {
 		t.Error("two at once")
 	}
 	for i := 0; i < 200; i++ {

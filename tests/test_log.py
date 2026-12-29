@@ -7,9 +7,9 @@ import sys
 
 import pytest
 from click.testing import CliRunner
-from spiritwriter.fabric import emitter
 
 from nautilus_memory import Attribute, Claim, Nautilus, Schema
+from nautilus_memory import log as log_module
 from nautilus_memory.cli import main
 
 S = Schema({"people": Attribute("one", "number"), "has": Attribute("many")})
@@ -21,8 +21,8 @@ def c(value, at, who="ann", key="people", **kw):
 
 @pytest.fixture(params=["posix", "windows"])
 def shell(tmp_path, request, monkeypatch):
-    if request.param == "windows":  # spiritwriter can't lock the trace there
-        monkeypatch.setattr(emitter, "fcntl", None)
+    if request.param == "windows":  # there is no flock there
+        monkeypatch.setattr(log_module, "fcntl", None)
     return Nautilus(tmp_path / "store", S)
 
 

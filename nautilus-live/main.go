@@ -22,6 +22,7 @@ const usage = `nautilus-live: ask something, and watch the answer being worked o
 
     nautilus-live "how do I run a Lambda function every weekday at 9am?"
     nautilus-live                    look around in what was found before, and ask more
+    nautilus-live --feed facts.jsonl --one     your own claims, one at a time
     nautilus-live --demo             a story that comes with it
 
 It searches AWS documentation, reads the pages, and keeps the facts in a Nautilus store.
@@ -43,6 +44,9 @@ func colours() int {
 func main() {
 	store := flag.String("store", "", "the store's folder (default $NAUTILUS_STORE, or ~/.nautilus)")
 	pages := flag.Int("pages", 6, "how many pages to read for a question")
+	feed := flag.String("feed", "", "record claims from this JSONL file, one at a time, and watch")
+	wait := flag.Float64("wait", .4, "with -feed, seconds between claims")
+	one := flag.Bool("one", false, "with -feed, take it that a key the schema doesn't mention has one right value")
 	demo := flag.Bool("demo", false, "play the story of Everest and an S3 link")
 	replay := flag.Bool("replay", false, "play the store's log from the start")
 	pace := flag.Float64("pace", .3, "seconds between events when several are waiting")
@@ -106,11 +110,16 @@ func main() {
 		fmt.Println(c.render("\n"))
 		return
 	}
-	if !*demo {
+	if !*demo && *feed == "" {
 		signIn(os.Stdin, os.Stdout)
 	}
 	work := &Worker{Store: filepath.Dir(path), Pages: *pages}
-	if question != "" {
+	if *feed != "" {
+		if err := work.feed(*feed, *wait, *one); err != nil {
+			fail(err)
+		}
+		v.Running = true
+	} else if question != "" {
 		v.ask(work, question)
 	} else if len(past) == 0 && !*demo {
 		v.Typing = true

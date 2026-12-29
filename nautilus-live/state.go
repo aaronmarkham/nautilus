@@ -65,7 +65,7 @@ type Page struct {
 
 func (p *Place) page(url, title string) *Page {
 	for _, x := range p.Pages {
-		if x.URL == url {
+		if x.URL == url && (url != "" || x.Title == title) {
 			return x
 		}
 	}
@@ -287,10 +287,12 @@ func (w *World) asked(p *Place, e Event, now float64) {
 		x.State, x.Why = "failed", clean(e.Why)
 	case "facts_quoted":
 		x := at()
-		if x.State != "read" {
-			x.State, x.Facts, x.Refused = "read", len(e.Quotes), e.Refused
-		}
+		x.State = "read"
+		x.Refused = append(x.Refused, e.Refused...)
 		for _, q := range e.Quotes {
+			if q.Because == "" { // or else it is the same one, read again
+				x.Facts++
+			}
 			w.quotes[q.Claim] = Heard{Title: x.Title, URL: x.URL, Quote: clean(q.Quote), Because: clean(q.Because)}
 		}
 	case "ask_settling":

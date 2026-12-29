@@ -208,3 +208,21 @@ def test_not_being_signed_in_says_what_to_do(monkeypatch):
     monkeypatch.setattr("nautilus_memory.ask._run", lambda argv, prompt: CompletedProcess(argv, 1, said, ""))
     with pytest.raises(AskFailed, match="claude auth login"):
         claude("sonnet")("x")
+
+
+def test_a_file_of_claims_can_be_watched_coming_in(tmp_path):
+    lines = [{"entity": "Queue", "key": "max size", "value": v, "at": at, "observer": who, "source": src, "quote": f"up to {v}"}
+             for v, at, who, src in (("256 KB", "2024", "guide", "https://a/guide"), ("1 MB", "2025", "blog", None),
+                                     ("1 MB", "2025", "reference", "https://a/ref"))]
+    feed = tmp_path / "f.jsonl"
+    feed.write_text("\n".join(map(json.dumps, lines)) + "\n\n", "utf-8")
+    run = lambda *a: CliRunner().invoke(main, ["--store", str(tmp_path / "s"), "observe", str(feed), "--live", *a])  # noqa: E731
+    assert "recorded: 3" in run("--one").output
+    shell = Nautilus(tmp_path / "s")
+    said = [[(c["what"], c["value"]) for c in e["changes"]] for e in shell.log.events() if e.get("changes")]
+    assert said == [[("opened", "256 KB")], [("disputed", "256 KB"), ("opened", "1 MB"), ("disputed", "1 MB")],
+                    [("sealed", "256 KB"), ("settled", "1 MB")]]
+    quotes = {q["claim"]: q["quote"] for e in shell.log.events() if e["type"] == "facts_quoted" for q in e["quotes"]}
+    assert [quotes[c.id] for c in shell.claims("Queue")] == ["up to 256 KB", "up to 1 MB", "up to 1 MB"]
+    feed.write_text('{"entity": "Queue"}\n', "utf-8")
+    assert "line 1:" in run().output

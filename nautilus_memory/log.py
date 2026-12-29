@@ -20,7 +20,12 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, ContextManager
 
-from spiritwriter.fabric import TraceEmitter, emitter, latest_trace_ref, parse_trace_ref, verify_trace_chain
+try:
+    import fcntl
+except ImportError:     # Windows
+    fcntl = None  # type: ignore[assignment]
+
+from spiritwriter.fabric import TraceEmitter, latest_trace_ref, parse_trace_ref, verify_trace_chain
 from spiritwriter.fabric.emitter import TraceChainError
 
 from nautilus_memory.claims import Claim
@@ -47,9 +52,9 @@ class Log:
 
     def add(self, kind: str, by: str = "nautilus-memory", **fields: Any) -> str | None:
         """Append one event and return a ref to it."""
-        # Spiritwriter locks the file itself where the system lets it. On Windows
-        # it can't, so we hold the store's lock and carry the chain on by hand.
-        shared = emitter.fcntl is not None
+        # Spiritwriter locks the file itself where the system has flock. On Windows
+        # only some versions can, so we hold the store's lock and carry the chain on by hand.
+        shared = fcntl is not None
         try:
             with nullcontext() if shared else self._lock():
                 torn = self._mend()
@@ -79,8 +84,8 @@ class Log:
         if not self.path.exists():
             return None
         with open(self.path, "r+b") as f:
-            if emitter.fcntl is not None:
-                emitter.fcntl.flock(f.fileno(), emitter.fcntl.LOCK_EX)  # let go of on closing
+            if fcntl is not None:
+                fcntl.flock(f.fileno(), fcntl.LOCK_EX)  # let go of on closing
             if f.seek(0, os.SEEK_END) == 0:
                 return None
             f.seek(-1, os.SEEK_END)

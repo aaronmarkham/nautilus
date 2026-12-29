@@ -161,7 +161,7 @@ func (s *Scene) draw(c *Canvas, x0, y0, w, h int, v *View, p *Place, lane, depth
 	g.spoke(c, 0, 0, 1, live.times(.8)) // the lip
 	for l := range p.Keys {
 		// What has sunk, each in its own chamber.
-		drop := 1 - math.Min(1, (now-get(s.sink, l))/.9)
+		drop := 1 - math.Max(0, math.Min(1, (now-get(s.sink, l))/.9))
 		for i, f := range p.sealed(p.Keys[l]) {
 			if i >= deep-1 {
 				break

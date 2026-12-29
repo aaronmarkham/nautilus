@@ -44,3 +44,19 @@ jobs:
       - run: go vet .
       - run: go test -v .
       - run: go build .
+
+  # The oldest Spiritwriter we say we work with, and the one that isn't released yet.
+  spiritwriter:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        version: ["spiritwriter==0.12.5", "spiritwriter @ git+https://github.com/aaronmarkham/spiritwriter-core@main"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e ".[dev]"
+      - run: pip install --force-reinstall --no-deps "${{ matrix.version }}"
+      - run: python -m pytest tests/ -v --tb=short

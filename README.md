@@ -90,6 +90,21 @@ Everything is explorable afterwards: open a fact to see who said it, the exact w
 became of it. Ask the same question in a few months, and the pages are read again. What they no
 longer say sinks.
 
+**Your own data.** Put one claim on a line, and watch them come in one at a time. This needs no
+model and no network:
+
+```bash
+nautilus-live --store /tmp/trial --feed examples/live/claims.jsonl --one
+```
+
+```json
+{"entity": "Queue service", "key": "maximum message size", "value": "1 MB", "at": "2025-08-10", "observer": "release notes", "source": "https://...", "quote": "The maximum message size is now 1 MB.", "given": {"queue type": "standard"}}
+```
+
+`source`, `quote` and `given` are optional. `--one` says that a key has one right value at a
+time, so that two values are a disagreement. Without it, or a schema, they all stand.
+A program can also pipe its claims to `nautilus observe - --live`.
+
 **The picture.** Each thing to know is a lane. The rim is what is true now, and what used to be
 true lies further in along its lane. Claims fly in from the pages on the left, and a lane turns
 red while its values are fighting.

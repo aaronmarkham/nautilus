@@ -491,7 +491,7 @@ func (v *View) pageRows(p *Place, pg *Page, w int) (out []Row) {
 	out = append(out, blank())
 	seen := map[string]bool{}
 	for _, h := range p.Claims {
-		if h.URL != pg.URL || h.Never || h.SameAs != "" || seen[h.Quote+h.Key+h.Value] {
+		if h.URL != pg.URL || h.Title != pg.Title || h.Never || h.SameAs != "" || seen[h.Quote+h.Key+h.Value] {
 			continue
 		}
 		seen[h.Quote+h.Key+h.Value] = true

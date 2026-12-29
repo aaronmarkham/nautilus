@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import json
 import os
+import time
 from dataclasses import replace
 from pathlib import Path
 
 import click
 from spiritwriter.fabric.shard import generate_signing_keypair
 
-from nautilus_memory import Claim, Schema, Signer, Nautilus, demo
+from nautilus_memory import Attribute, Claim, Schema, Signer, Nautilus, demo
 from nautilus_memory.ask import SERVER, AskFailed, Library, ask, pick
 from nautilus_memory.claims import shown, worded
 from nautilus_memory.schema import text
@@ -151,9 +152,14 @@ def _set_signers(shell, change):
 @main.command()
 @click.argument("claims", type=click.File(encoding="utf-8"))
 @click.option("--key", type=click.File(encoding="utf-8"), help="Sign them with this private key.")
+@click.option("--live", is_flag=True, help="Record each line as it comes, so that it can be watched. A line may have a \"quote\".")
+@click.option("--wait", default=0.0, type=click.FloatRange(0), help="With --live, seconds between lines.")
+@click.option("--one", is_flag=True, help="With --live, take it that a key the schema doesn't mention has one right value.")
 @click.pass_obj
-def observe(store, claims, key):
+def observe(store, claims, key, live, wait, one):
     """Record claims from a JSONL file, or - for stdin."""
+    if live:
+        return _observe_live(Nautilus(store), claims, key.read().strip() if key else None, wait, one)
     batch = [Claim.from_dict(json.loads(line)) for line in claims if line.strip()]
     report = Nautilus(store).observe(batch, key.read().strip() if key else None)
     for kind, n in sorted(report.counts.items()):
@@ -162,6 +168,28 @@ def observe(store, claims, key):
         click.echo(f"note: {len(report.unverified)} without a trusted signature, so recorded without a vote")
     for entity, key in report.undeclared:
         click.echo(shown(f"note: {entity} / {key}") + " holds several values and is not in the schema")
+
+
+def _observe_live(shell, lines, key, wait, one):
+    done = 0
+    for n, line in enumerate(lines, 1):
+        if not line.strip():
+            continue
+        try:
+            d = json.loads(line)
+            quote = d.pop("quote", None)
+            claim = Claim.from_dict(d).stamped()
+        except (ValueError, TypeError, AttributeError) as e:
+            raise click.ClickException(shown(f"line {n}: {e}")) from None
+        if one and text(claim.key) not in {text(k) for k in shell.schema.attributes}:
+            shell.migrate(lambda now: replace(now, attributes={**now.attributes, claim.key: Attribute("one")}))
+        if quote:
+            shell.log.add("facts_quoted", entity=claim.entity, url=claim.source or "", title=claim.observer,
+                          quotes=[{"claim": claim.id, "quote": " ".join(str(quote).split())[:400]}])
+        shell.observe(claim, key)
+        done += 1
+        time.sleep(wait)
+    click.echo(f"recorded: {done}")
 
 
 @main.command()

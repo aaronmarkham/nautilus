@@ -40,17 +40,30 @@ func command() ([]string, error) {
 	return nil, errors.New("can't find the nautilus command. In the nautilus folder, run: pip install -e .")
 }
 
-func (w *Worker) start(question string) error {
+func (w *Worker) ask(question string) error {
+	return w.start("ask", "--pages", fmt.Sprint(w.Pages), "--", question)
+}
+
+// feed records claims from a file one at a time, so that they can be watched coming in.
+func (w *Worker) feed(path string, wait float64, one bool) error {
+	args := []string{"observe", "--live", "--wait", fmt.Sprint(wait)}
+	if one {
+		args = append(args, "--one")
+	}
+	return w.start(append(args, "--", path)...)
+}
+
+func (w *Worker) start(args ...string) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if w.cmd != nil {
-		return errors.New("still working on the last question")
+		return errors.New("still working on the last one")
 	}
 	argv, err := command()
 	if err != nil {
 		return err
 	}
-	argv = append(argv, "--store", w.Store, "ask", "--pages", fmt.Sprint(w.Pages), "--", question)
+	argv = append(append(argv, "--store", w.Store), args...)
 	c := exec.Command(argv[0], argv[1:]...)
 	c.Env = append(os.Environ(), "PYTHONIOENCODING=utf-8", "PYTHONUTF8=1")
 	var out bytes.Buffer
@@ -93,7 +106,7 @@ func (w *Worker) stop() {
 }
 
 func (v *View) ask(work *Worker, question string) {
-	if err := work.start(question); err != nil {
+	if err := work.ask(question); err != nil {
 		v.Note = clean(err.Error())
 		return
 	}
