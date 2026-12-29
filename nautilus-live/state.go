@@ -50,6 +50,7 @@ type Place struct {
 type Heard struct {
 	Said
 	Title, URL, Quote, Because string
+	Note                       string // what whoever quoted it had to add
 	SHA                        string // which edition of the page
 }
 
@@ -275,7 +276,7 @@ func (w *World) apply(e Event, now float64) {
 		h := Heard{Said: s}
 		h.Key, h.Value, h.Who = clean(s.Key), clean(s.Value), clean(s.Who)
 		if q, ok := w.quotes[s.Claim]; ok {
-			h.Title, h.URL, h.Quote, h.Because, h.SHA = q.Title, q.URL, q.Quote, q.Because, q.SHA
+			h.Title, h.URL, h.Quote, h.Because, h.Note, h.SHA = q.Title, q.URL, q.Quote, q.Because, q.Note, q.SHA
 		} else { // it takes something back, or says it in other words
 			for _, x := range p.Pages {
 				if x.Title == h.Who && x.URL != "" {
@@ -354,7 +355,7 @@ func (w *World) asked(p *Place, e Event, now float64) {
 			if q.Because == "" { // or else it is the same one, read again
 				x.Facts++
 			}
-			w.quotes[q.Claim] = Heard{Title: x.Title, URL: x.URL, Quote: clean(q.Quote), Because: clean(q.Because), SHA: w.current[x.URL]}
+			w.quotes[q.Claim] = Heard{Title: x.Title, URL: x.URL, Quote: clean(q.Quote), Because: clean(q.Because), Note: clean(q.Note), SHA: w.current[x.URL]}
 		}
 	case "ask_settling":
 		p.Stage = "settling disagreements"

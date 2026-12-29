@@ -232,8 +232,14 @@ func TestTheDemoPlaysAtItsOwnPaceAndAgain(t *testing.T) {
 		for now := 1.0; now < 10.5; now += .05 {
 			v.step(now)
 		}
-		if v.Chain.N < 9 || v.Chain.N > 11 {
-			t.Error("in ten seconds it told", v.Chain.N)
+		told := 0 // a quote goes with the claim it is for
+		for _, e := range events[:v.Chain.N] {
+			if e.Type != "facts_quoted" {
+				told++
+			}
+		}
+		if told < 9 || told > 11 {
+			t.Error("in ten seconds it told", told)
 		}
 		for now := 11.0; now < 60; now += .05 {
 			v.step(now)
@@ -639,6 +645,55 @@ func TestTheLibraryLeadsFromAShellToItsBooks(t *testing.T) {
 	_, raw, _ = ask("GET", "/data?seen="+got.Seen, nil)
 	if err := json.Unmarshal([]byte(raw), &got); err != nil || len(got.Books[0].Editions) != 2 || got.Shells[0].Keys[0].Facts[0].Voices[0].SHA != sha {
 		t.Fatal(err, raw)
+	}
+}
+
+func TestABookCanBeALineAndALink(t *testing.T) {
+	l := &Library{Told: demoLog}
+	base, err := l.serve()
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := http.Get(base + "data")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer got.Body.Close()
+	var all struct {
+		Books  []struct{ ID, URL string }
+		Shells []struct {
+			Keys []struct {
+				Facts []struct {
+					Voices []struct{ Quote, Note string }
+				}
+			}
+		}
+	}
+	if err := json.NewDecoder(got.Body).Decode(&all); err != nil {
+		t.Fatal(err)
+	}
+	for _, b := range all.Books {
+		if b.URL == "" {
+			t.Error("nothing to read for", b.ID)
+		}
+	}
+	notes := 0
+	for _, s := range all.Shells {
+		for _, k := range s.Keys {
+			for _, f := range k.Facts {
+				for _, v := range f.Voices {
+					if v.Quote == "" {
+						t.Error("no line for", f)
+					}
+					if v.Note != "" {
+						notes++
+					}
+				}
+			}
+		}
+	}
+	if len(all.Books) < 14 || notes == 0 {
+		t.Error(len(all.Books), notes)
 	}
 }
 

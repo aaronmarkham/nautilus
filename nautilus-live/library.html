@@ -139,6 +139,7 @@ linear-gradient(#9a6238,#6a3f22);border-top:9px solid #c4873c;box-shadow:inset 0
 .text mark.because{background:#bfe3d6}
 .text mark.near{background:#f8c9a4}
 .text .big{font-size:22px;line-height:1.4}
+.text .who{color:#5d4d3b}.text .kept{margin-top:22px;padding-top:10px;border-top:1px solid #0002;color:#5d4d3b;font-size:15px}
 .gonenote{background:#f8c9a4;color:#4d2508;padding:9px 18px;font-size:15px}
 
 /* the helper */
@@ -298,9 +299,15 @@ async function fill(box,c,quote,because,gone){
   const p=c.sha?await pageText(c.sha):{text:null};
   if(p.altered)box.before(el('p','gonenote','This copy has been altered since it was read: it no longer fits its hash.'));
   if(p.text==null){
-    const said=fact?fact.voices.filter(v=>v.book===c.book&&v.sha===c.sha):[];
-    box.replaceChildren(...(said.length?said:[{value:'',quote:quote}]).map(v=>el('p','big',v.quote?'“'+v.quote+'”':fact?`${fact.key}: ${v.value||fact.value}`+(v.at?`, ${day(v.at)}`:''):'')),
-      el('p','',c.sha?'No copy of this page was kept.':'Nobody kept a page for this. It is what they said.'));
+    // Nothing but the lines somebody took from it, or what they said: for the fact in hand, or else all of them.
+    const from=vs=>vs.filter(v=>v.book===c.book&&v.sha===c.sha&&(!at||!v.at||v.at<=at)),mine=fact?from(fact.voices):[];
+    const all=mine.length?mine:from(data.shells.filter(s=>!shell||s.name===shell).flatMap(s=>s.keys.flatMap(k=>k.facts.flatMap(f=>f.voices.map(v=>({...v,key:k.name,value:v.value||f.value}))))));
+    const seen=new Map();for(const v of all){const k=v.quote||[v.key,v.value,v.at].join('|'),x=seen.get(k);if(x){if(!x.names.includes(v.who))x.names.push(v.who)}else seen.set(k,{...v,names:[v.who]})}
+    const said=[...seen.values()],lines=said.some(v=>v.quote),url=bookOf(c.book).url;
+    box.replaceChildren(...(said.length?said:[{value:'',quote,names:[]}]).flatMap(v=>v.quote?
+        [el('p','big',el('mark','','“'+v.quote+'”')),v.note&&el('p','',v.note),v.names.length&&el('p','who',v.names.join(' and ')+(v.never?', taking it back':v.at?`, ${day(v.at)}`:''))].filter(Boolean)
+        :[el('p','big',v.key||mine.length?`${v.key||fact.key}: ${v.value||fact.value}`+(v.at?`, ${day(v.at)}`:''):'')]),
+      el('p','kept',lines?(said.length>1?'Only these lines were kept':'Only this line was kept')+(url?'. The page itself is at the link above.':', not the page.'):c.sha?'No copy of this page was kept.':'Nobody kept a page for this. It is what they said.'));
     return;
   }
   const nodes=blocks(p.text).map(b=>el({h:'h3',pre:'pre',p:'p'}[b.kind],'',b.text));
@@ -391,7 +398,7 @@ function table(s,fs,onTable){
   }else left.append(button('btn quiet',()=>{open=[];looking=null;show()},'Put it back'));
   const right=el('div',''), used=fact?new Set(copies([fact]).map(id)):null;
   const pile=el('div','pile');
-  for(const c of onTable.values()){const b=bookOf(c.book),old=isOld(b,c.sha),x=button('cover'+(old?' old':'')+(open.some(o=>id(o)===id(c))?' on':used&&!used.has(id(c))?' dim':''),()=>opened(c),el('b','',b.title),el('small','',old?'old edition':copyName(b,c.sha)||(c.sha?'':'said it')));
+  for(const c of onTable.values()){const b=bookOf(c.book),old=isOld(b,c.sha),x=button('cover'+(old?' old':'')+(open.some(o=>id(o)===id(c))?' on':used&&!used.has(id(c))?' dim':''),()=>opened(c),el('b','',b.title),el('small','',old?'old edition':copyName(b,c.sha)||(c.sha?'':b.url?'a line from it':'said it')));
     x.dataset.copy=id(c);x.dataset.cloth=cloth[hash(b.id)%cloth.length];x.style.setProperty('--c',x.dataset.cloth);x.setAttribute('aria-pressed',open.some(o=>id(o)===id(c)));pile.append(x)}
   const spread=el('div','open');
   for(const c of open)spread.append(book(c,fs));

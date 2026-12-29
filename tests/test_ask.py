@@ -212,7 +212,7 @@ def test_not_being_signed_in_says_what_to_do(monkeypatch):
 
 
 def test_a_file_of_claims_can_be_watched_coming_in(tmp_path):
-    lines = [{"entity": "Queue", "key": "max size", "value": v, "at": at, "observer": who, "source": src, "quote": f"up to {v}"}
+    lines = [{"entity": "Queue", "key": "max size", "value": v, "at": at, "observer": who, "source": src, "quote": f"up to {v}", "note": "per  message"}
              for v, at, who, src in (("256 KB", "2024", "guide", "https://a/guide"), ("1 MB", "2025", "blog", None),
                                      ("1 MB", "2025", "reference", "https://a/ref"))]
     feed = tmp_path / "f.jsonl"
@@ -225,6 +225,7 @@ def test_a_file_of_claims_can_be_watched_coming_in(tmp_path):
                     [("sealed", "256 KB"), ("settled", "1 MB")]]
     quotes = {q["claim"]: q["quote"] for e in shell.log.events() if e["type"] == "facts_quoted" for q in e["quotes"]}
     assert [quotes[c.id] for c in shell.claims("Queue")] == ["up to 256 KB", "up to 1 MB", "up to 1 MB"]
+    assert {q["note"] for e in shell.log.events() if e["type"] == "facts_quoted" for q in e["quotes"]} == {"per message"}
     feed.write_text('{"entity": "Queue"}\n', "utf-8")
     assert "line 1:" in run().output
 

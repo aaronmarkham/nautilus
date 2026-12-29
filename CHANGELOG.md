@@ -57,6 +57,8 @@
   and uses a new temporary store unless you name one with `--store`. `NAUTILUS_STORE` doesn't count there.
 - `nautilus-live --library`: the store in a browser, as shells and the books they came from, with old
   editions beside newer ones.
+- Every claim in the Everest and S3 stories has a page to read and a line from it. A claim fed in with a
+  `quote` can have a `note` as well, and the library shows both when it has no copy of the page.
 - `nautilus refresh`: fetch the pages behind a subject again, and read only those that changed.
 - `nautilus observe --live` and `nautilus-live --feed`: record claims one at a time and watch them.
 - The log has every claim as it arrives (`said`, or a `claims_recorded` event if nothing came of

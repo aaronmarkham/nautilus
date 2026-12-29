@@ -56,7 +56,7 @@ type Event struct {
 type Link struct{ Title, URL string }
 
 type Quote struct {
-	Claim, Quote, Because, Key, Value string
+	Claim, Quote, Because, Note, Key, Value string
 }
 
 type AnswerRow struct {

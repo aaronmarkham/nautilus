@@ -240,7 +240,7 @@ def _observe_live(shell, lines, key, wait, one):
             continue
         try:
             d = json.loads(line)
-            quote = d.pop("quote", None)
+            quote, note = d.pop("quote", None), d.pop("note", None)
             claim = Claim.from_dict(d).stamped()
         except (ValueError, TypeError, AttributeError) as e:
             raise click.ClickException(shown(f"line {n}: {e}")) from None
@@ -248,7 +248,8 @@ def _observe_live(shell, lines, key, wait, one):
             shell.migrate(lambda now: replace(now, attributes={**now.attributes, claim.key: Attribute("one")}))
         if quote:
             shell.log.add("facts_quoted", entity=claim.entity, url=claim.source or "", title=claim.observer,
-                          quotes=[{"claim": claim.id, "quote": " ".join(str(quote).split())[:400]}])
+                          quotes=[{"claim": claim.id, "quote": " ".join(str(quote).split())[:400],
+                                   **({"note": " ".join(str(note).split())[:400]} if note else {})}])
         shell.observe(claim, key)
         done += 1
         time.sleep(wait)

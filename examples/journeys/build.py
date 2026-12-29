@@ -225,6 +225,22 @@ PAGES = {
 KEYS, CONSOLE, ROLE = "AWS CLI or SDK, long-term keys", "S3 console", "signed by a role, by default"
 
 
+# The line behind each claim, by who said it and what, and what the line leaves out.
+READ = {
+    ("CLI reference", "7 days"): ("cli", "Maximum is 604800 seconds.", "604,800 seconds is 7 days."),
+    ("Download page", "12 hours"): ("download", "the maximum expiration time for a presigned URL is 12 hours", ""),
+    ("Presigned URL page", "1 hour"): ("presigned", "the presigned URL expires when the role session ends, which by default is 1 hour", ""),
+    ("re:Post", "7 days"): ("repost", "you can set the expiration time up to 7 days when you use AWS Command Line Interface", ""),
+    ("re:Post", "12 hours"): ("repost", "You can set the URL to expire between 1 minute and 12 hours", "With the S3 console."),
+}
+
+
+def read(c: Claim) -> tuple[str, str, str, str]:
+    """Where a claim about the link can be read: the page's title, its address, the line, and a note on it."""
+    page, quote, note = READ[c.observer, c.value]
+    return (*PAGES[page], quote, note)
+
+
 def lasts(value: str, step: int, who: str, made: str = "", **kw) -> Claim:
     return Claim("S3 link", LASTS, value, moment(step), who, given={"made with": made} if made else (),
                  **{"observed_at": moment(step), **kw})

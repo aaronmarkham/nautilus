@@ -104,7 +104,7 @@ nautilus-live --feed examples/live/claims.jsonl --rules examples/live/rules.yaml
 {"entity": "Queue service", "key": "maximum message size", "value": "1 MB", "at": "2025-08-10", "observer": "release notes", "source": "https://...", "quote": "The maximum message size is now 1 MB.", "given": {"queue type": "standard"}}
 ```
 
-`source`, `quote` and `given` are optional. A program can also pipe its claims to
+`source`, `quote`, `given` and a `note` to go with the quote are optional. A program can also pipe its claims to
 `nautilus observe - --live`.
 
 **Your own rules.** The rules file says how facts are judged. Change it, run the feed again, and

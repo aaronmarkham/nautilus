@@ -157,6 +157,9 @@ func (v *View) step(now float64) {
 		e := v.Queue[0]
 		v.Queue = v.Queue[1:]
 		v.take(e, now, true)
+		if v.Steady && e.Type == "facts_quoted" {
+			continue // it goes with the claim after it
+		}
 		pace := v.Pace
 		if len(v.Queue) > 12 && !v.Steady {
 			pace *= 12 / float64(len(v.Queue))

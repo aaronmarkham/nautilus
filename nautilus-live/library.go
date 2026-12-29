@@ -215,7 +215,7 @@ func (l *Library) catalogue() M {
 						title = h.Who
 					}
 					voices = append(voices, M{"book": book(h.URL, title), "sha": h.SHA, "who": h.Who, "at": h.At, "value": h.Value,
-						"quote": h.Quote, "because": h.Because, "never": h.Never, "ended": h.Ended})
+						"quote": h.Quote, "because": h.Because, "note": h.Note, "never": h.Never, "ended": h.Ended})
 				}
 				facts = append(facts, M{"value": f.Value, "given": f.Given, "state": state, "start": f.Start, "end": f.End, "by": f.By,
 					"doubted": doubted[fold(f.Key)+"\x00"+fold(f.Value)+"\x00"+fold(f.Given)], "voices": voices})
