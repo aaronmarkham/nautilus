@@ -94,7 +94,7 @@ longer say sinks. A fact whose quote is gone, but which may only be worded diffe
 kept and flagged.
 
 **Your own data.** Put one claim on a line, and watch them come in one at a time. This needs no
-model and no network, and starts a new store in a temporary folder unless you give it one:
+model and no network, and starts a new store in a temporary folder unless you give it `--store`:
 
 ```bash
 nautilus-live --feed examples/live/claims.jsonl --rules examples/live/rules.yaml

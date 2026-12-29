@@ -11,20 +11,21 @@
 Only what the file says changes. Everything else stays as the schema has it, whoever
 set it, and taking a line out brings that back. Where both say something, the file wins.
 Settings for a key win over a pattern, a later pattern over an earlier one, and all of
-them over ``everything``.
+them over ``everything``. A star that is part of a name is written ``'\\*'``.
 """
 
 from __future__ import annotations
 
-import json
 import os
 import re
+import reprlib
+import shutil
 from pathlib import Path
 from typing import Any, Iterable
 
 import yaml
 
-from nautilus_memory.schema import NORMALIZERS, Attribute, Overrides, Schema, text
+from nautilus_memory.schema import NORMALIZERS, Attribute, Overrides, Schema, one_pattern, text
 
 FILE = "nautilus.yaml"
 MOST = 1_000_000    # bytes
@@ -55,8 +56,21 @@ class _Loader(yaml.SafeLoader):
         return super().construct_mapping(node, deep)
 
 
+# YAML 1.1 reads 010 as 8 and 1:30 as 90. Only plain numbers are numbers here, and the rest is refused as text.
+_NUMBERS = {"tag:yaml.org,2002:int": r"[-+]?(?:0|[1-9][0-9]*)$", "tag:yaml.org,2002:float": r"[-+]?[0-9]+\.[0-9]*$|[-+]?\.[0-9]+$"}
+_Loader.yaml_implicit_resolvers = {
+    first: [(tag, pattern) for tag, pattern in found if tag not in _NUMBERS]
+    for first, found in yaml.SafeLoader.yaml_implicit_resolvers.items()}
+for _tag, _pattern in _NUMBERS.items():
+    _Loader.add_implicit_resolver(_tag, re.compile(_pattern), list("-+.0123456789"))
+
+
 def load(path: Path) -> Overrides:
     """Read a rules file. A mistake anywhere in it is a ValueError of one line, and none of it counts."""
+    return _check(path, _read(path))
+
+
+def _read(path: Path) -> bytes:
     try:
         with open(path, "rb") as f:
             raw = f.read(MOST + 1)
@@ -64,6 +78,10 @@ def load(path: Path) -> Overrides:
         raise ValueError(f"{path} can't be read: {e.strerror or e}") from e
     if len(raw) > MOST:
         raise ValueError(f"{path} is too big to be a rules file")
+    return raw
+
+
+def _check(path: Path, raw: bytes) -> Overrides:
     try:
         found = yaml.load(raw.decode("utf-8-sig"), _Loader)  # noqa: S506 - a SafeLoader
     except yaml.YAMLError as e:
@@ -82,7 +100,7 @@ def _mapping(found: Any, what: str) -> dict[Any, Any]:
     if found is None:       # a heading with everything under it commented out
         return {}
     if not isinstance(found, dict):
-        raise ValueError(f"{what} should have settings under it, not {found!r:.60}")
+        raise ValueError(f"{what} should have settings under it, not {reprlib.repr(found)}")
     return found
 
 
@@ -98,12 +116,12 @@ def _parse(found: Any) -> Overrides:
     patterns, exact = [], []
     for key, settings in _mapping(top.get("keys"), "'keys'").items():
         if not isinstance(key, str) or not text(key):
-            raise ValueError(f"the key {key!r} should be text; put it in quotes")
+            raise ValueError(f"the key {reprlib.repr(key)} should be text; put it in quotes")
         if text(key) in seen:
             raise ValueError(f"the key {key!r} is there twice")
         seen.add(text(key))
         if got := _settings(settings, repr(key)):
-            (patterns if "*" in key else exact).append((text(key), got))
+            (patterns if "*" in text(key).replace("\\*", "") else exact).append((text(key), got))
     return tuple(out + patterns + exact)
 
 
@@ -117,16 +135,17 @@ def _settings(found: Any, what: str) -> dict[str, Any]:
         try:
             Attribute(**{name: value})
         except (ValueError, TypeError) as e:
-            raise ValueError(f"{what}: {e if isinstance(e, ValueError) else f'{name} can not be {value!r:.60}'}") from None
+            raise ValueError(f"{what}: {e if isinstance(e, ValueError) else f'{name} can not be {reprlib.repr(value)}'}") from None
         out[name] = value
     return out
 
 
 def show(schema: Schema, keys: Iterable[str]) -> str:
-    """What is in force for these keys, with a mark on what the file decided."""
+    """What is in force for these keys, and for any other, with a mark on what the file decided."""
     lines = []
-    for key in keys:
-        a, ours = schema.attribute(key), schema.overridden(key)
+    everything = dict(dict(schema.overrides).get("*", {}))
+    for key, a, ours in [*((k, schema.attribute(k), schema.overridden(k)) for k in keys),
+                         ("anything else", Attribute(**everything), everything)]:
         said = [f"{name} {value}{'*' if name in ours else ''}" for name in SETTINGS
                 if (value := getattr(a, name)) != getattr(Attribute(), name) or name in ours or name in ("holds", "quorum")]
         lines.append(f"{key}: {', '.join(said)}")
@@ -144,22 +163,42 @@ def starter(schema: Schema, keys: Iterable[str]) -> str:
             "", "keys:", '  # "*timeout*":     # a pattern: every key with "timeout" in it', "  #   quorum: 1"]
     for key in keys:
         a = schema.attribute(key)
-        out += ["", f"  # {json.dumps(key, ensure_ascii=False)}:", f"  #   holds: {a.holds}", f"  #   quorum: {a.quorum}",
+        out += ["", f"  # {_quoted(key)}:", f"  #   holds: {a.holds}", f"  #   quorum: {a.quorum}",
                 f"  #   fresh_for: {a.fresh_for}{'' if isinstance(a.fresh_for, str) else ' days'}"]
-    return "\n".join(out) + "\n"
+    said = "\n".join(out) + "\n"
+    if _check(Path(FILE), said.encode("utf-8")) != ():
+        raise ValueError("a key in this store has a name that can't be written safely into a rules file")
+    return said
+
+
+def _quoted(key: str) -> str:
+    """A key as YAML writes it, whatever is in it. A star in a name is only a star."""
+    return yaml.safe_dump(key.replace("*", "\\*"), default_style='"', allow_unicode=True, width=10**9).strip()
+
+
+def unused(schema: Schema, keys: Iterable[str]) -> list[str]:
+    """What the file names that no key in the store fits, such as a name with a typing mistake."""
+    have = [text(k) for k in keys]
+    return [name for name, pattern in ((p, one_pattern(p)) for p, _ in schema.overrides) if name != "*"
+            and not any(pattern.fullmatch(k) for k in have)]
 
 
 def install(source: Path, root: Path) -> Path | None:
     """Copy a rules file to a store, once it is known to be good. A different one there is kept as ``.old``."""
-    load(source)
-    new, target, kept = source.read_bytes(), root / FILE, None
+    new, target, kept = _read(source), root / FILE, None
+    _check(source, new)
     root.mkdir(parents=True, exist_ok=True)
-    if target.exists():
-        if target.read_bytes() == new:
-            return None
-        kept = target.with_name(FILE + ".old")
-        os.replace(target, kept)
-    tmp = target.with_name(FILE + ".tmp")
-    tmp.write_bytes(new)
-    os.replace(tmp, target)
+    if target.exists() and target.read_bytes() == new:
+        return None
+    tmp = target.with_name(f"{FILE}.{os.getpid()}.tmp")
+    try:
+        tmp.write_bytes(new)
+        if target.exists():
+            n = 1
+            while (kept := target.with_name(FILE + ".old" + (f".{n}" if n > 1 else ""))).exists():
+                n += 1
+            shutil.copy2(target, kept)
+        os.replace(tmp, target)     # so there is never a moment without a file
+    finally:
+        tmp.unlink(missing_ok=True)
     return kept

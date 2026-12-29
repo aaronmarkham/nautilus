@@ -371,3 +371,16 @@ def test_a_refresh_of_something_that_did_not_come_from_pages(tmp_path):
     ask(shell, Q, Reader(FACTS), Docs({"rules": RULES}))
     assert refresh(shell, "Local schedule", None, Docs({"rules": None})) == []
     assert "not_found" in shell.log.events()[-1]["why"]
+
+
+def test_asking_again_does_not_copy_a_rules_file_into_the_schema(tmp_path):
+    docs = Docs({"rules": RULES, "scheduler": SCHEDULER})
+    ask(Nautilus(tmp_path), Q, Reader(FACTS, SETTLED), docs)
+    (tmp_path / "nautilus.yaml").write_text("keys: {region: {holds: one, quorum: 1}}", "utf-8")
+    shell = Nautilus(tmp_path)
+    shell.observe([Claim("Local schedule", "region", "a", "2026-01-01", "ann"), Claim("Local schedule", "region", "b", "2026-02-01", "bob")])
+    ask(shell, Q, Reader(FACTS, SETTLED), docs)
+    (tmp_path / "nautilus.yaml").unlink()
+    shell = Nautilus(tmp_path)
+    assert shell.schema.attribute("region").holds == "many"
+    assert {f.value for f in shell.surface("Local schedule").facts if f.key == "region"} == {"a", "b"}

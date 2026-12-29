@@ -54,7 +54,7 @@
   in what was found. It draws from the log alone, so it can watch any store.
 - `nautilus.yaml` beside a store changes quorum, freshness and the rest without code, for all keys, a
   pattern or one key. `nautilus rules` shows what is in force. `nautilus-live --feed` takes `--rules`,
-  and uses a new temporary store unless you name one.
+  and uses a new temporary store unless you name one with `--store`. `NAUTILUS_STORE` doesn't count there.
 - `nautilus-live --library`: the store in a browser, as shells and the books they came from, with old
   editions beside newer ones.
 - `nautilus refresh`: fetch the pages behind a subject again, and read only those that changed.

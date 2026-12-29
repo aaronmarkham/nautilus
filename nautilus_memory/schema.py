@@ -212,6 +212,12 @@ class Signer:
         return any(fnmatchcase(text(entity), p) for p in self.about)
 
 
+def one_pattern(said: str) -> re.Pattern[str]:
+    """What a rules file means by a key: ``*`` is anything, and ``\\*`` is a star."""
+    return re.compile("".join({"*": ".*", "\\*": re.escape("*")}.get(p) or re.escape(p)
+                              for p in re.split(r"(\\?\*)", said)), re.S)
+
+
 # Settings from a rules file, weakest first: a key or a pattern with *, and what it says.
 Overrides = tuple[tuple[str, dict[str, Any]], ...]
 
@@ -247,7 +253,7 @@ class Schema:
         object.__setattr__(self, "_same", {})
         object.__setattr__(self, "overrides", tuple((p, dict(s)) for p, s in self.overrides))
         object.__setattr__(self, "_matching", [
-            (re.compile(".*".join(map(re.escape, p.split("*"))), re.S), s) for p, s in self.overrides])
+            (one_pattern(p), s) for p, s in self.overrides])
         object.__setattr__(self, "_found", {})
 
     def saying(self, same: dict[tuple[str, str], str]) -> Schema:

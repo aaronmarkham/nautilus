@@ -1,5 +1,7 @@
 import json
+import os
 import shutil
+import time
 from pathlib import Path
 
 import pytest
@@ -199,3 +201,131 @@ def test_setting_a_schema_says_what_the_file_still_decides(root, tmp_path_factor
     new.write_text(json.dumps({"attributes": {"size": {"quorum": 2}, "has": {}}}), "utf-8")
     out = CliRunner().invoke(main, ["--store", str(root), "schema", str(new)])
     assert out.exit_code == 0 and "nautilus.yaml has the last word on size\n" in out.output
+
+
+def test_an_older_version_does_not_leave_layers_that_nobody_repairs(root):
+    put(root, "everything: {quorum: 1}")
+    Nautilus(root)
+    raw = json.loads((root / "nautilus-schema.json").read_text("utf-8"))
+    assert raw["rules"] >= 14       # a version from before there were rules files rebuilds, says so, and we rebuild after it
+
+
+def test_a_change_that_was_killed_half_way_is_finished_or_undone_by_the_next(tmp_path, monkeypatch):
+    shell = Nautilus(tmp_path, ONE)
+    places = ["A", "B", "C", "D"]
+    for p in places:
+        shell.observe([Claim(p, "size", "1", "2020", "ann"), Claim(p, "size", "2", "2021", "bob")])
+
+    class Killed(BaseException):
+        pass
+
+    def values():
+        s = Nautilus(tmp_path)
+        return [sorted(f.value for f in s.surface(p).facts) for p in places]
+    was, real = values(), Nautilus._move
+    for undone in (True, False):
+        moved = []
+
+        def move(self, entity, old):
+            if len(moved) == 2:
+                raise Killed
+            moved.append(entity)
+            real(self, entity, old)
+        put(tmp_path, "everything: {quorum: 1}")
+        with monkeypatch.context() as m:
+            m.setattr(Nautilus, "_move", move)
+            with pytest.raises(Killed):
+                Nautilus(tmp_path)
+        if undone:
+            (tmp_path / rules.FILE).unlink()
+        assert values() == (was if undone else [["2"]] * 4)
+
+
+@pytest.mark.parametrize("name", ["a\u2028  \"*\": {quorum: 1}\u2028  #", "bell\u007f", "nel\u0085x: 1", "quote\"s \\ 'here'", "select *",
+                                  "\n*: {quorum: 1}", "tab\there", "# no", "é 山 🐚", "a" * 300])
+def test_a_name_cannot_put_settings_into_the_starter_file(tmp_path, name):
+    shell = Nautilus(tmp_path)
+    shell.observe(Claim("Queue", name, "x", "2025", "stranger"))
+    said = rules.starter(shell.schema, [c.key for c in shell.claims("Queue")])
+    put(tmp_path, said)
+    assert Nautilus(tmp_path).schema.overrides == ()
+    # And uncommenting it changes that key, and no other.
+    key = shell.claims("Queue")[0].key
+    put(tmp_path, f"keys: {{{rules._quoted(key)}: {{quorum: 5}}}}")
+    schema = Nautilus(tmp_path).schema
+    assert schema.attribute(key).quorum == 5 and schema.attribute("select count").quorum == schema.attribute("other").quorum == 2
+
+
+def test_a_star_can_be_only_a_star(tmp_path):
+    put(tmp_path, r"""keys: {'select \*': {quorum: 3}, "drop *": {quorum: 4}, "＊": {quorum: 7}}""")
+    schema = Nautilus(tmp_path).schema
+    assert [schema.attribute(k).quorum for k in ("select *", "select count", "drop x")] == [3, 7, 7]   # the full-width one is a pattern
+
+
+def test_there_is_always_a_file_while_a_new_one_goes_in(root, tmp_path_factory, monkeypatch):
+    new = tmp_path_factory.mktemp("new") / "r.yaml"
+    put(root, "everything: {quorum: 1}")
+    assert facts(Nautilus(root)) == REPLACED
+    new.write_text("everything: {quorum: 1, fresh_for: 5}", "utf-8")
+    real = Path.write_bytes
+
+    def full(self, data):
+        if self.name.startswith(rules.FILE):
+            assert facts(Nautilus(root)) == REPLACED
+            raise OSError(28, "No space left on device")
+        return real(self, data)
+    with monkeypatch.context() as m:
+        m.setattr(Path, "write_bytes", full)
+        with pytest.raises(OSError):
+            rules.install(new, root)
+    assert facts(Nautilus(root)) == REPLACED and [p.name for p in root.glob("*.yaml*")] == [rules.FILE]
+    for n in (5, 6, 7):
+        new.write_text(f"everything: {{quorum: {n}}}", "utf-8")
+        rules.install(new, root)
+    kept = {p.name: p.read_text("utf-8") for p in root.glob("*.old*")}
+    assert "quorum: 1" in kept["nautilus.yaml.old"] and "quorum: 5" in kept["nautilus.yaml.old.2"] and len(kept) == 3
+
+
+def test_rules_are_read_once(root, tmp_path_factory, monkeypatch):
+    source, reads, real = tmp_path_factory.mktemp("s") / "r.yaml", [], rules._read
+    source.write_text("everything: {quorum: 1}", "utf-8")
+
+    def once(path):     # like a pipe: there is nothing left the second time
+        out = real(path)
+        source.write_bytes(b"")
+        reads.append(path)
+        return out
+    monkeypatch.setattr(rules, "_read", once)
+    rules.install(source, root)
+    assert (root / rules.FILE).read_text("utf-8") == "everything: {quorum: 1}" and len(reads) == 1
+
+
+@pytest.mark.parametrize("said", ["quorum: 010", "fresh_for: 1:30", "quorum: 0x2", "quorum: 0b10", "quorum: 1_0", "resistance: 1:30.5"])
+def test_numbers_that_are_not_what_they_look_like_are_refused(tmp_path, said):
+    put(tmp_path, f"everything: {{{said}}}")
+    with pytest.raises(ValueError, match="nautilus.yaml"):
+        Nautilus(tmp_path)
+
+
+def test_a_value_that_unfolds_is_not_written_out(tmp_path):
+    lines = ["everything:", "  - &a0 [x,x,x,x,x,x,x,x,x,x]"]
+    lines += [f"  - &a{n} [{','.join([f'*a{n - 1}'] * 10)}]" for n in range(1, 30)]
+    put(tmp_path, "\n".join(lines))
+    begun = time.monotonic()
+    with pytest.raises(ValueError, match="should have settings"):
+        Nautilus(tmp_path)
+    assert time.monotonic() - begun < 2
+
+
+@pytest.mark.skipif(os.name != "posix", reason="links need rights on Windows")
+def test_a_broken_link_is_a_mistake_and_not_no_file(root):
+    (root / rules.FILE).symlink_to("/nowhere/rules.yaml")
+    with pytest.raises(ValueError, match="can't be read"):
+        Nautilus(root)
+
+
+def test_the_command_shows_all_of_it_and_names_that_fit_nothing(root):
+    put(root, "everything: {fresh_for: 5, resistance: 0}\nkeys: {sise: {quorum: 1}, 'si*': {quorum: 2}}")
+    said = CliRunner().invoke(main, ["--store", str(root), "rules"]).output
+    assert "anything else: holds many, quorum 2, resistance 0*, fresh_for 5*" in said
+    assert "nothing in this store is called 'sise' yet" in said and "'si*'" not in said

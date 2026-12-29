@@ -300,8 +300,8 @@ def test_hostile_wording_takes_no_time():
 def test_a_write_during_a_migration_is_not_left_under_the_old_schema(tmp_path):
     shell = Nautilus(tmp_path, PEOPLE)
     shell.observe([c("Harrow", "people", v, "ann", at) for v, at in (("200", "1720"), ("900", "1890"))])
-    code = ("import sys;from nautilus_memory import *;n=Nautilus(sys.argv[1]);print('up',flush=True)\n"
-            "n.observe(Claim('Harrow','people','900','1890','bob',observed_at='1890'))")
+    code = ("import sys;from nautilus_memory import *;print('up',flush=True)\n"
+            "Nautilus(sys.argv[1]).observe(Claim('Harrow','people','900','1890','bob',observed_at='1890'))")
     move, runs = shell._move, []
 
     def then_write(*a):

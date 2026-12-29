@@ -64,7 +64,7 @@ func main() {
 	if *rules != "" && *feed == "" {
 		fail(errors.New("-rules goes with -feed. For a store you have, put the file in it as nautilus.yaml"))
 	}
-	if *store == "" {
+	if *store == "" && *feed == "" {
 		*store = os.Getenv("NAUTILUS_STORE")
 	}
 	trial := ""

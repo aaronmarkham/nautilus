@@ -459,8 +459,10 @@ def _work(run: _Run, pages: int) -> Answer:
     plan = reply(run.model, PLAN.format(question=run.question))
     name = known or _on_record(run.shell, " ".join(str(plan.get("title") or run.question).split())[:60])
     keys: dict[str, bool] = {}
+    before_keys: set[str] = set()
     if known:       # keep to the names used before, or nothing would line up
         keys = {c.key: run.shell.schema.attribute(c.key).holds == "one" for c in run.shell.claims(known)}
+        before_keys = set(keys)
     run.entity, was = name, run.entity
     for k in plan.get("keys") if isinstance(plan.get("keys"), list) else []:
         if isinstance(k, dict) and str(k.get("key") or "").strip() and len(keys) < 16:
@@ -471,7 +473,8 @@ def _work(run: _Run, pages: int) -> Answer:
         run.log("ask_named", name=name)
         run.entity = name
     run.log("ask_planned", question=run.question, searches=searches, keys=list(keys))
-    _declare(run.shell, keys)
+    # What was there already isn't declared now: what a rules file says about it would become the schema's own.
+    _declare(run.shell, {k: one for k, one in keys.items() if k not in before_keys})
 
     found: dict[str, dict[str, Any]] = {}
     for phrase in searches:

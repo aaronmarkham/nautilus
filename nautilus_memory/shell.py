@@ -202,7 +202,7 @@ class Nautilus:
     def _rules_file(self) -> Overrides:
         """What ``nautilus.yaml`` says now, if there is one."""
         path = self.root / rules.FILE
-        return rules.load(path) if path.exists() else ()
+        return rules.load(path) if path.exists() or path.is_symlink() else ()   # a broken link is a mistake
 
     def _open(self, wanted: Schema | None) -> Any:
         """Read the store's schema, and return the rules its layers were built by."""
@@ -219,13 +219,17 @@ class Nautilus:
         """Pick up a migration made by another process since we opened."""
         raw = json.loads(self._schema_path.read_text("utf-8"))
         if raw.get("rules") != RULES:
-            raise SchemaMismatch(f"{self.root} is in use by another version of nautilus-memory")
+            raise SchemaMismatch(f"a change of rules in {self.root} was cut short; open it again to finish that" if raw.get("applying")
+                                 else f"{self.root} is in use by another version of nautilus-memory")
         self.schema = Schema.from_dict(raw)
 
-    def _save_schema(self) -> None:
+    def _save_schema(self, applying: bool = False) -> None:
+        """Save it. While a change is ``applying`` no rules are named, so that if we die half way,
+        whoever opens the store next rebuilds everything."""
         fd, tmp = tempfile.mkstemp(dir=self.root, prefix="nautilus-schema.", suffix=".tmp")
         with os.fdopen(fd, "w", encoding="utf-8") as f:
-            json.dump({"rules": RULES, **self.schema.to_dict()}, f, indent=2, ensure_ascii=False)
+            json.dump({"rules": 0, "applying": True, **self.schema.to_dict()} if applying
+                      else {"rules": RULES, **self.schema.to_dict()}, f, indent=2, ensure_ascii=False)
         os.replace(tmp, self._schema_path)
 
     # ── writing ──────────────────────────────────────────────────────
@@ -423,6 +427,9 @@ class Nautilus:
             self._adopt(saved, replace(schema, overrides=self._rules_file()))
 
     def _adopt(self, old: Schema, schema: Schema) -> None:
+        settled = json.loads(self._schema_path.read_text("utf-8")).get("rules") == RULES
+        self.schema = old
+        self._save_schema(applying=True)
         self.schema = schema
         moved: list[str] = []
         try:
@@ -432,14 +439,17 @@ class Nautilus:
                 if scope.startswith(claims_scope("")) and _fits(entity := scope[len(claims_scope("")):]):
                     moved.append(entity)
                     self._move(entity, old)
-            self._save_schema()  # last, so an interrupted migration can be rerun
+            self._save_schema()
         except BaseException:
             self.schema = old   # what the file still says
             for entity in moved if old.to_dict() != schema.to_dict() else ():
                 try:
                     self._move(entity, schema)
                 except Exception as e:
-                    logger.warning("%s was left half way through a change of schema, so make that change again: %s", entity, e)
+                    settled = False
+                    logger.warning("%s was left half way through a change of schema, and will be rebuilt when the store is next opened: %s", entity, e)
+            if settled:     # it is as it was
+                self._save_schema()
             raise
         self.log.add("rules_changed", rules=RULES, schema=self.schema.to_dict(),
                      file=rules.FILE if old.overrides != schema.overrides else None)
