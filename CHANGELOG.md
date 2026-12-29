@@ -54,7 +54,7 @@
   in what was found. It draws from the log alone, so it can watch any store.
 - `nautilus.yaml` beside a store changes quorum, freshness and the rest without code, for all keys, a
   pattern or one key. `nautilus rules` shows what is in force. `nautilus-live --feed` takes `--rules`,
-  and uses a new temporary store unless you name one.
+  and uses a new temporary store unless you name one with `--store`. `NAUTILUS_STORE` doesn't count there.
 - `nautilus observe --live` and `nautilus-live --feed`: record claims one at a time and watch them.
 - The log has every claim as it arrives (`said`, or a `claims_recorded` event if nothing came of
   it). Changes say which spell of a fact they are about (`since`), and strikes which ones they

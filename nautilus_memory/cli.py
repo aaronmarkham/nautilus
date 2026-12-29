@@ -209,10 +209,9 @@ def rules_command(store, init, use):
             raise click.ClickException(shown(f"{path} is there already")) from None
         click.echo(shown(f"wrote {path}"))
         return
-    if keys:
-        click.echo(shown_lines(rules.show(shell.schema, keys)))
-    everything = Attribute(**dict(shell.schema.overrides).get("*", {}))
-    click.echo(f"anything else: holds {everything.holds}, quorum {everything.quorum}")
+    click.echo(shown_lines(rules.show(shell.schema, keys)))
+    for name in rules.unused(shell.schema, keys):
+        click.echo(shown(f"note: nothing in this store is called {name!r} yet"))
     click.echo(shown(f"* from {path}" if path.exists() else f"There is no {path}. To make one: nautilus rules --init"))
 
 

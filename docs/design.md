@@ -155,7 +155,8 @@ one with its condition. That is no vote, only a page being read properly.
 The schema keeps what code and `nautilus ask` declared, and the file's settings are laid over it
 when a key is looked up. So nothing declared is lost, nobody has to merge anything, and taking a
 line out undoes it. The file wins, or it couldn't change what a program says. The store remembers
-which settings its layers were built by, so an open store and the file can't quietly disagree. It
+which settings its layers were built by, and marks a change while it is being applied, so that one
+cut short is finished by whoever opens the store next. Until it is done, they wait. The file
 can't say whose signatures count: that should not hang on a file that is easy to edit.
 
 **A session is the voice, not the agent.** An agent has one memory per session, so what it says
