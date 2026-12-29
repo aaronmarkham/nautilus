@@ -50,6 +50,13 @@ type Place struct {
 type Heard struct {
 	Said
 	Title, URL, Quote, Because string
+	SHA                        string // which edition of the page
+}
+
+// Edition is a page as it was when it was read. A page that has changed since is another edition.
+type Edition struct {
+	SHA, Read string
+	Chars     int
 }
 
 // Page is something that was read.
@@ -86,6 +93,22 @@ func (p *Place) key(k string) int {
 
 func fold(s string) string {
 	return strings.TrimRight(strings.ToLower(strings.Join(strings.Fields(s), " ")), ". ")
+}
+
+// struckOut is what was said about a key and taken back, unless it turned out true after all.
+func (p *Place) struckOut(key string) (out []Fact) {
+	seen := map[string]bool{}
+	for _, f := range p.Struck {
+		again := fold(f.Key) != fold(key) || seen[f.name()]
+		for _, o := range p.Facts {
+			again = again || fold(o.Key) == fold(f.Key) && fold(o.Value) == fold(f.Value) && o.Given == f.Given
+		}
+		if !again {
+			seen[f.name()] = true
+			out = append(out, f)
+		}
+	}
+	return
 }
 
 // halted is for when nobody is working on a question any more, though the log never says that it ended.
@@ -173,17 +196,19 @@ type Agent struct {
 
 // World is what the log adds up to. It decides nothing: Nautilus has decided already.
 type World struct {
-	Places map[string]*Place
-	Order  []string
-	Agents map[string]*Agent
-	Names  []string
-	Sealed int
-	Struck int
-	quotes map[string]Heard
+	Places   map[string]*Place
+	Order    []string
+	Agents   map[string]*Agent
+	Names    []string
+	Sealed   int
+	Struck   int
+	quotes   map[string]Heard
+	Editions map[string][]Edition // of each address, oldest first
+	current  map[string]string    // what was read last
 }
 
 func newWorld() *World {
-	return &World{Places: map[string]*Place{}, Agents: map[string]*Agent{}, quotes: map[string]Heard{}}
+	return &World{Places: map[string]*Place{}, Agents: map[string]*Agent{}, quotes: map[string]Heard{}, Editions: map[string][]Edition{}, current: map[string]string{}}
 }
 
 func (w *World) place(name string) *Place {
@@ -250,7 +275,13 @@ func (w *World) apply(e Event, now float64) {
 		h := Heard{Said: s}
 		h.Key, h.Value, h.Who = clean(s.Key), clean(s.Value), clean(s.Who)
 		if q, ok := w.quotes[s.Claim]; ok {
-			h.Title, h.URL, h.Quote, h.Because = q.Title, q.URL, q.Quote, q.Because
+			h.Title, h.URL, h.Quote, h.Because, h.SHA = q.Title, q.URL, q.Quote, q.Because, q.SHA
+		} else { // it takes something back, or says it in other words
+			for _, x := range p.Pages {
+				if x.Title == h.Who && x.URL != "" {
+					h.Title, h.URL, h.SHA = x.Title, x.URL, w.current[x.URL]
+				}
+			}
 		}
 		p.Claims = append(p.Claims, h)
 		p.key(h.Key)
@@ -306,6 +337,12 @@ func (w *World) asked(p *Place, e Event, now float64) {
 	case "page_read":
 		x := at()
 		x.State, x.Chars, p.Stage, p.Failed = "reading", e.Chars, "reading", ""
+		w.current[x.URL] = e.SHA
+		w.edition(x.URL, e)
+	case "page_checked": // fetched again to see whether it has changed, and not read yet
+		if e.SHA != "" {
+			w.edition(clean(e.URL), e)
+		}
 	case "page_failed":
 		x := at()
 		x.State, x.Why = "failed", clean(e.Why)
@@ -317,7 +354,7 @@ func (w *World) asked(p *Place, e Event, now float64) {
 			if q.Because == "" { // or else it is the same one, read again
 				x.Facts++
 			}
-			w.quotes[q.Claim] = Heard{Title: x.Title, URL: x.URL, Quote: clean(q.Quote), Because: clean(q.Because)}
+			w.quotes[q.Claim] = Heard{Title: x.Title, URL: x.URL, Quote: clean(q.Quote), Because: clean(q.Because), SHA: w.current[x.URL]}
 		}
 	case "ask_settling":
 		p.Stage = "settling disagreements"
@@ -341,6 +378,15 @@ func (w *World) asked(p *Place, e Event, now float64) {
 	case "ask_failed":
 		p.Stage, p.Failed = "", clean(e.Why)
 	}
+}
+
+func (w *World) edition(url string, e Event) {
+	for _, ed := range w.Editions[url] {
+		if ed.SHA == e.SHA {
+			return
+		}
+	}
+	w.Editions[url] = append(w.Editions[url], Edition{e.SHA, e.TS, e.Chars})
 }
 
 func (w *World) forget(p *Place) {
@@ -521,6 +567,14 @@ func tell(e Event) []Line {
 		out = append(out, Line{"", fmt.Sprintf("chose %d pages to read", len(e.Pages)), "ask"})
 	case "page_read":
 		out = append(out, Line{clean(e.Title), "opened, reading", "page"})
+	case "page_checked":
+		said := "the same as before"
+		if e.Why != "" {
+			said = "couldn't be fetched: " + clean(e.Why)
+		} else if e.Changed {
+			said = "there is a newer edition"
+		}
+		out = append(out, Line{clean(e.Title), said, "page"})
 	case "page_failed":
 		out = append(out, Line{clean(e.Title), "couldn't be used: " + clean(e.Why), "struck"})
 	case "facts_quoted":

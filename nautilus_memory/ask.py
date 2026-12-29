@@ -495,6 +495,15 @@ def _work(run: _Run, pages: int) -> Answer:
     shelf = _shelf([Page(v["title"], url) for url, v in chosen])
     run.log("ask_chose", pages=[{"title": p.title, "url": p.url} for p in shelf])
 
+    before = run.shell.claims(known) if known else []
+    studied = _study(run, shelf, keys)
+    _reread(run, before, studied)
+    _settle(run)
+    return _answer(run, shelf)
+
+
+def _study(run: _Run, shelf: list[Page], keys: dict[str, bool]) -> dict[str, Page]:
+    """Read pages, several at a time, and put on record what they say. Returns those that worked, by address."""
     wanted = [run.question, *keys]
     names = "\n".join(f"- {k}" + ("" if one else " (several can hold)") for k, one in keys.items())
 
@@ -502,20 +511,18 @@ def _work(run: _Run, pages: int) -> Answer:
         return reply(run.model, READ.format(question=run.question, keys=names, title=p.title, url=p.url,
                                             page=fitted(p.text, wanted)))
 
-    before = run.shell.claims(known) if known else []
     studied: dict[str, Page] = {}
     pool = ThreadPoolExecutor(4)
     try:
         reading = {}
         for p in shelf:
             try:
-                p.text = run.library.read(p.url)
+                p.text = p.text or run.library.read(p.url)
             except (AskFailed, requests.RequestException, ValueError, KeyError, IndexError) as e:
                 run.log("page_failed", url=p.url, title=p.title, why=str(e)[:200])
                 run.tell(f"Couldn't read {p.title}: {e}")
                 continue
-            sha = hashlib.sha256(p.text.encode()).hexdigest()
-            _keep(run.shell.root / "pages" / f"{sha}.md", p.text)
+            sha = _keep(run.shell, p.text)
             run.log("page_read", url=p.url, title=p.title, chars=len(p.text), shown=min(len(p.text), PAGE), sha256=sha)
             run.tell(f"Read {p.title}")
             reading[pool.submit(study, p)] = p
@@ -533,9 +540,72 @@ def _work(run: _Run, pages: int) -> Answer:
             raise failed
     finally:
         pool.shutdown(cancel_futures=True)      # or stopping would wait for pages nobody started on
-    _reread(run, before, studied)
-    _settle(run)
-    return _answer(run, shelf)
+    return studied
+
+
+def refresh(shell: Nautilus, name: str, model: Model | None = None, library: Any = None,
+            tell: Callable[[str], None] = lambda line: None, today: str | None = None) -> list[Page]:
+    """Fetch the pages behind a subject again, and return those that have changed since they were read.
+
+    Without a ``model`` this only notes the newer editions. With one, the pages that changed are
+    read again, what they no longer say sinks, and the answer is written again. Pages that are the
+    same cost nothing but the fetch.
+    """
+    if text(name) not in shell.entities():
+        raise AskFailed(f"nothing is recorded about {name!r}")
+    claims, log = shell.claims(name), shell.log.events()
+    run = _Run(shell, model or (lambda prompt: ""), library, "", tell, today or date.today().isoformat(), claims[0].entity)
+    ours = [e for e in log if text(e.get("entity") or "") == text(name)]
+    was = {e["url"]: e["sha256"] for e in ours if e["type"] == "page_read"}
+    sources = {c.source: c.observer for c in claims if c.source in was}
+    if not sources:
+        raise AskFailed(f"{run.entity} didn't come from pages, so there is nothing to fetch")
+    run.question = next((e["question"] for e in reversed(ours) if e["type"] == "ask_planned"), run.entity)
+    begun = time.monotonic()
+    try:
+        run.library = library() if callable(library) else library or Library()
+    except (requests.RequestException, OSError) as e:
+        raise AskFailed(str(e)) from e
+    changed, same = [], []
+    for url, title in sources.items():
+        try:
+            page = Page(title, url, run.library.read(url))
+        except (AskFailed, requests.RequestException, ValueError, KeyError, IndexError) as e:
+            run.log("page_checked", url=url, title=title, why=str(e)[:200])
+            tell(f"Couldn't fetch {title}: {e}")
+            continue
+        sha = _keep(shell, page.text)
+        (same if sha == was[url] else changed).append(page)
+        run.log("page_checked", url=url, title=title, chars=len(page.text), sha256=sha, changed=sha != was[url])
+        tell(f"{title}: {'there is a newer edition' if sha != was[url] else 'the same as before'}")
+    if model is None or not changed:
+        return changed
+    run.log("ask_started", question=run.question)
+    try:
+        run.log("ask_chose", pages=[{"title": p.title, "url": p.url} for p in changed])
+        keys = {c.key: shell.schema.attribute(c.key).holds == "one" for c in claims}
+        studied = _study(run, changed, keys)
+        # What the other pages said still stands, quotes and all.
+        quotes = _quoted(run)
+        for p in same:
+            studied[p.url] = p
+            for c in claims:
+                if c.source == p.url and c.id in quotes and not c.never and not c.ended:
+                    run.quotes.setdefault(_spot(c), (p, quotes[c.id]))
+        _reread(run, claims, studied)
+        _settle(run)
+        _answer(run, changed + same)
+    except BaseException as e:
+        run.log("ask_failed", why=str(e)[:300] or type(e).__name__)
+        raise
+    run.log("ask_finished", seconds=round(time.monotonic() - begun))
+    return changed
+
+
+def _quoted(run: _Run) -> dict[str, str]:
+    """The passage behind each claim about this subject."""
+    return {q["claim"]: q["quote"] for e in run.shell.log.events() if e["type"] == "facts_quoted"
+            and text(e["entity"]) == text(run.entity) for q in e["quotes"]}
 
 
 def _title(title: str) -> str:
@@ -564,11 +634,14 @@ def _shelf(pages: list[Page]) -> list[Page]:
     return pages
 
 
-def _keep(path: Path, page: str) -> None:
+def _keep(shell: Nautilus, page: str) -> str:
+    """Keep a copy of a page as it is now, under its hash."""
+    sha = hashlib.sha256(page.encode()).hexdigest()
+    path = shell.root / "pages" / f"{sha}.md"
     path.parent.mkdir(parents=True, exist_ok=True)
     if not path.exists():
         path.write_text(page, "utf-8", newline="\n")
-
+    return sha
 
 def _declare(shell: Nautilus, keys: dict[str, bool]) -> None:
     """One page is enough to put a fact on record, and what the store already declares stays."""
@@ -619,8 +692,7 @@ def _reread(run: _Run, before: list[Claim], studied: dict[str, Page]) -> None:
     recorded. If the quote is gone but the value might still be there in other words, or the page
     couldn't be read, the fact stays and the answer says that it wasn't found this time.
     """
-    was = {q["claim"]: q["quote"] for e in run.shell.log.events() if e["type"] == "facts_quoted"
-           and text(e["entity"]) == text(run.entity) for q in e["quotes"]}
+    was = _quoted(run)
     schema = run.shell.schema
 
     def spot(key: str, value: str, given: Any) -> tuple:

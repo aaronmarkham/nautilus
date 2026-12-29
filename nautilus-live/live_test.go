@@ -2,9 +2,14 @@ package main
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
 	"math/rand"
+	"net/http"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -564,4 +569,136 @@ func TestAFactFromAnEarlierReadingSaysSo(t *testing.T) {
 	if !strings.Contains(screen(v, 120, 36), "from an earlier reading") {
 		t.Fatal(screen(v, 120, 36))
 	}
+}
+
+func library(t *testing.T) (*Library, string, func(method, url string, change func(*http.Request)) (int, string, http.Header)) {
+	dir := t.TempDir()
+	page := []byte("# Rules\n\nRules use UTC. <script>alert(1)</script>\n")
+	sum := sha256.Sum256(page)
+	sha := hex.EncodeToString(sum[:])
+	os.Mkdir(filepath.Join(dir, "pages"), 0o700)
+	os.WriteFile(filepath.Join(dir, "pages", sha+".md"), page, 0o600)
+	os.WriteFile(filepath.Join(dir, "secret.md"), []byte("secret"), 0o600)
+	log := strings.ReplaceAll(asked[1:], `"chars":90`, `"chars":90,"ts":"2026-10-01T00:00:00Z","sha256":"`+sha+`"`) + "\n"
+	os.WriteFile(filepath.Join(dir, "nautilus-log.jsonl"), []byte(log), 0o600)
+	l := &Library{Path: filepath.Join(dir, "nautilus-log.jsonl")}
+	base, err := l.serve()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return l, sha, func(method, url string, change func(*http.Request)) (int, string, http.Header) {
+		t.Helper()
+		r, _ := http.NewRequest(method, strings.TrimSuffix(base, "/")+url, nil)
+		if change != nil {
+			change(r)
+		}
+		got, err := http.DefaultClient.Do(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer got.Body.Close()
+		b, _ := io.ReadAll(got.Body)
+		return got.StatusCode, string(b), got.Header
+	}
+}
+
+func TestTheLibraryLeadsFromAShellToItsBooks(t *testing.T) {
+	l, sha, ask := library(t)
+	_, raw, _ := ask("GET", "/data", nil)
+	var got struct {
+		Seen   string
+		Shells []struct {
+			Name string
+			Keys []struct {
+				Name  string
+				Facts []struct {
+					Value, State string
+					Voices       []struct{ Book, SHA, Quote string }
+				}
+			}
+		}
+		Books []struct {
+			ID       string
+			Editions []struct{ SHA, Read string }
+		}
+	}
+	if err := json.Unmarshal([]byte(raw), &got); err != nil {
+		t.Fatal(err, raw)
+	}
+	f := got.Shells[0].Keys[0].Facts[0]
+	if f.Value != "UTC" || f.State != "now" || f.Voices[0].SHA != sha || f.Voices[0].Quote != "Rules use UTC" || got.Books[0].ID != f.Voices[0].Book {
+		t.Fatal(raw)
+	}
+	if code, _, _ := ask("GET", "/data?seen="+got.Seen, nil); code != http.StatusNoContent {
+		t.Error("the same was sent again:", code)
+	}
+	// The page is looked at again, and has changed. Nothing has read the new one yet.
+	log, _ := os.OpenFile(l.Path, os.O_APPEND|os.O_WRONLY, 0)
+	fmt.Fprintf(log, `{"type":"page_checked","entity":"Weekday job","title":"Rules","url":"https://d/r","sha256":"%064d","ts":"2026-12-29T00:00:00Z","changed":true}`+"\n", 7)
+	log.Close()
+	_, raw, _ = ask("GET", "/data?seen="+got.Seen, nil)
+	if err := json.Unmarshal([]byte(raw), &got); err != nil || len(got.Books[0].Editions) != 2 || got.Shells[0].Keys[0].Facts[0].Voices[0].SHA != sha {
+		t.Fatal(err, raw)
+	}
+}
+
+func TestTheLibraryIsOnlyForThisComputer(t *testing.T) {
+	l, sha, ask := library(t)
+	if code, text, h := ask("GET", "/page?sha="+sha, nil); code != 200 || !strings.Contains(text, "Rules use UTC") || !strings.HasPrefix(h.Get("Content-Type"), "text/plain") || h.Get("X-Altered") != "" {
+		t.Error(code, text, h)
+	}
+	os.WriteFile(filepath.Join(filepath.Dir(l.Path), "pages", sha+".md"), []byte("changed"), 0o600)
+	if _, _, h := ask("GET", "/page?sha="+sha, nil); h.Get("X-Altered") != "yes" {
+		t.Error("an altered copy wasn't noticed")
+	}
+	for _, url := range []string{"/page?sha=../secret", "/page?sha=..%2Fsecret", "/page", "/secret.md", "/pages/" + sha + ".md", "/page?sha=" + strings.ToUpper(sha) + "x"} {
+		if code, text, _ := ask("GET", url, nil); code != http.StatusNotFound {
+			t.Error(url, code, text)
+		}
+	}
+	// Another name for this address is how a web page elsewhere would get in.
+	if code, _, _ := ask("GET", "/data", func(r *http.Request) { r.Host = "evil.example:8717" }); code != http.StatusForbidden {
+		t.Error("another name got in:", code)
+	}
+	key := func(k string) func(*http.Request) { return func(r *http.Request) { r.Header.Set("X-Nautilus-Key", k) } }
+	for _, k := range []string{"", "KEY-GOES-HERE", l.key + "0"} {
+		if code, _, _ := ask("POST", "/refresh?shell=Weekday+job", key(k)); code != http.StatusForbidden {
+			t.Error("it took the key", k, code)
+		}
+	}
+	if code, _, _ := ask("POST", "/refresh?shell=--check", key(l.key)); code != http.StatusNotFound {
+		t.Error("a shell that isn't there:", code)
+	}
+	if code, _, _ := ask("DELETE", "/data", nil); code != http.StatusMethodNotAllowed {
+		t.Error(code)
+	}
+	_, page, h := ask("GET", "/", nil)
+	if !strings.Contains(page, l.key) || !strings.Contains(h.Get("Content-Security-Policy"), "default-src 'none'") {
+		t.Error("the page is missing its key or its policy")
+	}
+	if strings.Contains(page, "innerHTML") || strings.Contains(page, "https://cdn") {
+		t.Error("text could become markup, or something is loaded from elsewhere")
+	}
+}
+
+func TestARefreshIsHandedOver(t *testing.T) {
+	l, _, ask := library(t)
+	dir := t.TempDir()
+	exe, _ := os.Executable()
+	t.Setenv("NAUTILUS_CMD", exe)
+	t.Setenv("STAND_IN", dir)
+	if code, text, _ := ask("POST", "/refresh?shell=Weekday+job&only=check", func(r *http.Request) { r.Header.Set("X-Nautilus-Key", l.key) }); code != http.StatusAccepted {
+		t.Fatal(code, text)
+	}
+	for i := 0; i < 200; i++ {
+		if _, raw, _ := ask("GET", "/data", nil); strings.Contains(raw, "no such luck") {
+			got, _ := os.ReadFile(filepath.Join(dir, "args"))
+			if !strings.HasSuffix(string(got), "|refresh|--check|--|Weekday job") {
+				t.Errorf("%s", got)
+			}
+			return
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	t.Fatal("it never said how that went")
 }

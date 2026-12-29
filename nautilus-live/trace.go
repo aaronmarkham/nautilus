@@ -39,6 +39,8 @@ type Event struct {
 	URL      string      `json:"url"`
 	Title    string      `json:"title"`
 	Chars    int         `json:"chars"`
+	Changed  bool        `json:"changed"`
+	SHA      string      `json:"sha256"`
 	Seconds  int         `json:"seconds"`
 	Keys     []string    `json:"keys"`
 	Missing  []string    `json:"missing"`

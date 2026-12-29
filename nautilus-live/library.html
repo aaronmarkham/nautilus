@@ -1,0 +1,426 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Nautilus library</title>
+<style>
+:root{color-scheme:dark;--wall:#17332d;--wall2:#0f2521;--wood:#5a3420;--wood2:#3b2013;--wood3:#26140b;--brass:#d9b165;--ink:#f4ead8;--soft:#c4b8a2;
+--paper:#f6efdf;--print:#2a2119;--mark:#ffe08a;--red:#e2543f;--now:#3f9d86}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%}
+body{background:var(--wood3);color:var(--ink);font:16px/1.5 Georgia,"Iowan Old Style","Times New Roman",serif;display:flex;flex-direction:column;overflow-x:clip}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:start}
+:focus-visible{outline:3px solid var(--brass);outline-offset:3px;border-radius:4px}
+h1,h2,h3,p{margin:0}
+.bar{display:flex;gap:18px;align-items:center;padding:10px max(20px,env(safe-area-inset-left,0px));background:var(--wood3);flex-wrap:wrap}
+.bar h1{font-size:20px;font-weight:600}
+.bar p{color:var(--soft);font-size:15px}
+.bar .chain{margin-left:auto}
+.bar .bad{color:#ff9b88;font-weight:700}
+.when{display:flex;align-items:center;gap:10px;font-size:15px;color:var(--soft)}
+.when input{width:150px;accent-color:var(--brass)}
+.when b{color:var(--ink);font-weight:600;min-width:7.2em}
+
+/* the wall */
+.room{display:grid;grid-template-columns:minmax(300px,5fr) minmax(0,7fr);gap:26px;padding:22px 24px 0;flex:none;
+background:radial-gradient(90% 130% at 50% -20%,#2d5a4e 0,var(--wall) 45%,var(--wall2) 100%)}
+.case,.stacks{border:12px solid var(--wood);border-image:linear-gradient(#7a4a2d,#3b2013) 1;background:var(--wood3);box-shadow:0 18px 30px -8px #0009}
+.case,.stacks{display:grid}
+.case{background:linear-gradient(160deg,#0d1b22,#152a30);position:relative}
+.case::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(115deg,#fff0 30%,#ffffff14 31% 38%,#fff0 39% 52%,#ffffff0d 53% 56%,#fff0 57%)}
+.row{display:flex;height:100%;overflow-x:auto;scrollbar-width:thin;scrollbar-color:var(--brass) transparent}
+.shells{gap:6px;padding:14px 14px 0;min-height:176px;align-items:flex-end;border-bottom:10px solid #7d9aa0;border-image:linear-gradient(#a9c3c755,#50707555) 1}
+.shell{flex:0 0 auto;width:148px;display:grid;justify-items:center;gap:8px;padding-bottom:10px;border-radius:8px;transition:transform .25s}
+.shell svg{filter:drop-shadow(0 8px 6px #0009);transition:transform .25s}
+.shell:hover svg{transform:translateY(-6px)}
+.shell .plate{background:linear-gradient(#e9ca85,#b8893f);color:#2a1a08;font-size:14px;line-height:1.2;padding:4px 9px;border-radius:2px;text-align:center;max-width:132px;box-shadow:0 2px 3px #0008}
+.shell.out svg{opacity:.16;filter:none}
+.shell.uses .plate{box-shadow:0 0 0 3px var(--mark),0 0 22px var(--mark)}
+.stacks{padding:0;position:relative}
+.books{padding:16px 14px 0;min-height:176px;align-items:flex-end;gap:3px;border-bottom:12px solid var(--wood);border-image:linear-gradient(#8a5735,#4a2a18) 1}
+.spine{--h:140px;flex:0 0 auto;width:var(--w,34px);height:var(--h);border-radius:3px 3px 0 0;background:linear-gradient(90deg,#0006,#fff2 22%,#0000 50%,#0007),var(--c);color:#fff5dd;position:relative;display:grid;place-items:center;transition:transform .25s,box-shadow .25s;overflow:visible}
+.spine span{writing-mode:vertical-rl;font-size:14px;line-height:1.1;max-height:calc(var(--h) - 36px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.spine i{position:absolute;left:0;right:0;height:3px;background:var(--brass);opacity:.8;top:9px}
+.spine i+i{top:auto;bottom:9px}
+.spine:hover{transform:translateY(-8px)}
+.spine.old{background:linear-gradient(90deg,#0007,#fff1 22%,#0000 50%,#0008),repeating-linear-gradient(170deg,#0000 0 13px,#0002 14px 15px),color-mix(in srgb,var(--c) 45%,#8a7c66);color:#e8dcc4;transform:rotate(-1.2deg);clip-path:polygon(0 3%,14% 0,30% 2%,52% 0,71% 3%,88% 1%,100% 4%,100% 100%,0 100%)}
+.spine.gone{background:none;box-shadow:inset 0 0 0 1px #c4b8a240;color:#c4b8a270}
+.spine.gone i{display:none}
+.spine.found{transform:translateY(-16px);box-shadow:0 0 0 3px var(--mark),0 0 34px 6px var(--mark);z-index:3;clip-path:none}
+.spine em{position:absolute;top:-24px;left:50%;transform:translateX(-50%);font-style:normal;font-size:13px;background:var(--mark);color:#3b2a00;border-radius:9px;padding:0 7px;white-space:nowrap}
+
+/* the table */
+.table{flex:1 0 auto;padding:26px 24px 34px;position:relative;background:
+radial-gradient(70% 90% at 58% 18%,#ffdf9a3d,#0000 70%),
+repeating-linear-gradient(91deg,#0000 0 60px,#0002 61px 62px,#fff1 63px,#0000 64px 130px),
+linear-gradient(#6d4127,#4a2a18);box-shadow:inset 0 16px 18px -10px #000a}
+.table>.in{display:grid;grid-template-columns:minmax(290px,370px) minmax(0,1fr);gap:26px;align-items:start;max-width:1500px;margin:auto}
+.stand{display:grid;gap:14px;justify-items:center}
+.stand .big{filter:drop-shadow(0 18px 14px #0009)}
+.card{background:var(--paper);color:var(--print);border-radius:3px;box-shadow:0 10px 18px -6px #000a;padding:16px 18px}
+.facts{width:100%;background:linear-gradient(#0000 0,#0000 100%),var(--paper);border-top:5px solid #c4563f}
+.facts h2{font-size:21px;line-height:1.2}
+.facts .q{font-style:italic;color:#6a5a47;margin-top:3px}
+.facts h3{font-size:14.5px;font-weight:400;color:#6a5a47;margin:13px 0 2px}
+.fact{display:grid;grid-template-columns:20px minmax(0,1fr);width:100%;padding:5px 6px;border-radius:4px;gap:4px;line-height:1.35}
+.fact:hover{background:#0000000f}
+.fact.on{background:#ffe08a99}
+.fact::before{content:"●";color:var(--now)}
+.fact.disputed::before{content:"≠";color:var(--red);font-weight:700}
+.fact.past::before{content:"▼";color:#8b6bb5}
+.fact.never::before{content:"×";color:var(--red)}
+.fact.past b,.fact.never b{font-weight:400;color:#6a5a47}
+.fact small{display:block;font-size:14px;color:#6a5a47}
+.fact .new{color:#96500b}
+.tools{display:flex;flex-wrap:wrap;gap:8px;width:100%}
+.btn{background:linear-gradient(#e9ca85,#c4964b);color:#2a1a08;border-radius:4px;padding:9px 14px;font-size:15px;box-shadow:0 2px 4px #0007}
+.btn:hover{filter:brightness(1.08)}
+.btn[disabled]{opacity:.55;cursor:default}
+.btn.quiet{background:none;box-shadow:inset 0 0 0 1px var(--brass);color:var(--ink)}
+.note{font-size:15px;color:var(--ink)}
+.pile{display:flex;gap:12px;overflow-x:auto;padding:14px 6px 16px;scrollbar-width:thin;scrollbar-color:var(--brass) transparent}
+.cover{flex:0 0 128px;height:156px;border-radius:3px 7px 7px 3px;background:linear-gradient(90deg,#0006 0 7px,#fff2 8px 9px,#0000 12px),var(--c);box-shadow:5px 6px 12px #0009,inset -3px 0 0 #fff2;padding:14px 11px 10px 18px;color:#fff5dd;display:flex;flex-direction:column;position:relative;transition:transform .2s}
+.cover b{font-size:14.5px;line-height:1.2;font-weight:600;display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden}
+.cover small{margin-top:auto;font-size:13px;opacity:.9}
+.cover:hover{transform:translateY(-5px)}
+.cover.on{outline:3px solid var(--mark);outline-offset:3px}
+.cover.old.on{clip-path:none}
+.cover.dim{opacity:.55}
+.cover.old{background:linear-gradient(90deg,#0006 0 7px,#fff1 8px 9px,#0000 12px),radial-gradient(circle at 80% 20%,#d8c49a44 0 18%,#0000 19%),repeating-linear-gradient(168deg,#0000 0 15px,#0002 16px 17px),color-mix(in srgb,var(--c) 45%,#8a7c66);clip-path:polygon(0 1%,40% 0,72% 1%,93% 0,100% 5%,99% 60%,100% 94%,95% 100%,30% 99%,0 100%)}
+.open{display:grid;gap:22px;grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr))}
+.book{position:relative;background:var(--c);border-radius:8px;padding:9px;box-shadow:0 22px 30px -10px #000b}
+.leaf{background:linear-gradient(90deg,#0000 0 calc(100% - 26px),#0001),var(--paper);color:var(--print);border-radius:3px;display:flex;flex-direction:column;height:min(620px,72vh)}
+.book.old .leaf{background:radial-gradient(120% 60% at 100% 0,#b9935366,#0000 60%),radial-gradient(90% 50% at 0 100%,#b9935355,#0000 60%),#ead9b4}
+.leaf header{padding:14px 18px 10px;border-bottom:1px solid #0002}
+.leaf header h2{font-size:18px;line-height:1.25;padding-right:34px}
+.leaf header p{font-size:14.5px;color:#5d4d3b;overflow-wrap:anywhere}
+.leaf a{color:#1c5b7a}
+.stamp{display:inline-block;border:2px solid #a8402e;color:#a8402e;border-radius:4px;padding:0 7px;font-size:14px;transform:rotate(-2deg);margin-top:5px}
+.shut{position:absolute;top:14px;right:15px;width:34px;height:34px;color:#5d4d3b;font-size:22px;text-align:center;z-index:2}
+.text{overflow:auto;padding:14px 18px 24px;flex:1;font-size:16px;overflow-wrap:anywhere;scrollbar-width:thin}
+.text h3{font-size:18px;margin:18px 0 6px}
+.text p{margin:0 0 10px}
+.text pre{background:#0000000d;padding:10px 12px;overflow-x:auto;font:14px/1.45 Consolas,Menlo,monospace;margin:0 0 12px;border-radius:3px}
+.text mark{background:var(--mark);color:inherit;padding:1px 2px;border-radius:2px}
+.text mark.because{background:#bfe3d6}
+.text mark.near{background:#f8c9a4}
+.text .big{font-size:22px;line-height:1.4}
+.gonenote{background:#f8c9a4;color:#4d2508;padding:9px 18px;font-size:15px}
+
+/* the helper */
+.helper{position:absolute;top:-16px;right:52px;z-index:5}
+.helper>button{width:58px;height:58px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff9ea,#ecd19a);box-shadow:0 5px 12px #0009,0 0 0 3px var(--mark);display:grid;place-items:center}
+.helper>button svg{animation:bob 2.6s ease-in-out infinite}
+@keyframes bob{50%{transform:translateY(-5px)}}
+.bubble{position:absolute;right:0;top:70px;width:min(330px,80vw);background:#fffaf0;color:var(--print);border-radius:14px;padding:14px 16px;box-shadow:0 14px 28px #000a;display:grid;gap:10px;font-size:16px}
+.bubble::before{content:"";position:absolute;right:20px;top:-10px;border:10px solid #0000;border-top:0;border-bottom-color:#fffaf0}
+.bubble .tools .btn.quiet{color:var(--print)}
+#thread{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:4;overflow:visible}
+#thread path{fill:none;stroke:var(--mark);stroke-width:4;stroke-linecap:round;stroke-dasharray:2 12;animation:run 1s linear infinite;filter:drop-shadow(0 0 5px #000a)}
+@keyframes run{to{stroke-dashoffset:-28}}
+.fly{position:fixed;z-index:20;pointer-events:none;border-radius:4px;box-shadow:0 14px 24px #000a}
+.empty{display:grid;place-content:center;text-align:center;min-height:240px;font-size:19px;gap:6px}
+main{position:relative;display:flex;flex-direction:column;flex:1}
+@media(max-width:860px){
+.room{grid-template-columns:minmax(0,1fr);gap:16px;padding:16px 16px 0}
+.table{padding:20px 16px 30px}.table>.in{grid-template-columns:minmax(0,1fr)}
+.shells,.books{min-height:160px}.leaf{height:min(560px,76vh)}.bar .chain{margin-left:0}
+.fact{padding:9px 6px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body data-key="KEY-GOES-HERE">
+<header class="bar">
+  <h1>Nautilus library</h1>
+  <label class="when" id="when" hidden><span>As it was on</span><input type="range" id="day" min="0" step="1"><b id="dayname"></b></label>
+  <p class="chain" id="chain"></p>
+</header>
+<main id="main">
+  <section class="room" aria-label="The room">
+    <div class="case"><div class="row shells" id="shells" role="group" aria-label="Shells: what is known"></div></div>
+    <div class="stacks"><div class="row books" id="books" role="group" aria-label="Books: the pages it came from"></div></div>
+  </section>
+  <section class="table" aria-label="The reading table"><div class="in" id="table"></div></section>
+  <svg id="thread" aria-hidden="true"></svg>
+</main>
+<script>
+{
+const $=id=>document.getElementById(id), still=matchMedia('(prefers-reduced-motion:reduce)');
+// Everything from the store is other people's text, so it only ever becomes text.
+const el=(tag,cls,...kids)=>{const e=document.createElement(tag);if(cls)e.className=cls;for(const k of kids)if(k!=null&&k!==false)e.append(k);return e};
+const button=(cls,does,...kids)=>{const b=el('button',cls,...kids);b.type='button';b.onclick=does;return b};
+const hash=s=>{let h=2166136261;for(const c of s)h=Math.imul(h^c.codePointAt(0),16777619);return h>>>0};
+const cloth=['#7c2f2a','#2f4f6f','#3f5f3a','#6b4a7a','#8a5a24','#2f6b69','#8c3f58','#4a4f8a','#6b6a2e','#57412f'];
+const day=iso=>{const d=new Date(iso.length<=10?iso+'T12:00:00':iso);return isNaN(d)||iso.length<8?iso:d.toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'})};
+const D0=window.NAUTILUS; // a copy that needs no server, if there is one
+let data=null, at=null, shell=null, fact=null, open=[], asked=false, looking=null, words={};
+
+// ---- what is what
+const bookOf=id=>data.books.find(b=>b.id===id);
+const editions=b=>b.editions.filter(e=>!at||!e.read||e.read.slice(0,10)<=at);
+const newest=b=>{const e=editions(b);return e[e.length-1]};
+const isOld=(b,sha)=>{const n=newest(b);return !!(sha&&n&&n.sha!==sha)};
+const nth=n=>n+(['th','st','nd','rd'][n%100>10&&n%100<14?0:n%10]||'th');
+const copyName=(b,sha)=>{const e=b.editions,i=e.findIndex(x=>x.sha===sha);return e.length>1&&i>=0?nth(i+1)+' edition':''};
+const readOn=(b,sha)=>(b.editions.find(x=>x.sha===sha)||{}).read||'';
+const long=s=>/^\d{4}-\d\d-\d\d/.test(s);
+// A fact as it stood on a day. With no day it is as it stands now.
+function stateAt(f){
+  if(!at||f.state==='never')return f.voices.some(v=>!at||!v.at||v.at<=at)?f.state:null;
+  if(f.start&&f.start>at)return null;
+  if(f.state==='past')return f.end>at?'now':'past';
+  return f.state;
+}
+const factsOf=s=>s.keys.flatMap(k=>k.facts.map(f=>({...f,key:k.name,state:stateAt(f)}))).filter(f=>f.state);
+const same=(a,b)=>a&&b&&a.key===b.key&&a.value===b.value&&a.given===b.given&&a.start===b.start;
+const copies=(fs)=>{const m=new Map();for(const f of fs)for(const v of f.voices)if(!v.never&&(!at||!v.at||v.at<=at)){const k=v.book+'|'+v.sha;if(!m.has(k))m.set(k,{book:v.book,sha:v.sha})}return[...m.values()]};
+const id=c=>c.book+'|'+c.sha;
+
+// ---- drawings
+const NS='http://www.w3.org/2000/svg';
+const svg=(tag,at)=>{const e=document.createElementNS(NS,tag);for(const k in at)e.setAttribute(k,at[k]);return e};
+function drawShell(s,size){
+  const fs=factsOf(s), past=fs.filter(f=>f.state==='past').length, fight=fs.some(f=>f.state==='disputed');
+  const hue=hash(s.name)%360, S=svg('svg',{viewBox:'-66 -84 164 134',width:size,height:size*.82,'aria-hidden':'true'});
+  const k=Math.log(3.05)/(2*Math.PI), R=a=>92*Math.exp(-k*a), P=(a,r)=>{const t=-a+.35;return(r*Math.cos(t)).toFixed(1)+' '+(r*Math.sin(t)).toFixed(1)};
+  const arc=(a,b,f)=>{let o='';const n=Math.max(4,Math.ceil(Math.abs(b-a)*9));for(let i=0;i<=n;i++){const x=a+(b-a)*i/n;o+=(i?'L':'')+P(x,f(x))}return o};
+  const outer=x=>R(x), inner=x=>R(x+2*Math.PI);
+  const piece=(a,b,fill,line)=>S.append(svg('path',{d:'M'+arc(a,b,outer)+'L'+arc(b,a,inner)+'Z',fill,stroke:line,'stroke-width':1.6,'stroke-linejoin':'round'}));
+  const mouth=2.0, each=Math.max(.24,Math.min(.5,9/Math.max(12,past+8)));
+  const end=mouth+each*34;
+  for(let i=33;i>=0;i--){const a=mouth+i*each; if(a>13)continue;
+    const mine=i<past;
+    piece(a,a+each*1.02,mine?`hsl(${268-i*9} 42% ${68-i*2}%)`:`hsl(${36+i*1.3} 48% ${88-i*1.1}%)`,mine?'#4d3568':'#8d6a42')}
+  // the open mouth, where what is true now lives
+  piece(0,mouth,fight?'#8f2f25':'#2b1c28','#6b4a30');
+  if(fight)for(const[f,c]of[[.35,'#e2543f'],[.6,'#ffb35c']]){let d='';for(let i=0;i<=20;i++){const x=.15+1.6*i/20,r=inner(x)+(outer(x)-inner(x))*(f+.09*Math.sin(i*1.7+f*9));d+=(i?'L':'M')+P(x,r)}
+    S.append(svg('path',{d,fill:'none',stroke:c,'stroke-width':4,'stroke-linecap':'round'}))}
+  const n=Math.min(9,fs.filter(f=>f.state==='now').length);
+  for(let i=0;i<n;i++){const x=.35+1.35*(i+.5)/n,r=inner(x)+(outer(x)-inner(x))*(i%2?.62:.36);const[cx,cy]=P(x,r).split(' ');S.append(svg('circle',{cx,cy,r:4,fill:'#9fe6d2'}))}
+  // stripes on the outside, as on the real one
+  for(let i=0;i<9;i++){const a=2.3+i*.42;S.append(svg('path',{d:'M'+arc(a,a+.24,outer)+'L'+arc(a+.2,a+.06,x=>R(x)*(.86-.03*(i%3)))+'Z',fill:`hsl(${(hue%40)+8} 62% 38%)`,opacity:.82}))}
+  S.append(svg('path',{d:'M'+arc(0,6.28,outer),fill:'none',stroke:'#f4e3c3','stroke-width':3,'stroke-linecap':'round'}));
+  return S;
+}
+function face(){ // the helper: a small nautilus with eyes
+  const S=svg('svg',{viewBox:'0 0 48 48',width:42,height:42,'aria-hidden':'true'});
+  S.append(svg('path',{d:'M8 27a15 15 0 1 1 27 8H20A12 9 0 0 1 8 27Z',fill:'#c8673f'}),svg('path',{d:'M14 13l4 8M23 9l0 9M32 13l-5 7',stroke:'#fff3dc','stroke-width':3,'stroke-linecap':'round'}),
+    svg('path',{d:'M20 35c1 6-3 7-4 9M26 35c0 5 0 6 0 9M32 35c0 5 3 6 4 8',stroke:'#8a3f22','stroke-width':3,'stroke-linecap':'round',fill:'none'}),
+    svg('circle',{cx:31,cy:27,r:5.5,fill:'#fff'}),svg('circle',{cx:32.5,cy:27.5,r:2.6,fill:'#241a12'}));
+  return S;
+}
+
+// ---- the page of a book
+const clean=s=>s.replace(/!?\[([^\]]*)\]\([^)\s]*\)/g,'$1').replace(/<\/?[a-z][^>]*>/gi,'').replace(/[*_`\\]/g,'').replace(/[\u2018\u2019]/g,"'").replace(/[\u201c\u201d]/g,'"').replace(/\s+/g,' ').trim();
+const bare=s=>clean(s).replace(/[[\]]/g,'').toLowerCase();
+function blocks(text){
+  const out=[];let code=null,buf=[];const flush=()=>{if(buf.length)out.push({kind:'p',text:clean(buf.join(' '))});buf=[]};
+  for(const line of text.split('\n')){
+    if(/^\s*(```|~~~)/.test(line)){if(code){out.push({kind:'pre',text:code.join('\n')});code=null}else{flush();code=[]}continue}
+    if(code){code.push(line);continue}
+    if(/^#{1,6} /.test(line)){flush();out.push({kind:'h',text:clean(line.replace(/^#+ /,''))});continue}
+    if(!line.trim()){flush();continue}
+    if(/^\s*([-*+]|\d+\.) |^\s*\|/.test(line))flush();
+    buf.push(line.replace(/^\s*[-*+] /,'• '));
+  }
+  if(code)out.push({kind:'pre',text:code.join('\n')});flush();
+  return out.filter(b=>b.text&&!/^[|\s:-]+$/.test(b.text));
+}
+// Mark a passage wherever it runs, over several blocks if it has to. Returns the first mark.
+function mark(nodes,quote,cls){
+  const want=bare(quote).replace(/ /g,'');if(want.length<4)return null;
+  let all='';const spots=[];
+  nodes.forEach((n,i)=>{const t=n.textContent;for(let j=0;j<t.length;j++){const c=t[j].toLowerCase();if(/[\s[\]*_`\\]/.test(c))continue;all+=c[0];spots.push([i,j])}});
+  const from=all.indexOf(want);if(from<0)return null;
+  const a=spots[from],b=spots[from+want.length-1];let first=null;
+  for(let i=b[0];i>=a[0];i--){
+    if(nodes[i].querySelector('mark'))continue;
+    const t=nodes[i].textContent,x=i===a[0]?a[1]:0,y=i===b[0]?b[1]+1:t.length,m=el('mark',cls,t.slice(x,y));
+    nodes[i].replaceChildren(t.slice(0,x),m,t.slice(y));first=m;
+  }
+  return first;
+}
+function nearest(nodes,quote){
+  const w=new Set(bare(quote).match(/[\p{L}\p{N}]{3,}/gu)||[]);let best=null,top=.45;
+  for(const n of nodes){const t=new Set(bare(n.textContent).match(/[\p{L}\p{N}]{3,}/gu)||[]);let s=0;for(const x of w)if(t.has(x))s++;s/=w.size||1;s-=Math.min(.2,t.size/900);if(s>top){top=s;best=n}}
+  return best;
+}
+async function pageText(sha){
+  if(!(sha in words)){
+    if(D0)words[sha]={text:D0.pages[sha]??null};
+    else{const r=await fetch('page?sha='+sha);words[sha]={text:r.ok?await r.text():null,altered:r.headers.get('X-Altered')==='yes'}}
+  }
+  return words[sha];
+}
+async function fill(box,c,quote,because,gone){
+  const p=c.sha?await pageText(c.sha):{text:null};
+  if(p.altered)box.before(el('p','gonenote','This copy has been altered since it was read: it no longer fits its hash.'));
+  if(p.text==null){
+    const said=fact?fact.voices.filter(v=>v.book===c.book&&v.sha===c.sha):[];
+    box.replaceChildren(...(said.length?said:[{value:'',quote:quote}]).map(v=>el('p','big',v.quote?'“'+v.quote+'”':fact?`${fact.key}: ${v.value||fact.value}`+(v.at?`, ${day(v.at)}`:''):'')),
+      el('p','',c.sha?'No copy of this page was kept.':'Nobody kept a page for this. It is what they said.'));
+    return;
+  }
+  const nodes=blocks(p.text).map(b=>el({h:'h3',pre:'pre',p:'p'}[b.kind],'',b.text));
+  box.replaceChildren(...nodes);
+  let m=quote&&mark(nodes,quote,'');
+  if(because)mark(nodes,because,'because');
+  if(quote&&!m){
+    gone.hidden=false;const n=nearest(nodes,quote);
+    if(n){const t=n.textContent;m=el('mark','near',t);n.replaceChildren(m)}
+    gone.textContent=n?'That line isn’t in this edition any more. This is the closest to it.':'That line isn’t in this edition any more.';
+  }
+  if(m)box.scrollTop=m.getBoundingClientRect().top-box.getBoundingClientRect().top-box.clientHeight*.3;
+}
+
+// ---- moving things about
+const places=()=>{const m={};for(const e of document.querySelectorAll('[data-copy]'))m[e.dataset.copy+(e.closest('.stacks')?'@':'')]=e.getBoundingClientRect();return m};
+function glide(before){
+  if(still.matches)return;
+  for(const e of document.querySelectorAll('.pile [data-copy]')){
+    if(before[e.dataset.copy])continue;const from=before[e.dataset.copy+'@'];if(!from||!from.width)continue;
+    const to=e.getBoundingClientRect(),g=el('div','fly');g.style.cssText=`left:${from.left}px;top:${from.top}px;width:${from.width}px;height:${from.height}px;background:${e.dataset.cloth}`;
+    document.body.append(g);e.style.visibility='hidden';
+    g.animate([{},{transform:`translate(${(to.left-from.left)*.6}px,${Math.min(0,to.top-from.top)*.5-30}px) rotate(-7deg)`,offset:.45},{left:to.left+'px',top:to.top+'px',width:to.width+'px',height:to.height+'px'}],
+      {duration:620,easing:'cubic-bezier(.4,0,.2,1)',delay:60*[...e.parentNode.children].indexOf(e),fill:'backwards'}).finished.finally(()=>{g.remove();e.style.visibility=''});
+  }
+}
+function pick(name){const b=places();shell=shell===name?null:name;fact=null;open=[];asked=false;looking=null;
+  if(shell){const s=data.shells.find(x=>x.name===shell),fs=factsOf(s);choose(fs.find(f=>f.state==='disputed')||fs.find(f=>f.state==='now')||fs[0],false)}
+  show();glide(b);if(!D0)history.replaceState(null,'',shell?'#'+encodeURIComponent(shell):'#')}
+function choose(f,draw=true){
+  fact=f;asked=false;looking=null;
+  let cs=f?copies([f]):[];
+  if(f&&f.state==='disputed'){const s=data.shells.find(x=>x.name===shell);const rivals=factsOf(s).filter(o=>o.key===f.key&&o.given===f.given&&o.state==='disputed'&&!same(o,f));cs=[...cs.slice(0,1),...copies(rivals).slice(0,1)]}
+  open=cs.slice(0,f&&f.state==='disputed'?2:1);
+  if(draw)show();
+}
+function opened(c){const i=open.findIndex(o=>id(o)===id(c));if(i>=0)open.splice(i,1);else open=[...open,c].slice(-2);asked=false;looking=null;show()}
+
+// ---- the room
+function show(){
+  const s=data.shells.find(x=>x.name===shell)||null;if(!s)shell=null;
+  const fs=s?factsOf(s):[];if(fact)fact=fs.find(f=>same(f,fact))||null;
+  const onTable=new Map((s?copies(fs):[]).map(c=>[id(c),c]));for(const c of open)onTable.set(id(c),c);
+  const keepScroll=[$('shells').scrollLeft,$('books').scrollLeft];
+  $('shells').replaceChildren(...data.shells.filter(x=>factsOf(x).length).map(x=>{
+    const n=factsOf(x).length,b=button('shell'+(x.name===shell?' out':'')+(looking&&looking.shells&&copies(factsOf(x)).some(c=>c.book===looking.book)?' uses':''),()=>pick(x.name),drawShell(x,Math.min(150,96+n*5)),el('span','plate',x.name));
+    b.setAttribute('aria-pressed',x.name===shell);b.title=x.name===shell?'Put it back':'Take it to the table';return b}));
+  const spines=[];
+  for(const b of data.books){const eds=editions(b);if(b.editions[0].sha&&!eds.length)continue;
+    for(const e of eds.length?eds:b.editions){const c={book:b.id,sha:e.sha},out=onTable.has(id(c)),old=isOld(b,e.sha),found=looking&&!looking.shells&&id(looking)===id(c);
+      const x=button('spine'+(old?' old':'')+(out?' gone':'')+(found?' found':''),()=>{if(shell){const p=places();opened(c);glide(p)}else{open=[c];looking={...c,shells:true};const p=places();show();glide(p)}},
+        el('i'),el('i'),el('span','',b.title),found&&el('em','','newer'));
+      const h=hash(b.id);x.style.setProperty('--c',cloth[h%cloth.length]);x.style.setProperty('--w',(e.chars?Math.round(26+Math.min(26,Math.sqrt(e.chars)/9)):22)+'px');x.style.setProperty('--h',(e.sha?124+h%24:104+h%14)+'px');
+      x.dataset.copy=id(c);x.dataset.cloth=cloth[h%cloth.length];
+      x.setAttribute('aria-label',b.title+(copyName(b,e.sha)?', '+copyName(b,e.sha):'')+(old?', old':'')+(out?', on the table':''));x.title=b.title+(copyName(b,e.sha)?' ('+copyName(b,e.sha)+')':'');spines.push(x)}}
+  $('books').replaceChildren(...spines);
+  [$('shells').scrollLeft,$('books').scrollLeft]=keepScroll;
+  table(s,fs,onTable);
+  $('chain').className='chain'+(data.broken?' bad':'');
+  $('chain').textContent=D0?D0.about:data.broken?`The record is broken at event ${data.broken}`:`${data.events} events, chain intact`;
+  thread();
+}
+function table(s,fs,onTable){
+  const T=$('table');
+  if(!s&&!open.length){T.style.display='block';T.replaceChildren(el('div','empty',el('p','',data.shells.length?'Take a shell out of the case.':'The case is empty.'),el('p','',data.shells.length?'Its books will come to the table.':'Ask something with nautilus-live, and it will be here.')));return}
+  T.style.display='';
+  const left=el('div','stand');
+  if(s){
+    const big=el('div','big');big.append(drawShell(s,250));left.append(big);
+    const list=el('div','card facts',el('h2','',s.name),s.question&&el('p','q',s.question));
+    for(const k of [...new Set(fs.map(f=>f.key))]){list.append(el('h3','',k));
+      for(const f of fs.filter(f=>f.key===k)){
+        const stale=f.state!=='past'&&f.state!=='never'&&copies([f]).length&&copies([f]).every(c=>isOld(bookOf(c.book),c.sha));
+        const extra=[f.given&&'when '+f.given,f.state==='past'&&(f.by?`until ${day(f.end)}, then ${f.by}`:`until ${day(f.end)}`),f.state==='never'&&(fs.some(o=>o.key===k&&o.value===f.value&&o.given&&!f.given)?'only in some cases':'never true'),f.state==='disputed'&&'they disagree'].filter(Boolean).join('; ');
+        const b=button('fact '+f.state+(same(f,fact)?' on':''),()=>choose(f),el('span','',el('b','',f.value),extra&&el('small','',extra),stale&&el('small','new','from an old edition'),f.doubted&&el('small','new','not found the last time it was read')));
+        b.setAttribute('aria-pressed',same(f,fact));list.append(b)}}
+    left.append(list);
+    const paged=copies(fs).some(c=>c.sha&&bookOf(c.book).url);
+    if(paged&&!data.fixed&&!D0&&!at){
+      const mine=data.about===s.name,busy=!!data.doing,anyOld=copies(fs.filter(f=>f.state==='now'||f.state==='disputed')).some(c=>isOld(bookOf(c.book),c.sha));
+      const go=(only,text,quiet)=>{const b=button('btn'+(quiet?' quiet':''),()=>refresh(s.name,only),text);b.disabled=busy;return b};
+      left.append(el('div','tools',go('check',busy&&mine&&data.doing==='checking'?'Checking…':'Check for newer editions',anyOld),anyOld&&go('',busy&&mine&&data.doing==='reading'?'Reading…':'Read the newer ones')));
+      if(mine&&data.said)left.append(el('p','note',data.said));
+      else if(mine&&!busy&&checked===s.name&&!anyOld)left.append(el('p','note','Every page is the same as when it was read.'));
+    }
+    left.append(button('btn quiet',()=>pick(s.name),'Put it all back'));
+  }else left.append(button('btn quiet',()=>{open=[];looking=null;show()},'Put it back'));
+  const right=el('div',''), used=fact?new Set(copies([fact]).map(id)):null;
+  const pile=el('div','pile');
+  for(const c of onTable.values()){const b=bookOf(c.book),old=isOld(b,c.sha),x=button('cover'+(old?' old':'')+(open.some(o=>id(o)===id(c))?' on':used&&!used.has(id(c))?' dim':''),()=>opened(c),el('b','',b.title),el('small','',old?'old edition':copyName(b,c.sha)||(c.sha?'':'said it')));
+    x.dataset.copy=id(c);x.dataset.cloth=cloth[hash(b.id)%cloth.length];x.style.setProperty('--c',x.dataset.cloth);x.setAttribute('aria-pressed',open.some(o=>id(o)===id(c)));pile.append(x)}
+  const spread=el('div','open');
+  for(const c of open)spread.append(book(c,fs));
+  right.append(pile,spread);T.replaceChildren(left,right);
+}
+function book(c,fs){
+  const b=bookOf(c.book),old=isOld(b,c.sha),box=el('div','text','…'),gone=el('p','gonenote');gone.hidden=true;box.tabIndex=0;
+  // The passage for the fact in hand, or in another edition the same passage to compare.
+  const all=fact?[...fact.voices,...fs.filter(f=>f.key===fact.key).flatMap(f=>f.voices)]:fs.flatMap(f=>f.voices);
+  const v=all.find(v=>v.book===c.book&&v.sha===c.sha&&v.quote&&!v.never)||all.find(v=>v.book===c.book&&v.quote&&!v.never)||{};
+  const name=copyName(b,c.sha),when=readOn(b,c.sha),h=el('header','',el('h2','',b.title));
+  if(b.url){const a=el('a','',b.url.replace(/^https:\/\//,''));if(/^https:\/\//.test(b.url)){a.href=b.url;a.target='_blank';a.rel='noopener noreferrer'}h.append(el('p','',a))}
+  if(when)h.append(el('p','',`${name?name+', ':''}read ${day(when)}`));
+  if(old)h.append(el('span','stamp','Old edition'));
+  const shut=button('shut',()=>opened(c),'×');shut.setAttribute('aria-label','Close this book');
+  const e=el('article','book'+(old?' old':''),el('div','leaf',h,gone,box),shut);e.dataset.copy=id(c);e.style.setProperty('--c',cloth[hash(b.id)%cloth.length]);
+  if(old){
+    const n=newest(b),nc={book:b.id,sha:n.sha},there=open.some(o=>id(o)===id(nc)),H=el('div','helper');
+    const lit=on=>{looking=on?nc:null;for(const x of document.querySelectorAll('.spine'))x.classList.toggle('found',!!on&&x.dataset.copy===id(nc));thread()};
+    const t=button('',()=>{asked=!asked;looking=asked?nc:null;show();if(asked){const f=document.querySelector('.bubble .btn');f&&f.focus({preventScroll:true})}},face());
+    t.setAttribute('aria-label','There is a newer edition of this');t.setAttribute('aria-expanded',asked);t.onmouseenter=()=>{if(!asked)lit(true)};t.onmouseleave=()=>{if(!asked)lit(false)};
+    H.append(t);
+    if(asked)H.append(el('div','bubble',el('p','',`This is the page as it was on ${day(when)}. A newer one came in on ${day(n.read)}. `+(there?'You have it open beside this one.':'It’s over there on the shelf.')),
+      el('div','tools',!there&&button('btn',()=>{const p=places();asked=false;looking=null;open=[c,nc];show();glide(p);const x=document.querySelectorAll('.book')[1];x&&x.scrollIntoView({block:'nearest',behavior:still.matches?'auto':'smooth'})},'Bring it here'),
+        !there&&button('btn quiet',()=>{const x=[...document.querySelectorAll('.spine')].find(x=>x.dataset.copy===id(nc));x&&x.scrollIntoView({block:'center',inline:'center',behavior:still.matches?'auto':'smooth'});setTimeout(thread,450)},'Show me where'))));
+    e.append(H);
+  }
+  requestAnimationFrame(()=>fill(box,c,v.quote,v.sha===c.sha?v.because:'',gone));
+  return e;
+}
+// A dotted line from the helper to the newer edition.
+function thread(){
+  const T=$('thread');T.replaceChildren();if(!looking||looking.shells)return;
+  const from=document.querySelector('.book.old .helper>button'),to=[...document.querySelectorAll('.spine,.book')].find(x=>x.dataset.copy===id(looking));if(!from||!to)return;
+  const o=$('main').getBoundingClientRect(),a=from.getBoundingClientRect(),b=to.getBoundingClientRect(),w=$('books').getBoundingClientRect();
+  const x1=a.left+a.width/2-o.left,y1=a.top-o.top,x2=Math.max(w.left+8,Math.min(w.right-8,b.left+b.width/2))-o.left,y2=b.bottom-o.top+4;
+  T.append(svg('path',{d:`M${x1} ${y1}C${x1} ${y1-120} ${x2} ${y2+130} ${x2} ${y2}`}));
+}
+$('books').addEventListener('scroll',thread,{passive:true});addEventListener('resize',thread);
+addEventListener('keydown',e=>{if(e.key!=='Escape')return;if(asked){asked=false;looking=null;show()}else if(open.length){open.pop();show()}else if(shell)pick(shell)});
+
+// ---- which day
+function days(){
+  const all=[...new Set([...data.shells.flatMap(s=>s.keys.flatMap(k=>k.facts.flatMap(f=>[f.start,f.end]))),...data.books.flatMap(b=>b.editions.map(e=>e.read.slice(0,10)))].filter(long))].sort();
+  $('when').hidden=all.length<2;const r=$('day');r.max=all.length;if(at===null)r.value=all.length;
+  const name=()=>{$('dayname').textContent=at?day(at):'today';r.setAttribute('aria-valuetext',$('dayname').textContent)};name();
+  r.oninput=()=>{at=all[+r.value]||null;name();open=[];asked=false;looking=null;const s=data.shells.find(x=>x.name===shell);if(s){const fs=factsOf(s);if(!fs.length)shell=null;else choose(fs.find(f=>fact&&f.key===fact.key&&f.state!=='past')||fs[0],false)}show()};
+}
+let checked=null;
+async function refresh(name,only){
+  checked=only?name:null;data.doing=only?'checking':'reading';data.about=name;data.said='';show();
+  const r=await fetch(`refresh?shell=${encodeURIComponent(name)}&only=${only}`,{method:'POST',headers:{'X-Nautilus-Key':document.body.dataset.key}}).catch(()=>null);
+  if(!r||!r.ok){data.doing='';data.said=r?(await r.text()).trim():'The app has been closed.';show()}
+}
+let got='';
+async function look(){
+  try{
+    const r=D0?null:await fetch('data?seen='+encodeURIComponent(got));
+    if(D0||r.status===200){
+      const first=!data;data=D0?D0.data:await r.json();got=data.seen;days();
+      if(first){const want=decodeURIComponent(location.hash.slice(1));if(data.shells.some(s=>s.name===want))pick(want);else show()}
+      else if(fact&&shell&&fact.state!=='past'){ // stay with what is true, if that has just moved on
+        const s=data.shells.find(x=>x.name===shell),fs=s?factsOf(s):[],was=fs.find(f=>same(f,fact));
+        if(was&&was.state==='past'){const f=fs.find(f=>f.key===fact.key&&f.state!=='past'&&f.state!=='never');if(f)choose(f,false)}show()}
+      else{const typing=document.activeElement&&document.activeElement.closest('.bubble');if(!typing)show()}
+    }else if(r.status!==204)throw 0;
+  }catch{$('chain').className='chain bad';$('chain').textContent='The app has been closed. This is how things were.'}
+  if(!D0)setTimeout(look,1500);
+}
+look();
+}
+</script>
+</body>
+</html>

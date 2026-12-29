@@ -5,7 +5,7 @@ import pytest
 from click.testing import CliRunner
 
 from nautilus_memory import Claim, Nautilus
-from nautilus_memory.ask import AskFailed, Library, around, ask, claude, command, fitted, on_page, pick, plain, reply, sections
+from nautilus_memory.ask import AskFailed, Library, around, ask, claude, command, fitted, on_page, pick, plain, refresh, reply, sections
 from nautilus_memory.cli import main
 from nautilus_memory.reconcile import reconcile
 
@@ -338,3 +338,36 @@ def test_a_title_in_another_case_is_the_same_subject(tmp_path):
     shell = Nautilus(tmp_path)
     shell.observe(Claim("local SCHEDULE", "note", "x", "2020", "ann"))
     assert ask(shell, Q, Reader(FACTS, SETTLED), Docs({"rules": RULES, "scheduler": SCHEDULER})).entity == "local SCHEDULE"
+
+
+def test_a_refresh_only_reads_what_changed(tmp_path):
+    shell, docs = Nautilus(tmp_path), Docs({"rules": RULES, "scheduler": SCHEDULER})
+    ask(shell, Q, Reader(FACTS, SETTLED), docs, today="2026-12-28")
+    was = now(shell)
+    same = Reader({})
+    assert refresh(shell, "local SCHEDULE", same, docs) == [] and not same.seen     # not one call to the model
+    docs.pages["rules"] = RULES.replace("5 targets", "10 targets")
+    (page,) = refresh(shell, "Local schedule", None, docs)
+    assert page.title == "rules" and now(shell) == was        # looking changes nothing
+    reader = Reader({"rules": [fact("targets", "10", "A rule can have 10 targets")]})
+    refresh(shell, "Local schedule", reader, docs, today="2027-03-01")
+    assert sum(p.startswith("You are taking") for p in reader.seen) == 1
+    facts = {(f.key, f.value): f.end for f in reconcile(shell.claims("Local schedule"), shell.schema).facts}
+    assert facts == {("targets", "5"): "2027-03-01", ("targets", "10"): None, ("time zone", "UTC"): None,
+                     ("time zone", "the one you pick"): None}
+    (said,) = [e for e in shell.log.events() if e["type"] == "ask_answered"][-1:]
+    assert not any(f.get("unconfirmed") for f in said["facts"])
+    checked = [(e["title"], e["changed"]) for e in shell.log.events() if e["type"] == "page_checked"]
+    assert sorted(checked) == [("rules", False), ("rules", True), ("rules", True)] + [("scheduler", False)] * 3
+    assert refresh(shell, "Local schedule", same, docs) == [] and shell.log.intact()
+
+
+def test_a_refresh_of_something_that_did_not_come_from_pages(tmp_path):
+    shell = Nautilus(tmp_path)
+    shell.observe(Claim("Harrow", "people", "200", "1720", "ann", source="https://a/b"))
+    for name, why in (("Harrow", "didn't come from pages"), ("Nowhere", "nothing is recorded")):
+        with pytest.raises(AskFailed, match=why):
+            refresh(shell, name, None, Docs({}))
+    ask(shell, Q, Reader(FACTS), Docs({"rules": RULES}))
+    assert refresh(shell, "Local schedule", None, Docs({"rules": None})) == []
+    assert "not_found" in shell.log.events()[-1]["why"]

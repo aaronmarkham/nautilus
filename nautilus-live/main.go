@@ -23,6 +23,7 @@ const usage = `nautilus-live: ask something, and watch the answer being worked o
     nautilus-live "how do I run a Lambda function every weekday at 9am?"
     nautilus-live                    look around in what was found before, and ask more
     nautilus-live --feed facts.jsonl --rules rules.yaml     your own claims, one at a time
+    nautilus-live --library          the same in a browser, with the pages it came from
     nautilus-live --demo             a story that comes with it
 
 It searches AWS documentation, reads the pages, and keeps the facts in a Nautilus store.
@@ -48,6 +49,7 @@ func main() {
 	wait := flag.Float64("wait", .4, "with -feed, seconds between claims")
 	rules := flag.String("rules", "", "with -feed, a YAML file that says how facts are judged")
 	one := flag.Bool("one", false, "with -feed, take it that a key the schema doesn't mention has one right value")
+	library := flag.Bool("library", false, "look around in the store in a browser: the shells, and the pages behind them")
 	demo := flag.Bool("demo", false, "play the story of Everest and an S3 link")
 	replay := flag.Bool("replay", false, "play the store's log from the start")
 	pace := flag.Float64("pace", .3, "seconds between events when several are waiting")
@@ -92,6 +94,20 @@ func main() {
 		if !paced {
 			*pace = 1.3 // slow enough to read
 		}
+	}
+	if *library {
+		shelves := &Library{Path: path, Told: tail.Told}
+		url, err := shelves.serve()
+		if err != nil {
+			fail(err)
+		}
+		fmt.Printf("The library is open at %s\nPress Ctrl-C to close it.\n", url)
+		if !browse(url) {
+			fmt.Println("Open that address in a browser.")
+		}
+		<-interrupted()
+		shelves.work.stop()
+		return
 	}
 	v := newView(path)
 	v.Pace, v.Steady = *pace, *demo

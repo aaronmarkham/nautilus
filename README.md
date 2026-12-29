@@ -130,6 +130,27 @@ in code, and taking a line out brings back what was there before. A mistake in i
 none of it is applied. `nautilus rules` shows what is in force, and `nautilus rules --init` writes
 a starter file with every setting explained. Signers and substitutions stay in the schema.
 
+**The library.** The same memory in a browser, with the pages it came from:
+
+![A shell and its books on the reading table](docs/library.png)
+
+```bash
+nautilus-live --library            # or press b in the app
+```
+
+The shells are what is known and the books are the pages it was read from. Take a shell out of its
+case, and its books come to the table, open at the quoted line. A page that has changed since is an
+old edition, and looks it. The helper on it points out the newer one on the shelf, and puts the two
+side by side.
+
+*Check for newer editions* fetches the pages again and compares them, without a model. *Read the
+newer ones* reads only those that changed, and what they no longer say sinks. `nautilus refresh
+"Weekday Lambda schedule"` does the same, with `--check` for the first part. The slider shows
+how things stood on an earlier day.
+
+It runs on your computer, for your computer: nothing is loaded from elsewhere or sent anywhere,
+except when you ask for a refresh.
+
 **The picture.** Each thing to know is a lane. The rim is what is true now, and what used to be
 true lies further in along its lane. Claims fly in from the pages on the left, and a lane turns
 red while its values are fighting.
@@ -141,6 +162,7 @@ red while its values are fighting.
 | left, right | answer, facts, pages |
 | tab | other subjects |
 | `o` | open the page in a browser |
+| `b` | open the library |
 | space, `r`, `+`, `-` | pause, replay, speed |
 
 The reading is done by [Claude Code](https://code.claude.com) if it is installed, as whoever is
