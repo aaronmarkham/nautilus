@@ -468,7 +468,7 @@ function makeGlass(name,live){
     if(s.gone.length&&s.said.some(c=>c.same_as&&!c.never))out.push(`${list(s.gone)} ${s.gone.length>1?'are':'is'} the same thing in other words, so there’s one fact now.`);
     else if(s.gone.length)out.push(`${list(s.gone)} ${s.gone.length>1?'come':'comes'} off the record.`);
     const low=x=>(x||'').toLowerCase(),backs=c=>!c.never&&!c.ended&&!c.same_as&&[...m.values()].some(f=>!f.end&&low(f.key)===low(c.key)&&low(f.value)===low(c.value)&&low(f.given)===low(c.given));
-    if(!out.length)out.push(s.why?'The rules changed.':s.said.length&&s.said.every(backs)?s.said.every(c=>G.steps.slice(0,G.t-1).some(o=>o.said.some(x=>x.who===c.who&&low(x.key)===low(c.key)&&low(x.value)===low(c.value)&&low(x.given)===low(c.given)&&!x.never&&!x.ended)))?`${s.said.length>1?"They have":s.said[0].who+" has"} said so before. Nothing moves.`:'That’s one more behind it. Nothing moves.':'Nothing moves.');return out.join(' ')};
+    if(!out.length)out.push(s.why?'The rules changed.':s.said.length&&s.said.every(backs)?s.said.every(c=>{const x=G.steps.slice(0,G.t-1).flatMap(o=>o.said).filter(x=>x.who===c.who&&!x.same_as&&low(x.key)===low(c.key)&&low(x.value)===low(c.value)&&low(x.given)===low(c.given)).pop();return x&&!x.never&&!x.ended})?`${s.said.length>1?"They have":s.said[0].who+" has"} said so before. Nothing moves.`:'That’s one more behind it. Nothing moves.':'Nothing moves.');return out.join(' ')};
   const spoken=c=>`${c.who} ${c.same_as?`says that ${c.key} “${c.same_as}” is the same as “${c.value}”`:c.never?`says it was never true: ${c.key}, ${c.value}`:c.ended?`says this is over: ${c.key}, ${c.value}`:`says ${c.key}: ${c.value}`}${c.given?`, when ${c.given}`:''}.`;
   function go(t,still0){
     t=Math.max(1,Math.min(G.steps.length,t));if(!G.steps.length)return;
@@ -629,11 +629,13 @@ function desk(){
   const w=data.work,busy=data.doing==='asking',here=w&&busy;
   $('go').textContent=busy?'Looking…':'Find out';$('go').setAttribute('aria-disabled',!!data.doing);const stop=$('halt');if(!busy&&document.activeElement===stop)$('q').focus({preventScroll:true});stop.hidden=!busy;
   const stage=here&&w.stage||'starting',doing={planning:'Working out what to look for',searching:'Searching the documentation',reading:'Reading',starting:'Starting'}[stage]||stage[0].toUpperCase()+stage.slice(1);
-  const P=$('progress'),facts=here&&stage!=='planning'?w.pages.reduce((n,p)=>n+p.facts,0):0;
+  const P=$('progress'),known=here&&stage!=='planning'&&stage!=='starting',facts=known?w.pages.reduce((n,p)=>n+p.facts,0):0;
   const said=busy?doing+(facts?`. ${facts===1?'1 fact':facts+' facts'} so far`:'')+'…':told;
   if($('stage').textContent!==said)$('stage').textContent=said;
-  P.replaceChildren(...(here&&stage!=='planning'?w.pages:[]).map(p=>el('li',p.state,p.title,el('small','',{waiting:'waiting',reading:'being read',failed:'couldn’t be used',read:p.facts===1?'1 fact':`${p.facts} facts`}[p.state]||p.state))));
+  P.replaceChildren(...(known?w.pages:[]).map(p=>el('li',p.state,p.title,el('small','',{waiting:'waiting',reading:'being read',failed:'couldn’t be used',read:p.facts===1?'1 fact':`${p.facts} facts`}[p.state]||p.state))));
 }
+// Kept over a reload: what is in the box, or was being worked on.
+const keepDesk=()=>{try{sessionStorage.setItem('nautilus-desk',JSON.stringify({q:$('q').value,pages:$('pages').value,model:(document.querySelector('[name=model]:checked')||{}).value,cut:!!mine}))}catch{}};
 let told=''; // how the last question went, for as long as that is news
 // Follow a question for whoever asked it here, unless they have gone to look at something else.
 function follow(before){
@@ -663,6 +665,7 @@ $('q').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventD
 $('halt').onclick=()=>{if(mine)mine.halted=true;$('stage').textContent='Stopping. What it has found stays.';fetch('stop',{method:'POST',headers:{'X-Nautilus-Key':document.body.dataset.key}}).catch(()=>{})};
 $('pages').oninput=()=>$('npages').textContent=$('pages').value;
 try{const s=JSON.parse(localStorage.getItem('nautilus-ask'))||{};if(s.pages>0&&s.pages<21)$('pages').value=s.pages;const m=[...document.querySelectorAll('[name=model]')].find(x=>x.value===s.model);if(m)m.checked=true}catch{}
+try{const s=JSON.parse(sessionStorage.getItem('nautilus-desk'));sessionStorage.removeItem('nautilus-desk');if(s){$('q').value=s.q;$('pages').value=s.pages;const m=[...document.querySelectorAll('[name=model]')].find(x=>x.value===s.model);if(m)m.checked=true;if(s.cut)told='The app was started again before that was answered. Ask again to go on.'}}catch{}
 $('npages').textContent=$('pages').value;
 
 // What was asked, and what it came to. Each number leads to the fact it rests on.
@@ -804,7 +807,7 @@ async function look(){
     const r=D0?null:await fetch('data?seen='+encodeURIComponent(got));
     if(D0||r.status===200){
       const first=!data,before=data&&data.doing,about=data&&data.about,start=data&&data.start;data=D0?D0.data:await r.json();got=data.seen;
-      if(!first&&data.start!==start){location.reload();return} // the app was started again, and only answers to a page of its own
+      if(!first&&data.start!==start){keepDesk();location.reload();return} // the app was started again, and only answers to a page of its own
       if(mine&&!(data.turn>=mine.turn)){data.doing='asking';data.about=about;data.work=null;got=''}
       days();
       if(glass&&!glass.closed)glass.load();if(!first)follow(before);

@@ -278,7 +278,7 @@ DOCS = {"rules": RULES, "scheduler": SCHEDULER}
 
 
 def test_a_question_asked_here_becomes_a_shell_with_an_answer(tmp_path, visit):
-    page = visit(DOCS, facts=FACTS, rulings=SETTLED, slow=0.5)
+    page = visit(DOCS, facts=FACTS, rulings=SETTLED, slow=1.2)     # long enough to be seen at work
     assert page.locator(".shell").count() == 0
     page.get_by_text("Settings").click()
     page.get_by_label("Haiku").check()
@@ -535,10 +535,14 @@ def test_a_page_starts_afresh_with_the_app(tmp_path, visit):
         if got.status != 200:
             return route.fulfill(response=got)
         route.fulfill(response=got, json={**got.json(), "start": "another run"})
+    page.get_by_text("Settings").click()
+    page.locator("#q").fill("half typed")
+    page.locator("#pages").evaluate("e => { e.value = 12; e.dispatchEvent(new Event('input')) }")
     with page.expect_navigation():
         page.route("**/data?*", again)
         Nautilus(tmp_path / "s").log.add("ask_started", entity="Local schedule", question="Another?")
     page.wait_for_selector(".shell")
+    assert page.locator("#q").input_value() == "half typed" and page.locator("#npages").text_content() == "12"
 
 
 def test_a_book_from_the_shelf_can_be_read_while_a_shell_is_playing(tmp_path, visit):
@@ -561,3 +565,12 @@ def test_the_same_voice_again_is_not_one_more(tmp_path, visit):
     assert "one more behind it" in said.inner_text()
     page.get_by_role("button", name="Previous step").click()
     assert said.inner_text() == "ann has said so before. Nothing moves."
+
+
+def test_a_voice_that_took_it_back_and_says_it_again_is_one_more(tmp_path, visit):
+    shell = Nautilus(tmp_path / "s", Schema({"size": Attribute("one", quorum=2)}))
+    for who, how in (("ann", {}), ("bob", {}), ("cat", {}), ("ann", {"never": True}), ("ann", {})):
+        shell.observe(Claim("Queue", "size", "1 MB", "2025-01-01", who, **how))
+    page = visit(hash="#Queue")
+    page.get_by_role("button", name="Play this shell").click()
+    assert "one more behind it" in page.locator(".event b").inner_text()
