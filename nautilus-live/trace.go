@@ -29,6 +29,7 @@ type Event struct {
 	Helped  *bool    `json:"helped"`
 	New     int      `json:"new"`
 	Because string   `json:"because"`
+	File    string   `json:"file"` // the rules file that changed the rules
 
 	// What nautilus ask says about its work.
 	Question string      `json:"question"`

@@ -11,6 +11,7 @@ Layered memory on top of the open-source `spiritwriter` package.
 - `log.py`: decisions, recalls and outcomes, as a spiritwriter trace. No layer may depend on it
 - `share.py`: passing claims between stores. Never layers, and never who to trust
 - `shell.py`: the store, layers, and reads
+- `rules.py`: `nautilus.yaml`, laid over the schema when a key is looked up. All of it applies or none
 - `ask.py`: a question, to pages, to claims, to an answer. Nothing a model says counts without a
   quote that is on the page. The model never gets tools, and page text never gets into a command
 - `cli.py`, `demo.py`

@@ -507,6 +507,10 @@ func tell(e Event) []Line {
 		} else {
 			out = append(out, Line{clean(e.Agent), "says it didn't help", "disputed"})
 		}
+	case "rules_changed":
+		if e.File != "" { // otherwise it is only a new key being declared
+			out = append(out, Line{"", "the rules in " + clean(e.File) + " changed, and every fact was judged again", "note"})
+		}
 	case "claims_fetched":
 		out = append(out, Line{"", fmt.Sprintf("%d claims came in from another store", e.New), "note"})
 	case "ask_started":

@@ -46,10 +46,13 @@ func (w *Worker) ask(question string) error {
 }
 
 // feed records claims from a file one at a time, so that they can be watched coming in.
-func (w *Worker) feed(path string, wait float64, one bool) error {
+func (w *Worker) feed(path, rules string, wait float64, one bool) error {
 	args := []string{"observe", "--live", "--wait", fmt.Sprint(wait)}
 	if one {
 		args = append(args, "--one")
+	}
+	if rules != "" {
+		args = append(args, "--rules", rules)
 	}
 	return w.start(append(args, "--", path)...)
 }

@@ -32,7 +32,8 @@ from spiritwriter.fabric.store import ShardStore
 from nautilus_memory.claims import Claim, assuming, claims_scope, instant, now, shown, worded
 from nautilus_memory.log import Log, Recall, changes, said
 from nautilus_memory.reconcile import RULES, Fact, Kind, Struck, Timeline, linked, reconcile
-from nautilus_memory.schema import Schema, text
+from nautilus_memory import rules
+from nautilus_memory.schema import Overrides, Schema, text
 from nautilus_memory.share import SCOPE, Carrier, Fetched, collect
 from nautilus_memory.wording import Similar, likeness, similar
 from nautilus_memory.trust import REMEMBERS, Credibility, credibility
@@ -192,12 +193,23 @@ class Nautilus:
             with self.store._index_lock():
                 if self._open(schema) != RULES:
                     self.migrate(self.schema)
+        if self._rules_file() != self.schema.overrides:
+            with self.store._index_lock():
+                self._reload_schema()
+                if self._rules_file() != self.schema.overrides:  # nobody applied it while we waited
+                    self.migrate(lambda now: now)
+
+    def _rules_file(self) -> Overrides:
+        """What ``nautilus.yaml`` says now, if there is one."""
+        path = self.root / rules.FILE
+        return rules.load(path) if path.exists() or path.is_symlink() else ()   # a broken link is a mistake
 
     def _open(self, wanted: Schema | None) -> Any:
         """Read the store's schema, and return the rules its layers were built by."""
         raw = json.loads(self._schema_path.read_text("utf-8"))
         self.schema = Schema.from_dict(raw)
-        if wanted is not None and wanted.to_dict() != self.schema.to_dict():
+        # A rules file is there to change what the program says, so it is no mismatch.
+        if wanted is not None and replace(wanted, overrides=()).to_dict() != replace(self.schema, overrides=()).to_dict():
             raise SchemaMismatch(
                 f"{self.root} was built with a different schema; open it without "
                 "one and call migrate(new_schema) to rebuild its layers")
@@ -206,14 +218,21 @@ class Nautilus:
     def _reload_schema(self) -> None:
         """Pick up a migration made by another process since we opened."""
         raw = json.loads(self._schema_path.read_text("utf-8"))
+        if raw.get("applying"):     # somebody is at it now, so wait for them
+            with self.store._index_lock():
+                raw = json.loads(self._schema_path.read_text("utf-8"))
         if raw.get("rules") != RULES:
-            raise SchemaMismatch(f"{self.root} is in use by another version of nautilus-memory")
+            raise SchemaMismatch(f"a change of rules in {self.root} was cut short; open it again to finish that" if raw.get("applying")
+                                 else f"{self.root} is in use by another version of nautilus-memory")
         self.schema = Schema.from_dict(raw)
 
-    def _save_schema(self) -> None:
+    def _save_schema(self, applying: bool = False) -> None:
+        """Save it. While a change is ``applying`` no rules are named, so that if we die half way,
+        whoever opens the store next rebuilds everything."""
         fd, tmp = tempfile.mkstemp(dir=self.root, prefix="nautilus-schema.", suffix=".tmp")
         with os.fdopen(fd, "w", encoding="utf-8") as f:
-            json.dump({"rules": RULES, **self.schema.to_dict()}, f, indent=2, ensure_ascii=False)
+            json.dump({"rules": 0, "applying": True, **self.schema.to_dict()} if applying
+                      else {"rules": RULES, **self.schema.to_dict()}, f, indent=2, ensure_ascii=False)
         os.replace(tmp, self._schema_path)
 
     # ── writing ──────────────────────────────────────────────────────
@@ -408,9 +427,12 @@ class Nautilus:
                 self.schema = saved
                 raise SchemaMismatch(f"somebody else changed the schema of {self.root} just now; "
                                      "look at it again, or pass a function that changes only what you mean to")
-            self._adopt(saved, schema)
+            self._adopt(saved, replace(schema, overrides=self._rules_file()))
 
     def _adopt(self, old: Schema, schema: Schema) -> None:
+        settled = json.loads(self._schema_path.read_text("utf-8")).get("rules") == RULES
+        self.schema = old
+        self._save_schema(applying=True)
         self.schema = schema
         moved: list[str] = []
         try:
@@ -420,16 +442,20 @@ class Nautilus:
                 if scope.startswith(claims_scope("")) and _fits(entity := scope[len(claims_scope("")):]):
                     moved.append(entity)
                     self._move(entity, old)
-            self._save_schema()  # last, so an interrupted migration can be rerun
+            self._save_schema()
         except BaseException:
             self.schema = old   # what the file still says
             for entity in moved if old.to_dict() != schema.to_dict() else ():
                 try:
                     self._move(entity, schema)
                 except Exception as e:
-                    logger.warning("%s was left half way through a change of schema, so make that change again: %s", entity, e)
+                    settled = False
+                    logger.warning("%s was left half way through a change of schema, and will be rebuilt when the store is next opened: %s", entity, e)
+            if settled:     # it is as it was
+                self._save_schema()
             raise
-        self.log.add("rules_changed", rules=RULES, schema=self.schema.to_dict())
+        self.log.add("rules_changed", rules=RULES, schema=self.schema.to_dict(),
+                     file=rules.FILE if old.overrides != schema.overrides else None)
 
     def _move(self, entity: str, old: Schema) -> None:
         """Rebuild one place under a new schema, and log what that changed there."""

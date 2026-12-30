@@ -212,11 +212,23 @@ class Signer:
         return any(fnmatchcase(text(entity), p) for p in self.about)
 
 
+def one_pattern(said: str) -> re.Pattern[str]:
+    """What a rules file means by a key: ``*`` is anything, and ``\\*`` is a star."""
+    return re.compile("".join({"*": ".*", "\\*": re.escape("*")}.get(p) or re.escape(p)
+                              for p in re.split(r"(\\?\*)", said)), re.S)
+
+
+# Settings from a rules file, weakest first: a key or a pattern with *, and what it says.
+Overrides = tuple[tuple[str, dict[str, Any]], ...]
+
+
 @dataclass(frozen=True)
 class Schema:
     attributes: dict[str, Attribute] = field(default_factory=dict)
     substitutions: tuple[Substitution, ...] = ()
     signers: dict[str, Signer] | None = None  # None is off, empty trusts nobody
+    # What nautilus.yaml says, on top of the attributes. Only the store fills this in.
+    overrides: Overrides = ()
 
     def __post_init__(self) -> None:
         folded: dict[str, Attribute] = {}
@@ -239,6 +251,10 @@ class Schema:
         object.__setattr__(self, "signers", None if self.signers is None else dict(self.signers))
         object.__setattr__(self, "_owners", owners)
         object.__setattr__(self, "_same", {})
+        object.__setattr__(self, "overrides", tuple((p, dict(s)) for p, s in self.overrides))
+        object.__setattr__(self, "_matching", [
+            (one_pattern(p), s) for p, s in self.overrides])
+        object.__setattr__(self, "_found", {})
 
     def saying(self, same: dict[tuple[str, str], str]) -> Schema:
         """This schema, with values that were found to mean the same treated as one."""
@@ -270,10 +286,22 @@ class Schema:
         return (f"{claim.voice} [{name}]" if signer.sessions and claim.session else name), True
 
     def declared(self, key: str) -> bool:
-        return text(key) in self.attributes
+        return text(key) in self.attributes or "holds" in self.overridden(key)
+
+    def overridden(self, key: str) -> dict[str, Any]:
+        """What a rules file says about this key."""
+        out: dict[str, Any] = {}
+        for pattern, settings in self._matching:
+            if pattern.fullmatch(text(key)):
+                out.update(settings)
+        return out
 
     def attribute(self, key: str) -> Attribute:
-        return self.attributes.get(text(key), Attribute())
+        if not self.overrides:
+            return self.attributes.get(text(key), Attribute())
+        if key not in self._found:
+            self._found[key] = replace(self.attributes.get(text(key), Attribute()), **self.overridden(key))
+        return self._found[key]
 
     def plain(self, key: str, value: str) -> str:
         """Normalized, before substitutions."""
@@ -308,6 +336,7 @@ class Schema:
             ],
             "signers": None if self.signers is None else {
                 name: {"keys": list(s.keys), "sessions": s.sessions, "about": list(s.about)} for name, s in sorted(self.signers.items())},
+            **({"overrides": [[p, s] for p, s in self.overrides]} if self.overrides else {}),
         }
 
     @classmethod
@@ -317,4 +346,5 @@ class Schema:
             substitutions=tuple(Substitution(**s) for s in d.get("substitutions", [])),
             signers=None if d.get("signers") is None else {
                 name: Signer(**v) for name, v in d["signers"].items()},
+            overrides=tuple((p, s) for p, s in d.get("overrides", ())),
         )
