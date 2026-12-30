@@ -374,6 +374,10 @@ class Page:
     url: str
     text: str = ""
 
+    @property
+    def sha(self) -> str:
+        return hashlib.sha256(self.text.encode()).hexdigest()
+
 
 @dataclass
 class Answer:
@@ -502,9 +506,7 @@ def _work(run: _Run, pages: int) -> Answer:
 
     before = run.shell.claims(known) if known else []
     studied = _study(run, shelf, keys)
-    _reread(run, before, studied)
-    _still(run, studied.values())
-    _settle(run)
+    _weigh(run, before, studied)
     return _answer(run, shelf)
 
 
@@ -641,15 +643,72 @@ def refresh(shell: Nautilus, name: str, model: Model | None = None, library: Any
             for c in claims:
                 if c.source == p.url and c.id in quotes and not c.never and not c.ended:
                     run.quotes.setdefault(_spot(c), (p, quotes[c.id]))
-        _reread(run, claims, studied)
-        _still(run, studied.values())
-        _settle(run)
-        _answer(run, changed + same)
+        _weigh(run, claims, studied)
+        if _facts(run):
+            _answer(run, changed + same)
+        else:   # that is an answer too, or every refresh would read them all again
+            run.log("ask_answered", lines=[{"part": "answer", "text": "The pages no longer say anything about this.", "cites": []}],
+                    facts=[], missing=[])
     except BaseException as e:
         run.log("ask_failed", why=str(e)[:300] or type(e).__name__)
         raise
     run.log("ask_finished", seconds=round(time.monotonic() - begun))
     return changed
+
+
+def _weigh(run: _Run, before: list[Claim], studied: dict[str, Page]) -> None:
+    """Set what was just read against what was there already."""
+    _corrected(run, studied)
+    _reread(run, before, studied)
+    _still(run, studied.values())
+    _settle(run)
+    _outlived(run, studied)
+
+
+def _by_page(run: _Run, pages: dict[str, Page]) -> list[tuple[Page, Claim]]:
+    """What these pages said themselves, oldest first, and not what others said and cited them for."""
+    said = sorted(run.shell.claims(run.entity), key=lambda c: (instant(c.at), instant(c.observed_at)))
+    return [(pages[c.source], c) for c in said if c.source in pages and not c.same_as and text(c.observer) == text(pages[c.source].title)]
+
+
+def _corrected(run: _Run, studied: dict[str, Page]) -> None:
+    """Pages that changed on the day they were read would be at odds with themselves, as both editions
+    have the same date. What was only on the earlier one goes, if it began that day."""
+    claims = run.shell.claims(run.entity)
+    schema = linked(claims, run.shell.schema)[0]
+    quotes = _quoted(run)
+    new: dict[tuple, set[str]] = {}
+    for who, key, value, given in run.quotes:
+        new.setdefault((who, key, given), set()).add(schema.canonical(key, value))
+    back: dict[tuple, dict[str, Claim]] = {}
+    for p, c in _by_page(run, studied):
+        spot, value = (text(c.observer), text(c.key), c.given), schema.canonical(c.key, c.value)
+        if (instant(c.at) == instant(run.today) and not c.never and not c.ended and schema.attribute(c.key).holds == "one"
+                and new.get(spot) and value not in new[spot] and c.id in quotes and not on_page(plain(quotes[c.id]), plain(p.text))):
+            back.setdefault((text(c.key), value, c.given), {})[text(c.observer)] = c
+    for f in _facts(run):
+        gone = back.get((text(f.key), f.canonical, f.given), {})
+        if gone and instant(f.start) == instant(run.today) and set(map(text, f.observers)) <= set(gone):
+            run.shell.observe([replace(c, never=True, observed_at=None) for c in gone.values()])
+
+
+def _outlived(run: _Run, studied: dict[str, Page]) -> None:
+    """Taking back a bare value for one with a condition undoes what the bare one had sunk, though the
+    page moved on from that long ago. So it sinks again, on the day the page said something else."""
+    schema = linked(run.shell.claims(run.entity), run.shell.schema)[0]
+    said, quotes = _by_page(run, studied), _quoted(run)
+    titles = {text(p.title) for p in studied.values()}
+    for f in _facts(run):
+        if not set(map(text, f.observers)) <= titles or schema.attribute(f.key).holds != "one":
+            continue
+        own = [(p, c) for p, c in said if (text(c.key), schema.canonical(c.key, c.value), c.given) == (text(f.key), f.canonical, f.given)
+               and not c.never and not c.ended]
+        if not own or any(c.id not in quotes or on_page(plain(quotes[c.id]), plain(p.text)) for p, c in own):
+            continue
+        since = [next((d for q, d in said if q is p and text(d.key) == text(c.key) and instant(d.at) > instant(c.at) and not d.never
+                       and schema.canonical(d.key, d.value) != f.canonical), None) for p, c in own]
+        if all(since):
+            run.shell.observe([replace(c, at=d.at, ended=True, observed_at=None) for (_, c), d in zip(own, since) if d])
 
 
 def _overruled(run: _Run, claims: list[Claim], pages: Iterable[Page]) -> list[tuple[Page, Claim, str]]:
@@ -662,20 +721,27 @@ def _overruled(run: _Run, claims: list[Claim], pages: Iterable[Page]) -> list[tu
     quotes = _quoted(run)
     now = {p.url: p for p in pages}
     bodies = {url: plain(p.text) for url, p in now.items()}
+    titles = {text(p.title) for p in now.values()}
     last: dict[tuple, Claim] = {}   # each page's last word on a key
     for c in sorted(claims, key=lambda c: (instant(c.at), instant(c.observed_at))):
         if c.source in now and not c.same_as and text(c.observer) == text(now[c.source].title):
-            holds = schema.attribute(c.key).holds == "one"
-            last[c.source, text(c.key), c.given, "" if holds else schema.canonical(c.key, c.value)] = c
-    ends: dict[tuple, str | None] = {}
+            value = schema.canonical(c.key, c.value)
+            spot = c.source, text(c.key), c.given, "" if schema.attribute(c.key).holds == "one" else value
+            # Taking something back is a last word on that, and not on what was said instead.
+            if not (c.never or c.ended) or spot not in last or schema.canonical(c.key, last[spot].value) == value:
+                last[spot] = c
+    ends: dict[tuple, Fact] = {}
     for f in reconcile(claims, run.shell.schema).facts:
         spot = text(f.key), f.canonical, f.given
-        was = ends.get(spot, "")
-        ends[spot] = None if f.end is None or was is None else max(f.end, was or f.end, key=instant)
+        if spot not in ends or f.end is None or (was := ends[spot].end) is not None and instant(was) < instant(f.end):
+            ends[spot] = f
     out = []
     for (url, *_), c in last.items():
-        end = ends.get((text(c.key), schema.canonical(c.key, c.value), c.given))
-        if (end is not None and instant(c.at) < instant(end) <= instant(run.today) and not c.never and not c.ended
+        f = ends.get((text(c.key), schema.canonical(c.key, c.value), c.given))
+        # Only pages read today can be answered. What a person has found out since is news, and a page
+        # that couldn't be fetched might have changed as well.
+        if (f and f.end and instant(c.at) < instant(f.end) <= instant(run.today) and not c.never and not c.ended
+                and set(map(text, f.closed_by_whom)) <= titles
                 and c.id in quotes and on_page(plain(quotes[c.id]), bodies[url])):
             out.append((now[url], c, quotes[c.id]))
     return out
@@ -694,7 +760,7 @@ def _still(run: _Run, pages: Iterable[Page]) -> None:
             again.setdefault(p.url, []).append({"claim": claims[-1].id, "quote": quote})
         for p in pages:
             if p.url in again:
-                run.log("facts_quoted", url=p.url, title=p.title, quotes=again[p.url])
+                run.log("facts_quoted", url=p.url, title=p.title, sha256=p.sha, quotes=again[p.url])
         run.shell.observe(claims)
 
 
@@ -790,19 +856,9 @@ def _take(run: _Run, page: Page, found: dict[str, Any]) -> None:
                 and on_page(plain(was), body) and on_page(plain(because), body)}
         quoted += [(replace(c, given=given).stamped(), quote[:400]) for given in sorted(full) or [c.given]]
     _declare(run.shell, {c.key: False for c, _ in quoted})    # nobody said there is only one
-    run.log("facts_quoted", url=page.url, title=page.title, refused=refused or None,
+    run.log("facts_quoted", url=page.url, title=page.title, sha256=page.sha, refused=refused or None,
             quotes=[{"claim": c.id, "quote": q} for c, q in quoted])
     run.tell(f"{len(quoted)} facts from {page.title}" + (f", and {len(refused)} refused: the quote isn't on the page" if refused else ""))
-    # A page that changed on the day it was read would be at odds with itself.
-    canonical, earlier = run.shell.schema.canonical, run.shell.claims(run.entity)
-    now = {(text(c.key), c.given): {canonical(d.key, d.value) for d, _ in quoted if (text(d.key), d.given) == (text(c.key), c.given)}
-           for c, _ in quoted if run.shell.schema.attribute(c.key).holds == "one"}
-    others = {(text(f.key), f.canonical, f.given) for f in _facts(run) if {text(o) for o in f.observers} - {text(page.title)}} if earlier else set()
-    for c in earlier:
-        spot = text(c.key), canonical(c.key, c.value), c.given
-        if (c.source == page.url and c.at == run.today and text(c.observer) == text(page.title) and not (c.never or c.ended or c.same_as)
-                and spot[1] not in now.get((spot[0], spot[2]), {spot[1]}) and spot not in others):
-            run.shell.observe(replace(c, never=True, observed_at=None))
     for c, q in quoted:
         run.quotes[_spot(c)] = (page, q)
         run.shell.observe(c)
@@ -841,7 +897,7 @@ def _reread(run: _Run, before: list[Claim], studied: dict[str, Page]) -> None:
             run.doubtful.add(s)
     for url, quotes in still.items():   # nothing new to put on record, but the page as it is now says it too
         run.log("facts_found", url=url, title=studied[url].title, at=run.today, quotes=quotes,
-                sha256=hashlib.sha256(studied[url].text.encode()).hexdigest())
+                sha256=studied[url].sha)
     for f in _facts(run):   # only what is still on record can stop being true
         for (who, *s), c in gone.items():
             if (text(f.key), f.canonical, f.given) == tuple(s) and who in map(text, f.observers):
@@ -889,7 +945,7 @@ def _settle(run: _Run) -> None:
             if new.given == c.given:
                 continue
             # The page takes back the bare statement and makes the full one: it was always about one case.
-            run.log("facts_quoted", url=page.url, title=page.title, quotes=[{"claim": new.id, "quote": quote, "because": because[:400]}])
+            run.log("facts_quoted", url=page.url, title=page.title, sha256=page.sha, quotes=[{"claim": new.id, "quote": quote, "because": because[:400]}])
             run.quotes[_spot(new)] = (page, quote)
             run.shell.observe([replace(c, never=True, observed_at=None), new])
 

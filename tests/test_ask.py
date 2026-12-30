@@ -532,3 +532,91 @@ def test_a_page_that_changes_on_the_day_it_was_read_is_not_at_odds_with_itself(t
         docs.pages["rules"] = body
         refresh(shell, "Local schedule", Reader(facts), docs, today="2026-12-28")
         assert targets(shell) == {(value, "", False)}
+
+
+def limits(tmp_path, pages):
+    """A store that asked about a limit, and a way to change a page and refresh. Pages say "NAME allows N targets"."""
+    shell, docs = Nautilus(tmp_path), Docs({})
+
+    def body(name, n):
+        return f"# {name}\n\n{name} allows {n} targets." if n else f"# {name}\n\nNothing to see here."
+
+    def say(name, n):
+        return [fact("targets", str(n), f"{name} allows {n} targets")] if n else []
+
+    def go(day, rulings=(), model=None, **now):
+        docs.pages.update({k: body(k, n) if n != "gone" else None for k, n in now.items()})
+        reader = (model or Reader)(*([] if model else [{k: say(k, n) for k, n in now.items()}, rulings]))
+        docs.last = reader
+        return refresh(shell, "Local schedule", reader, docs, today=day)
+
+    docs.pages = {k: body(k, n) for k, n in pages.items()}
+    ask(shell, Q, Reader({k: say(k, n) for k, n in pages.items()}), docs, today="2026-12-01")
+    return shell, go
+
+
+def test_settling_a_dispute_does_not_bring_back_what_a_page_dropped_long_ago(tmp_path):
+    shell, go = limits(tmp_path, {"rules": 5, "scheduler": None})
+    go("2026-12-10", rules=10)
+    # The scheduler's page has to be behind the subject before it can be read again.
+    shell.observe(Claim("Local schedule", "note", "see also", "2026-12-10", "scheduler", source="https://docs.example/scheduler"))
+    go("2026-12-20", rules=10, scheduler=20, rulings=[{"id": "10", "given": {"using": "rules"}, "because": "rules allows 10"},
+                                                      {"id": "20", "given": {"using": "scheduler"}, "because": "scheduler allows 20"}])
+    assert targets(shell) == {("10", "rules", False), ("20", "scheduler", False)}
+    (five,) = [f for f in reconcile(shell.claims("Local schedule"), shell.schema).facts if f.value == "5"]
+    assert five.end == "2026-12-10"
+
+
+@pytest.mark.parametrize("who_else", ["said", "ended", "gone"])
+def test_a_refresh_with_nothing_new_leaves_what_others_found_out_alone(tmp_path, who_else):
+    shell, go = limits(tmp_path, {"rules": 5, "scheduler": 5} if who_else == "gone" else {"scheduler": 5})
+    if who_else == "said":
+        shell.observe(Claim("Local schedule", "targets", "10", "2026-12-05", "bob"))
+    elif who_else == "ended":
+        shell.observe(Claim("Local schedule", "targets", "5", "2026-12-05", "bob", ended=True))
+    else:
+        go("2026-12-05", rules=10, scheduler="gone")
+    before = now(shell)
+    go("2026-12-06", scheduler=5, **({"rules": "gone"} if who_else == "gone" else {}))
+    assert now(shell) == before
+
+
+def test_what_was_true_is_never_taken_back_for_a_second_reading(tmp_path):
+    # Both lines are on the page, and the model picks one, and then the other.
+    shell, both = Nautilus(tmp_path), "# rules\n\nA rule can have 5 targets. A bus can have 10 targets."
+    for day, n, thing in (("2026-12-01", 5, "rule"), ("2026-12-28", 5, "rule"), ("2026-12-28", 10, "bus")):
+        ask(shell, Q, Reader({"rules": [fact("targets", str(n), f"A {thing} can have {n} targets")]}), Docs({"rules": both}), today=day)
+    assert not shell.struck("Local schedule") and ("5", "", True) in targets(shell)
+    shell = Nautilus(tmp_path / "a")
+    for n, thing in ((5, "rule"), (10, "bus")):
+        ask(shell, Q, Reader({"rules": [fact("targets", str(n), f"A {thing} can have {n} targets")]}), Docs({"rules": both}), today="2026-12-28")
+    assert not shell.struck("Local schedule") and {v for v, *_ in targets(shell)} == {"5", "10"}
+    # And a page that did change that day was right until then.
+    shell, go = limits(tmp_path / "b", {"rules": 5})
+    ask(shell, Q, Reader({"rules": [fact("targets", "5", "rules allows 5 targets")]}), Docs({"rules": "# rules\n\nrules allows 5 targets."}), today="2026-12-28")
+    go("2026-12-28", rules=10)
+    assert "2026-12-01" in {f.start for f in reconcile(shell.claims("Local schedule"), shell.schema).facts if f.value == "5"}
+
+
+def test_two_pages_that_change_on_the_day_they_were_read(tmp_path):
+    shell, go = limits(tmp_path, {"rules": 5, "scheduler": 5})
+    go("2026-12-01", rules=10, scheduler=10)
+    assert targets(shell) == {("10", "", False)}
+    go("2026-12-09", scheduler=20)      # and each can still speak up later
+    assert targets(shell) == {("10", "", True), ("20", "", True)}
+
+
+def test_a_line_said_again_is_filed_under_the_edition_that_has_it(tmp_path):
+    shell, go = limits(tmp_path, {"rules": 5, "scheduler": 5})
+    with pytest.raises(AskFailed):
+        go("2026-12-02", model=lambda: Stops("You are taking", {}), rules=7)
+    go("2026-12-09", rules=5, scheduler=20)
+    quoted = [e for e in shell.log.events() if e["type"] == "facts_quoted" and e["title"] == "rules" and e["quotes"]]
+    assert all("5 targets" in (tmp_path / "pages" / f"{e['sha256']}.md").read_text("utf-8") for e in quoted)
+
+
+def test_pages_with_nothing_left_to_say_are_not_read_over_and_over(tmp_path):
+    shell, go = limits(tmp_path, {"rules": 5})
+    go("2026-12-02", rules=None)
+    assert targets(shell) == set() and [e["type"] for e in shell.log.events()][-1] == "ask_finished"
+    assert go("2026-12-03", model=lambda: Stops("", {})) == []
