@@ -684,7 +684,8 @@ def _corrected(run: _Run, studied: dict[str, Page]) -> None:
     for p, c in _by_page(run, studied):
         spot, value = (text(c.observer), text(c.key), c.given), schema.canonical(c.key, c.value)
         if (instant(c.at) == instant(run.today) and not c.never and not c.ended and schema.attribute(c.key).holds == "one"
-                and new.get(spot) and value not in new[spot] and c.id in quotes and not on_page(plain(quotes[c.id]), plain(p.text))):
+                and (value not in new[spot] if spot in new else not _in(plain(c.value), plain(p.text)))
+                and c.id in quotes and not on_page(plain(quotes[c.id]), plain(p.text))):
             back.setdefault((text(c.key), value, c.given), {})[text(c.observer)] = c
     for f in _facts(run):
         gone = back.get((text(f.key), f.canonical, f.given), {})
@@ -742,6 +743,9 @@ def _overruled(run: _Run, claims: list[Claim], pages: Iterable[Page]) -> list[tu
         # that couldn't be fetched might have changed as well.
         if (f and f.end and instant(c.at) < instant(f.end) <= instant(run.today) and not c.never and not c.ended
                 and set(map(text, f.closed_by_whom)) <= titles
+                # That names only those who had left it, if nobody was behind it any more.
+                and not any(text(o.key) == text(c.key) and o.given == c.given and instant(o.at) == instant(f.end)
+                            and not o.same_as and text(o.observer) not in titles for o in claims)
                 and c.id in quotes and on_page(plain(quotes[c.id]), bodies[url])):
             out.append((now[url], c, quotes[c.id]))
     return out
@@ -898,12 +902,14 @@ def _reread(run: _Run, before: list[Claim], studied: dict[str, Page]) -> None:
     for url, quotes in still.items():   # nothing new to put on record, but the page as it is now says it too
         run.log("facts_found", url=url, title=studied[url].title, at=run.today, quotes=quotes,
                 sha256=studied[url].sha)
-    for f in _facts(run):   # only what is still on record can stop being true
-        for (who, *s), c in gone.items():
-            if (text(f.key), f.canonical, f.given) == tuple(s) and who in map(text, f.observers):
-                run.tell(f"{c.observer} no longer says {c.key}: {c.value}")
-                run.shell.observe(replace(c, at=run.today, ended=True, same_as=None, observed_at=None))
-                run.doubtful.add(tuple(s))      # if others keep it on record
+    # Only what is still on record can stop being true, and taking one thing off can bring back another.
+    while over := {(who, *s): c for f in _facts(run) for (who, *s), c in gone.items()
+                   if (text(f.key), f.canonical, f.given) == tuple(s) and who in map(text, f.observers)}:
+        for (who, *s), c in over.items():
+            del gone[(who, *s)]
+            run.tell(f"{c.observer} no longer says {c.key}: {c.value}")
+            run.shell.observe(replace(c, at=run.today, ended=True, same_as=None, observed_at=None))
+            run.doubtful.add(tuple(s))      # if others keep it on record
     run.doubtful -= found
 
 

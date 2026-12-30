@@ -137,6 +137,9 @@ func (p *Place) voices(f Fact) (out []Heard) {
 	for _, o := range p.Facts {
 		if fold(o.Key) == fold(f.Key) && o.Given == f.Given && fold(o.Value) != fold(f.Value) {
 			apart[fold(o.Value)] = true
+			if o.Canonical != "" {
+				apart[fold(o.Canonical)] = true
+			}
 		}
 	}
 	means := func(h Heard) bool { return also[fold(h.Value)] || h.Canonical != "" && also[fold(h.Canonical)] }
