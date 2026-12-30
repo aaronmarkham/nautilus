@@ -710,7 +710,7 @@ def _outlived(run: _Run, studied: dict[str, Page]) -> None:
         if not set(map(text, f.observers)) <= titles or schema.attribute(f.key).holds != "one":
             continue
         own = [(p, c) for p, c in said if (text(c.key), schema.canonical(c.key, c.value), c.given) == (text(f.key), f.canonical, f.given)
-               and not c.never and not c.ended]
+               and not c.never and not c.ended and text(c.observer) in map(text, f.observers)]
         if not own or any(c.id not in quotes or on_page(plain(quotes[c.id]), plain(p.text)) for p, c in own):
             continue
         since = [next((d for q, d in said if q is p and text(d.key) == text(c.key) and instant(d.at) > instant(c.at) and not d.never
@@ -844,6 +844,11 @@ def _given(found: Any) -> dict[str, str]:
             if str(k).strip() and v is not None and str(v).strip()}
 
 
+def _cut(quote: str) -> str:
+    """Not too long, and still whole words, or it wouldn't be found on its page again."""
+    return quote if len(quote) <= 400 else quote[:401].rsplit(" ", 1)[0][:400]
+
+
 def _spot(c: Claim) -> tuple:
     return text(c.observer), text(c.key), c.value, c.given
 
@@ -866,7 +871,7 @@ def _take(run: _Run, page: Page, found: dict[str, Any]) -> None:
                 if (text(s.observer), text(s.key), given) == (text(c.observer), text(c.key), c.given)
                 and run.shell.schema.canonical(s.key, s.value) == run.shell.schema.canonical(c.key, c.value)
                 and on_page(plain(was), body) and on_page(plain(because), body)}
-        quoted += [(replace(c, given=given).stamped(), quote[:400]) for given in sorted(full) or [c.given]]
+        quoted += [(replace(c, given=given).stamped(), _cut(quote)) for given in sorted(full) or [c.given]]
     _declare(run.shell, {c.key: False for c, _ in quoted})    # nobody said there is only one
     run.log("facts_quoted", url=page.url, title=page.title, sha256=page.sha, refused=refused or None,
             quotes=[{"claim": c.id, "quote": q} for c, q in quoted])
@@ -971,7 +976,7 @@ def _settle(run: _Run) -> None:
             if new.given == c.given:
                 continue
             # The page takes back the bare statement and makes the full one: it was always about one case.
-            run.log("facts_quoted", url=page.url, title=page.title, sha256=page.sha, quotes=[{"claim": new.id, "quote": quote, "because": because[:400]}])
+            run.log("facts_quoted", url=page.url, title=page.title, sha256=page.sha, quotes=[{"claim": new.id, "quote": quote, "because": _cut(because)}])
             run.quotes[_spot(new)] = (page, quote)
             taken.append(c)
             run.shell.observe([replace(c, never=True, observed_at=None), new])
@@ -1002,13 +1007,15 @@ def _kept(run: _Run, claims: list[Claim], were: list[Fact], taken: list[Claim]) 
     last = {(text(c.observer), text(c.key), c.given): spot(c)       # what each came to say
             for c in sorted(claims, key=lambda c: (instant(c.at), instant(c.observed_at))) if not c.same_as and not c.never}
     said = {q["claim"]: (e, q) for e in run.shell.log.events() if e["type"] == "facts_quoted" for q in e["quotes"]}
+    # A page that found its condition earlier took back its own words only. A person's denial is about everybody's.
+    pages = {text(e["title"]) for e in run.shell.log.events() if e["type"] == "page_read" and text(e["entity"]) == text(run.entity)}
     back, denied = [], []
     for c in claims:
         who = text(c.observer)
         if c.same_as or c.signature or who in takers.get(spot(c), {who}):
             continue
         if c.never:
-            if (who, spot(c)) in doubted:
+            if (who, spot(c)) in doubted and who not in pages:
                 denied.append(replace(c, observed_at=None))
         elif not c.ended and last[who, text(c.key), c.given] == spot(c) and (who, spot(c)) in since and instant(c.at) >= instant(since[who, spot(c)]):
             back.append(replace(c, observed_at=None).stamped())

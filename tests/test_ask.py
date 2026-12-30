@@ -697,7 +697,7 @@ def timed(tmp_path, first, then, rulings, between=lambda shell: None):
     class Picks(Reader):
         def __call__(self, prompt):
             if prompt.startswith("Pick"):
-                return '{"read": [1, 2, 3]}'
+                return '{"read": [1, 2, 3, 4]}'
             if "Disagreement about" not in prompt:
                 return super().__call__(prompt)
             ids = {name: int(i) for i, name in re.findall(r'Statement (\d+): [^\n]*\nFrom "(\w+)"', prompt)}
@@ -753,3 +753,27 @@ def test_a_line_from_an_old_edition_is_not_asked_about_again(tmp_path):
     refresh(shell, "Local schedule", Listens({"rules": [fact("targets", "10", "rules allows 10 targets")]}), docs, today="2026-12-04")
     (settling,) = [p for p in asked if "Disagreement about" in p]
     assert set(re.findall(r'Statement \d+: (\d+)\nFrom "(\w+)"', settling)) == {("10", "rules"), ("5", "scheduler")}
+
+
+def test_conditions_found_one_after_another_leave_the_last_page_its_say(tmp_path):
+    pages = {"other": "10 minutes", "rules": "5 minutes", "scheduler": "5 minutes", "guide": "5 minutes"}
+    rulings = [("rules", 1)]
+    _, again, have = timed(tmp_path, pages, {}, rulings)
+    rulings[:] = [("guide", 1)]
+    again(pages, "2026-12-09", True)
+    assert have() == {("10 minutes", "", True), ("5 minutes", "", True), ("5 minutes", "rules", False), ("5 minutes", "guide", False)}
+
+
+def test_a_value_that_everybody_left_at_once_goes(tmp_path):
+    pages = dict.fromkeys(("rules", "scheduler", "guide"), "5 minutes")
+    _, _, have = timed(tmp_path, pages, {"rules": "10 minutes", "scheduler": "20 minutes"}, [("guide", 1)])
+    assert have() == {("10 minutes", "", True), ("20 minutes", "", True), ("5 minutes", "guide", False)}
+
+
+def test_a_very_long_quote_is_still_found_on_its_page(tmp_path):
+    long = "A rule can have 5 targets " + "and " * 93 + "everything else that goes with them"
+    assert len(long) > 400 and long[400] != " " != long[399]
+    shell, docs = Nautilus(tmp_path), Docs({"rules": long + ". More."})
+    ask(shell, Q, Reader({"rules": [fact("targets", "5", long)]}), docs, today="2026-12-01")
+    ((_, quote),) = [(e, q["quote"]) for e in shell.log.events() if e["type"] == "facts_quoted" for q in e["quotes"]]
+    assert len(quote) <= 400 and on_page(plain(quote), plain(long))
