@@ -400,6 +400,8 @@ class _Run:
     quotes: dict[tuple, tuple[Page, str]] = field(default_factory=dict)   # (observer, key, value, given) -> where
     doubtful: set[tuple] = field(default_factory=set)   # facts from before that no page showed this time
     settled: list[tuple[Claim, tuple, str, str]] = field(default_factory=list)  # see _settled
+    gone: dict[tuple, Claim] = field(default_factory=dict)   # what a page no longer says, until that is on record
+    found: set[tuple] = field(default_factory=set)      # what some page does still say
 
     def log(self, kind: str, **fields: Any) -> None:
         self.shell.log.add(kind, by="nautilus-ask", entity=self.entity, **fields)
@@ -661,8 +663,11 @@ def _weigh(run: _Run, before: list[Claim], studied: dict[str, Page]) -> None:
     _corrected(run, studied)
     _reread(run, before, studied)
     _still(run, studied.values())
+    while _dropped(run):    # what a page says again can bring back what another has stopped saying
+        _still(run, studied.values())
     _settle(run)
     _outlived(run, studied)
+    _dropped(run)
 
 
 def _by_page(run: _Run, pages: dict[str, Page]) -> list[tuple[Page, Claim]]:
@@ -745,7 +750,8 @@ def _overruled(run: _Run, claims: list[Claim], pages: Iterable[Page]) -> list[tu
                 and set(map(text, f.closed_by_whom)) <= titles
                 # That names only those who had left it, if nobody was behind it any more.
                 and not any(text(o.key) == text(c.key) and o.given == c.given and instant(o.at) == instant(f.end)
-                            and not o.same_as and text(o.observer) not in titles for o in claims)
+                            and not o.same_as and not o.never and text(o.observer) not in titles
+                            and (not o.ended or schema.canonical(o.key, o.value) == f.canonical) for o in claims)
                 and c.id in quotes and on_page(plain(quotes[c.id]), bodies[url])):
             out.append((now[url], c, quotes[c.id]))
     return out
@@ -902,15 +908,25 @@ def _reread(run: _Run, before: list[Claim], studied: dict[str, Page]) -> None:
     for url, quotes in still.items():   # nothing new to put on record, but the page as it is now says it too
         run.log("facts_found", url=url, title=studied[url].title, at=run.today, quotes=quotes,
                 sha256=studied[url].sha)
-    # Only what is still on record can stop being true, and taking one thing off can bring back another.
-    while over := {(who, *s): c for f in _facts(run) for (who, *s), c in gone.items()
+    run.gone, run.found = gone, found
+    _dropped(run)
+    run.doubtful -= found
+
+
+def _dropped(run: _Run) -> bool:
+    """Record that pages have stopped saying what they no longer say. Only what is still on record can
+    stop being true, and taking one thing off can bring back another."""
+    any_ = False
+    while over := {(who, *s): c for f in _facts(run) for (who, *s), c in run.gone.items()
                    if (text(f.key), f.canonical, f.given) == tuple(s) and who in map(text, f.observers)}:
+        any_ = True
         for (who, *s), c in over.items():
-            del gone[(who, *s)]
+            del run.gone[(who, *s)]
             run.tell(f"{c.observer} no longer says {c.key}: {c.value}")
             run.shell.observe(replace(c, at=run.today, ended=True, same_as=None, observed_at=None))
-            run.doubtful.add(tuple(s))      # if others keep it on record
-    run.doubtful -= found
+            if tuple(s) not in run.found:
+                run.doubtful.add(tuple(s))      # if others keep it on record
+    return any_
 
 
 def _facts(run: _Run) -> list[Fact]:
