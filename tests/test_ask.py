@@ -747,11 +747,9 @@ def test_a_line_from_an_old_edition_is_not_asked_about_again(tmp_path):
         def __call__(self, prompt):
             asked.append(prompt)
             return super().__call__(prompt)
-    shell, go = limits(tmp_path, {"rules": 5, "scheduler": 5})
-    go("2026-12-02", rules=10)
-    go("2026-12-03", scheduler=20)
-    asked.clear()
-    docs = Docs({"rules": "# rules\n\nrules allows 10 targets.", "scheduler": "# scheduler\n\nscheduler allows 5 targets. New."})
-    refresh(shell, "Local schedule", Listens({"scheduler": [fact("targets", "5", "scheduler allows 5 targets")]}), docs, today="2026-12-04")
+    shell, go = limits(tmp_path, {"rules": 10, "scheduler": 10})
+    go("2026-12-02", scheduler=5)
+    docs = Docs({"rules": "# rules\n\nrules allows 10 targets. New.", "scheduler": "# scheduler\n\nscheduler allows 5 targets."})
+    refresh(shell, "Local schedule", Listens({"rules": [fact("targets", "10", "rules allows 10 targets")]}), docs, today="2026-12-04")
     (settling,) = [p for p in asked if "Disagreement about" in p]
     assert set(re.findall(r'Statement \d+: (\d+)\nFrom "(\w+)"', settling)) == {("10", "rules"), ("5", "scheduler")}
