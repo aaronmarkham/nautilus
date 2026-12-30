@@ -671,6 +671,7 @@ def _weigh(run: _Run, before: list[Claim], studied: dict[str, Page]) -> None:
     left = None
     while left != (left := {f.fact_id for f in _facts(run)}):   # under one old value there can be another
         _outlived(run, studied)
+        _still(run, studied.values())   # it may have been all that kept what another says on record
     _dropped(run)
 
 
@@ -754,8 +755,11 @@ def _overruled(run: _Run, claims: list[Claim], pages: Iterable[Page]) -> list[tu
             continue
         # What another page took back can come to cover this too, as the record around it changes.
         if (timeline.verdicts.get(c.id) is Kind.STRUCK and (f is None or f.end)
-                and not any(o.never and (text(o.observer) == text(c.observer) or text(o.observer) not in titles) and instant(o.observed_at) >= instant(c.observed_at)
-                            and (text(o.key), schema.canonical(o.key, o.value), o.given) == spot for o in claims)):
+                and not any(instant(o.observed_at) >= instant(c.observed_at) and not o.same_as and (text(o.key), o.given) == (spot[0], spot[2])
+                            # A page's own correction stands, and so does whatever a person has said since.
+                            and (schema.canonical(o.key, o.value) == spot[1] and o.never if text(o.observer) == text(c.observer)
+                                 else text(o.observer) not in titles
+                                 and (schema.attribute(o.key).holds == "one" or schema.canonical(o.key, o.value) == spot[1])) for o in claims)):
             out.append((now[url], c, quotes[c.id]))
             continue
         # Only pages read today can be answered. What a person has found out since is news, and a page

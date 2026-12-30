@@ -6,6 +6,7 @@ from dataclasses import replace
 import pytest
 from click.testing import CliRunner
 
+import nautilus_memory.ask as ask_module
 from nautilus_memory import Attribute, Claim, Nautilus, Schema
 from nautilus_memory.ask import AskFailed, Library, Page, _cut, _overruled, around, ask, claude, command, fitted, on_page, pick, plain, refresh, reply, sections
 from nautilus_memory.cli import main
@@ -831,3 +832,28 @@ def test_an_old_value_under_another_old_value_goes_too(tmp_path):
         again(said, f"2026-12-{4 + 2 * i:02}", True, *[n for n in names if said[n] != was[n]])
         was = said
     assert "600 seconds" not in {v for v, *_ in have()}
+
+
+@pytest.mark.parametrize("how", [{"value": "45 minutes"}, {"value": "5 minutes", "ended": True}])
+@pytest.mark.parametrize("hurt", [False, True])
+def test_what_a_person_said_since_is_not_replaced_by_an_old_line(tmp_path, monkeypatch, how, hurt):
+    five, ten, twenty = "5 minutes", "10 minutes", "20 minutes"
+    names, rulings = ("rules", "scheduler", "guide"), []
+    if hurt:    # a store from before pages were asked again after an old value went
+        still, calls = ask_module._still, []
+        monkeypatch.setattr(ask_module, "_outlived", lambda run, studied, was=ask_module._outlived: (calls.append(1), was(run, studied)))
+        monkeypatch.setattr(ask_module, "_still", lambda run, pages: None if calls else still(run, pages))
+    shell, again, have = timed(tmp_path, dict(zip(names, (ten, ten, five))), {"guide": twenty}, rulings)
+    rulings[:] = [("rules", 1), ("guide", 1)]
+    said = dict(zip(names, (five, five, twenty)))
+    if hurt:
+        calls.clear()
+    again(said, "2026-12-09", True, "rules", "scheduler")
+    assert ((five, "", False) in have()) is not hurt
+    monkeypatch.undo()
+    shell.observe(Claim("Local schedule", "targets", at="2026-12-11", observer="ann", **how))
+    was = have()
+    docs = Docs({e["title"]: (tmp_path / "pages" / f"{e['sha256']}.md").read_text("utf-8")
+                 for e in shell.log.events() if e["type"] == "page_read"})
+    refresh(shell, "Local schedule", Reader({}), docs, today="2026-12-12")
+    assert have() == was and (five, "", False) not in was
