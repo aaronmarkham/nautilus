@@ -551,7 +551,11 @@ def limits(tmp_path, pages):
         return refresh(shell, "Local schedule", reader, docs, today=day)
 
     docs.pages = {k: body(k, n) for k, n in pages.items()}
-    ask(shell, Q, Reader({k: say(k, n) for k, n in pages.items()}), docs, today="2026-12-01")
+    class All(Reader):
+        def __call__(self, prompt):
+            return '{"read": [1, 2, 3]}' if prompt.startswith("Pick") else super().__call__(prompt)
+
+    ask(shell, Q, All({k: say(k, n) for k, n in pages.items()}), docs, today="2026-12-01")
     return shell, go
 
 
@@ -620,3 +624,29 @@ def test_pages_with_nothing_left_to_say_are_not_read_over_and_over(tmp_path):
     go("2026-12-02", rules=None)
     assert targets(shell) == set() and [e["type"] for e in shell.log.events()][-1] == "ask_finished"
     assert go("2026-12-03", model=lambda: Stops("", {})) == []
+
+
+def test_a_value_that_comes_back_when_another_goes_is_looked_at_too(tmp_path):
+    shell, _ = limits(tmp_path, {"rules": 5, "scheduler": 5, "guide": 10})
+    assert {v for v, *_ in targets(shell)} == {"5", "10"}
+
+    docs = Docs({"rules": "# rules\n\nrules allows 5 targets. New here.", "scheduler": "# scheduler\n\nNothing.", "guide": "# guide\n\nNothing."})
+    refresh(shell, "Local schedule", Reader({"rules": [fact("targets", "5", "rules allows 5 targets")], "scheduler": [], "guide": []}), docs, today="2026-12-05")
+    assert {v for v, *_ in targets(shell)} == {"5"}
+
+
+def test_a_line_that_goes_on_the_day_it_was_read(tmp_path):
+    shell, go = limits(tmp_path, {"rules": 5})
+    go("2026-12-01", rules=None)
+    assert targets(shell) == set()
+
+
+def test_a_person_is_not_overruled_when_nobody_was_behind_what_they_replaced(tmp_path):
+    shell, go = limits(tmp_path, {"rules": 5, "scheduler": 5})
+    go("2026-12-05", rules=10, scheduler=5)
+    go("2026-12-08", rules=None, scheduler=5)
+    go("2026-12-08", rules=None, scheduler=10)
+    shell.observe(Claim("Local schedule", "targets", "30", "2026-12-10", "ann"))
+    before, claims = now(shell), len(shell.claims("Local schedule"))
+    go("2026-12-12", model=lambda: Stops("", {}), rules=None, scheduler=10)
+    assert now(shell) == before and len(shell.claims("Local schedule")) == claims
