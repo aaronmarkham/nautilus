@@ -37,7 +37,9 @@ type View struct {
 	Typing  bool   // a question
 	Text    []rune // so far
 	Running bool   // a question is being worked on by us
-	over    bool   // it has ended, and what it logged is still coming in
+	Library string // where the library is open, if it is
+	shelves *Library
+	over    bool // it has ended, and what it logged is still coming in
 }
 
 var tabs = []string{"Answer", "Facts", "Pages"}
@@ -156,6 +158,9 @@ func (v *View) step(now float64) {
 		e := v.Queue[0]
 		v.Queue = v.Queue[1:]
 		v.take(e, now, true)
+		if v.Steady && e.Type == "facts_quoted" {
+			continue // it goes with the claim after it
+		}
 		pace := v.Pace
 		if len(v.Queue) > 12 && !v.Steady {
 			pace *= 12 / float64(len(v.Queue))
@@ -332,16 +337,8 @@ func (v *View) rows(p *Place, w int) (out []Row) {
 		for _, f := range p.sealed(k) {
 			add(f, "▼", old[0], dim, "  "+f.Start+" to "+f.End)
 		}
-		seen := map[string]bool{}
-		for _, f := range p.Struck {
-			again := false // it may have turned out true after all
-			for _, o := range p.Facts {
-				again = again || fold(o.Key) == fold(f.Key) && fold(o.Value) == fold(f.Value) && o.Given == f.Given
-			}
-			if fold(f.Key) == fold(k) && !seen[f.name()] && !again {
-				seen[f.name()] = true
-				add(f, "×", red.times(.8), dim, v.unstruck(p, f))
-			}
+		for _, f := range p.struckOut(k) {
+			add(f, "×", red.times(.8), dim, v.unstruck(p, f))
 		}
 		if !had {
 			if p.Stage != "" {
@@ -649,7 +646,7 @@ func (v *View) footer(c *Canvas, now float64) {
 		}
 		return
 	}
-	keys := "/ ask  ↑↓ pick  enter open  ←→ panel  tab subject  o open page  space pause  q quit"
+	keys := "/ ask  ↑↓ pick  enter open  ←→ panel  tab subject  o open page  b library  space pause  q quit"
 	if v.Detail != nil || v.Page != nil {
 		keys = "esc back  ↑↓ pick  o open page in the browser  / ask  q quit"
 	}

@@ -19,6 +19,12 @@ def test_the_log_that_nautilus_live_is_tested_on_is_what_we_write_now(tmp_path):
 def test_the_demo_that_comes_with_it_is_up_to_date(tmp_path):
     runpy.run_path(str(DATA / "make.py"))["demo"](tmp_path / "demo.jsonl")
 
+    quoted = {q["claim"] for e in map(json.loads, (tmp_path / "demo.jsonl").read_bytes().splitlines())
+              if e["type"] == "facts_quoted" for q in e["quotes"]}
+    said = [s["claim"] for e in map(json.loads, (tmp_path / "demo.jsonl").read_bytes().splitlines())
+            for s in e.get("said") or ()]
+    assert said and set(said) == quoted     # every one of them can be read for yourself
+
     def told(path):     # claim ids hold the time they were made
         lines = [json.loads(line) for line in path.read_bytes().splitlines()]
         return [(e["type"], e.get("entity"), e.get("changes"), [(s["who"], s["key"], s["value"], s["at"]) for s in e.get("said") or ()])

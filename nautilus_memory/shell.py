@@ -322,7 +322,7 @@ class Nautilus:
         old = self._top(entity)
         timeline, top = self._rebuild(entity)
         changed = changes(before, timeline)
-        heard = [said(c, timeline.verdicts.get(c.id)) for c in new]
+        heard = [said(c, timeline.verdicts.get(c.id), self.schema.canonical(c.key, c.value)) for c in new]
         if changed:
             self.log.add("shard_superseded" if old else "shard_created", entity=timeline.entity,
                          **({"old_shard_id": old, "new_shard_id": top} if old else {"shard_id": top}),
@@ -472,9 +472,13 @@ class Nautilus:
             if facts is None:
                 return
             changed = changes(replace(timeline, facts=facts, struck=reconcile(claims, old).struck), timeline)
-            if changed:
+            # What a value counts as can have changed too, and the log said that when it was claimed.
+            meant = {(c.key, c.value): self.schema.canonical(c.key, c.value) for c in claims
+                     if self.schema.canonical(c.key, c.value) != old.canonical(c.key, c.value)}
+            if changed or meant:
                 self.log.add("shard_superseded", entity=timeline.entity, old_shard_id=before, new_shard_id=top,
-                             changes=changed, claims=[], because="the rules or the schema changed")
+                             changes=changed, claims=[], because="the rules or the schema changed",
+                             meanings=[{"key": k, "value": v, "canonical": to} for (k, v), to in meant.items()] or None)
 
     def _write_layers(self, timeline: Timeline) -> str:
         buried: dict[Any, list[Fact]] = defaultdict(list)

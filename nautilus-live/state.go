@@ -9,6 +9,7 @@ import (
 
 // Fact is one spell of something being true, as far as the log tells.
 type Fact struct {
+	Canonical         string
 	Key, Value, Given string
 	Short             string // the condition without its name, if there is just one
 	Start             string
@@ -16,6 +17,7 @@ type Fact struct {
 	Disputed          bool
 	Why, By           string
 	Who               []string
+	fresh             bool // the event at hand has just put it there
 }
 
 func (f Fact) name() string {
@@ -50,6 +52,17 @@ type Place struct {
 type Heard struct {
 	Said
 	Title, URL, Quote, Because string
+	Note                       string // what whoever quoted it had to add
+	SHA                        string // which edition of the page
+}
+
+// Sighting is an address and what was there one day. A page can go back to what it was before.
+type Sighting struct{ SHA, Read string }
+
+// Edition is a page as it was when it was read. A page that has changed since is another edition.
+type Edition struct {
+	SHA, Read string
+	Chars     int
 }
 
 // Page is something that was read.
@@ -88,6 +101,22 @@ func fold(s string) string {
 	return strings.TrimRight(strings.ToLower(strings.Join(strings.Fields(s), " ")), ". ")
 }
 
+// struckOut is what was said about a key and taken back, unless it turned out true after all.
+func (p *Place) struckOut(key string) (out []Fact) {
+	seen := map[string]bool{}
+	for _, f := range p.Struck {
+		again := fold(f.Key) != fold(key) || seen[f.name()]
+		for _, o := range p.Facts {
+			again = again || fold(o.Key) == fold(f.Key) && fold(o.Value) == fold(f.Value) && o.Given == f.Given
+		}
+		if !again {
+			seen[f.name()] = true
+			out = append(out, f)
+		}
+	}
+	return
+}
+
 // halted is for when nobody is working on a question any more, though the log never says that it ended.
 func (p *Place) halted() {
 	if p.Stage != "" {
@@ -101,15 +130,34 @@ func (p *Place) halted() {
 // voices are the claims behind a fact, with those made in other words, and the ones that took it back.
 func (p *Place) voices(f Fact) (out []Heard) {
 	also := map[string]bool{fold(f.Value): true}
+	if f.Canonical != "" {
+		also[fold(f.Canonical)] = true
+	}
+	apart := map[string]bool{} // what other facts go by
+	for _, o := range p.Facts {
+		if fold(o.Key) == fold(f.Key) && o.Given == f.Given && fold(o.Value) != fold(f.Value) {
+			apart[fold(o.Value)] = true
+			if o.Canonical != "" {
+				apart[fold(o.Canonical)] = true
+			}
+		}
+	}
+	means := func(h Heard) bool { return also[fold(h.Value)] || h.Canonical != "" && also[fold(h.Canonical)] }
 	for range 3 {
 		for _, h := range p.Claims {
-			if h.SameAs != "" && fold(h.Key) == fold(f.Key) && also[fold(h.Value)] {
-				also[fold(clean(h.SameAs))] = true
+			if h.SameAs == "" || h.Never || h.Ended || fold(h.Key) != fold(f.Key) {
+				continue
+			}
+			// Either can be the one it goes by. If both are on record, they were never joined.
+			if other := clean(h.SameAs); means(h) && !apart[fold(other)] {
+				also[fold(other)] = true
+			} else if also[fold(other)] && !apart[fold(h.Value)] {
+				also[fold(h.Value)] = true
 			}
 		}
 	}
 	for _, h := range p.Claims {
-		if h.SameAs == "" && fold(h.Key) == fold(f.Key) && also[fold(h.Value)] && fold(given(h.Given)) == fold(f.Given) {
+		if h.SameAs == "" && fold(h.Key) == fold(f.Key) && means(h) && fold(given(h.Given)) == fold(f.Given) {
 			out = append(out, h)
 		}
 	}
@@ -173,17 +221,23 @@ type Agent struct {
 
 // World is what the log adds up to. It decides nothing: Nautilus has decided already.
 type World struct {
-	Places map[string]*Place
-	Order  []string
-	Agents map[string]*Agent
-	Names  []string
-	Sealed int
-	Struck int
-	quotes map[string]Heard
+	Places   map[string]*Place
+	Order    []string
+	Agents   map[string]*Agent
+	Names    []string
+	Sealed   int
+	Struck   int
+	quotes   map[string]Heard
+	Editions map[string][]Edition  // of each address, oldest first
+	Seen     map[string][]Sighting // what was at each address, whenever that was something else than before
+	Gone     map[string]string     // why an address couldn't be fetched the last time
+	again    map[string][]Heard    // claims found on a later edition too
+	current  map[string]string     // what was read last
 }
 
 func newWorld() *World {
-	return &World{Places: map[string]*Place{}, Agents: map[string]*Agent{}, quotes: map[string]Heard{}}
+	return &World{Places: map[string]*Place{}, Agents: map[string]*Agent{}, quotes: map[string]Heard{}, Editions: map[string][]Edition{},
+		Seen: map[string][]Sighting{}, Gone: map[string]string{}, again: map[string][]Heard{}, current: map[string]string{}}
 }
 
 func (w *World) place(name string) *Place {
@@ -248,19 +302,41 @@ func (w *World) apply(e Event, now float64) {
 	w.asked(p, e, now)
 	for _, s := range e.Said {
 		h := Heard{Said: s}
-		h.Key, h.Value, h.Who = clean(s.Key), clean(s.Value), clean(s.Who)
+		h.Key, h.Value, h.Who, h.Canonical = clean(s.Key), clean(s.Value), clean(s.Who), clean(s.Canonical)
 		if q, ok := w.quotes[s.Claim]; ok {
-			h.Title, h.URL, h.Quote, h.Because = q.Title, q.URL, q.Quote, q.Because
+			h.Title, h.URL, h.Quote, h.Because, h.Note, h.SHA = q.Title, q.URL, q.Quote, q.Because, q.Note, q.SHA
+		} else if s.Source != "" { // it says where, though not which line
+			h.URL, h.Title = clean(s.Source), h.Who
+			for _, x := range p.Pages {
+				if x.URL == h.URL {
+					h.Title, h.SHA = x.Title, w.current[x.URL]
+				}
+			}
+		} else if s.Never || s.Ended || s.SameAs != "" { // from a page, in a log from before that was written down
+			for _, x := range p.Pages {
+				if x.Title == h.Who && x.URL != "" {
+					h.Title, h.URL, h.SHA = x.Title, x.URL, w.current[x.URL]
+				}
+			}
 		}
 		p.Claims = append(p.Claims, h)
 		p.key(h.Key)
 	}
+	for _, m := range e.Means {
+		for i := range p.Claims {
+			if h := &p.Claims[i]; h.Key == clean(m.Key) && h.Value == clean(m.Value) {
+				h.Canonical = clean(m.Canonical)
+			}
+		}
+	}
 	for _, c := range e.Changes {
 		p.key(clean(c.Key))
 	}
-	fresh := map[int]bool{} // touched by this event, so a strike in it isn't about them
+	for i := range p.Facts {
+		p.Facts[i].fresh = false
+	}
 	for _, c := range e.Changes {
-		w.change(p, c, fresh)
+		w.change(p, c)
 	}
 }
 
@@ -306,6 +382,20 @@ func (w *World) asked(p *Place, e Event, now float64) {
 	case "page_read":
 		x := at()
 		x.State, x.Chars, p.Stage, p.Failed = "reading", e.Chars, "reading", ""
+		w.current[x.URL] = e.SHA
+		w.edition(x.URL, e)
+	case "page_checked": // fetched again to see whether it has changed, and not read yet
+		if url := clean(e.URL); e.SHA != "" {
+			w.edition(url, e)
+		} else {
+			w.Gone[url] = clean(e.Why)
+		}
+	case "facts_found": // on the page as it is now, so it isn't only from the old one
+		for _, q := range e.Quotes {
+			h := Heard{Quote: clean(q.Quote), SHA: e.SHA}
+			h.At = e.At
+			w.again[q.Claim] = append(w.again[q.Claim], h)
+		}
 	case "page_failed":
 		x := at()
 		x.State, x.Why = "failed", clean(e.Why)
@@ -314,10 +404,14 @@ func (w *World) asked(p *Place, e Event, now float64) {
 		x.State = "read"
 		x.Refused = append(x.Refused, e.Refused...)
 		for _, q := range e.Quotes {
-			if q.Because == "" { // or else it is the same one, read again
+			if q.Because == "" && !e.Again { // or else it is the same one, read again
 				x.Facts++
 			}
-			w.quotes[q.Claim] = Heard{Title: x.Title, URL: x.URL, Quote: clean(q.Quote), Because: clean(q.Because)}
+			sha := e.SHA
+			if sha == "" { // a log from before that was written down
+				sha = w.current[x.URL]
+			}
+			w.quotes[q.Claim] = Heard{Title: x.Title, URL: x.URL, Quote: clean(q.Quote), Because: clean(q.Because), Note: clean(q.Note), SHA: sha}
 		}
 	case "ask_settling":
 		p.Stage = "settling disagreements"
@@ -343,6 +437,19 @@ func (w *World) asked(p *Place, e Event, now float64) {
 	}
 }
 
+func (w *World) edition(url string, e Event) {
+	delete(w.Gone, url)
+	if s := w.Seen[url]; len(s) == 0 || s[len(s)-1].SHA != e.SHA {
+		w.Seen[url] = append(s, Sighting{e.SHA, e.TS})
+	}
+	for _, ed := range w.Editions[url] {
+		if ed.SHA == e.SHA {
+			return
+		}
+	}
+	w.Editions[url] = append(w.Editions[url], Edition{e.SHA, e.TS, e.Chars})
+}
+
 func (w *World) forget(p *Place) {
 	delete(w.Places, p.Name)
 	for i, n := range w.Order {
@@ -353,8 +460,8 @@ func (w *World) forget(p *Place) {
 	}
 }
 
-func (w *World) change(p *Place, c Change, fresh map[int]bool) {
-	f := Fact{Key: clean(c.Key), Value: clean(c.Value), Given: given(c.Given), Short: givenShort(c.Given)}
+func (w *World) change(p *Place, c Change) {
+	f := Fact{Key: clean(c.Key), Value: clean(c.Value), Canonical: clean(c.Canonical), Given: given(c.Given), Short: givenShort(c.Given)}
 	same := func(x Fact) bool { return x.Key == f.Key && x.Value == f.Value && x.Given == f.Given }
 	// Which spell of the fact this is about. Logs from before "since" was added don't say, so take the latest.
 	find := func(start *string, wantOpen bool) int {
@@ -363,21 +470,31 @@ func (w *World) change(p *Place, c Change, fresh map[int]bool) {
 			if !same(x) || start != nil && x.Start != *start {
 				continue
 			}
-			if best < 0 || start == nil && (x.End == "") == wantOpen {
+			// With a start there can still be two for a moment: as it was, and drawn again. This is about the new one.
+			if best < 0 || start != nil && (x.fresh || !p.Facts[best].fresh) || start == nil && (x.End == "") == wantOpen {
 				best = i
 			}
 		}
 		return best
 	}
 	switch c.What {
+	case "respelled":
+		now := f
+		f.Value = clean(c.Was)
+		for i := range p.Facts {
+			if x := &p.Facts[i]; same(*x) && !x.fresh && c.Since != nil && x.Start == *c.Since {
+				x.Value, x.Canonical, x.fresh = now.Value, now.Canonical, true
+				break
+			}
+		}
 	case "opened":
 		f.Start = c.At
+		f.fresh = true
 		p.Facts = append(p.Facts, f)
-		fresh[len(p.Facts)-1] = true
 	case "reopened":
 		if i := find(c.Since, false); i >= 0 {
 			p.Facts[i].End, p.Facts[i].Why, p.Facts[i].By = "", "", ""
-			fresh[i] = true
+			p.Facts[i].fresh = true
 		}
 	case "disputed", "settled":
 		if i := find(c.Since, true); i >= 0 {
@@ -392,18 +509,20 @@ func (w *World) change(p *Place, c Change, fresh map[int]bool) {
 			x.End, x.Why, x.By, x.Who, x.Disputed = c.At, clean(c.Why), clean(c.ReplacedBy), c.Who, false
 		}
 	case "struck", "redrawn":
-		went := func(i int, x Fact) bool {
+		went := func(x Fact) bool {
 			switch {
+			case x.fresh: // this same event has put it there
+				return false
 			case c.What == "redrawn":
 				return x.Start == c.At
 			case c.Took != nil:
 				return slices.Contains(*c.Took, x.Start)
 			}
-			return !fresh[i] // a log from before "took" was added
+			return true // a log from before "took" was added
 		}
 		var keep []Fact
-		for i, x := range p.Facts {
-			if !same(x) || !went(i, x) {
+		for _, x := range p.Facts {
+			if !same(x) || !went(x) {
 				keep = append(keep, x)
 			}
 		}
@@ -521,6 +640,14 @@ func tell(e Event) []Line {
 		out = append(out, Line{"", fmt.Sprintf("chose %d pages to read", len(e.Pages)), "ask"})
 	case "page_read":
 		out = append(out, Line{clean(e.Title), "opened, reading", "page"})
+	case "page_checked":
+		said := "the same as before"
+		if e.Why != "" {
+			said = "couldn't be fetched: " + clean(e.Why)
+		} else if e.Changed {
+			said = "there is a newer edition"
+		}
+		out = append(out, Line{clean(e.Title), said, "page"})
 	case "page_failed":
 		out = append(out, Line{clean(e.Title), "couldn't be used: " + clean(e.Why), "struck"})
 	case "facts_quoted":

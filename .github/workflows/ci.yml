@@ -45,6 +45,21 @@ jobs:
       - run: go test -v .
       - run: go build .
 
+  # The library's page, in the Chrome that comes with the runner.
+  page:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: nautilus-live/go.mod
+          cache: false
+      - run: pip install -e ".[dev]" playwright
+      - run: python -m pytest tests/test_library_page.py -v --tb=short -rs
+
   # The oldest Spiritwriter we say we work with, and the one that isn't released yet.
   spiritwriter:
     runs-on: ubuntu-latest

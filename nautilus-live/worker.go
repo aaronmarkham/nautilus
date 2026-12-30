@@ -45,6 +45,14 @@ func (w *Worker) ask(question string) error {
 	return w.start("ask", "--pages", fmt.Sprint(w.Pages), "--", question)
 }
 
+// refresh fetches the pages behind a subject again. Unless it is only a check, it reads those that changed.
+func (w *Worker) refresh(name string, check bool) error {
+	if check {
+		return w.start("refresh", "--check", "--", name)
+	}
+	return w.start("refresh", "--", name)
+}
+
 // feed records claims from a file one at a time, so that they can be watched coming in.
 func (w *Worker) feed(path, rules string, wait float64, one bool) error {
 	args := []string{"observe", "--live", "--wait", fmt.Sprint(wait)}

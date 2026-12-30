@@ -12,7 +12,7 @@ import click
 from spiritwriter.fabric.shard import generate_signing_keypair
 
 from nautilus_memory import Attribute, Claim, Schema, Signer, Nautilus, demo, rules
-from nautilus_memory.ask import SERVER, AskFailed, Library, ask, pick
+from nautilus_memory.ask import SERVER, AskFailed, Library, ask, pick, refresh
 from nautilus_memory.claims import shown, worded
 from nautilus_memory.schema import text
 from nautilus_memory.share import Folder, IntegrityError, NetworkTimeout, NetworkUnavailable
@@ -44,6 +44,20 @@ def main(ctx, store):
 def demo_command():
     """Watch a field become a town. Uses a temporary store."""
     demo.run()
+
+
+@main.command("refresh")
+@click.argument("entity", nargs=-1, required=True)
+@click.option("--check", is_flag=True, help="Only see whether the pages have changed. Uses no model.")
+@click.option("--model", default="sonnet", show_default=True, help="Which model Claude Code should use.")
+@click.option("--with", "line", envvar="NAUTILUS_MODEL_CMD", metavar="COMMAND", help="Another program to do the reading.")
+@click.option("--server", envvar="NAUTILUS_DOCS_MCP", default=SERVER, show_default=True, help="Where the pages are.")
+@click.pass_obj
+def refresh_command(store, entity, check, model, line, server):
+    """Fetch the pages behind ENTITY again, and read those that changed."""
+    changed = refresh(Nautilus(store), " ".join(entity), None if check else pick(line, model), lambda: Library(server),
+                      tell=lambda said: click.echo(shown(said), err=True))
+    click.echo(f"changed: {len(changed)}")
 
 
 @main.command("ask")
@@ -226,7 +240,7 @@ def _observe_live(shell, lines, key, wait, one):
             continue
         try:
             d = json.loads(line)
-            quote = d.pop("quote", None)
+            quote, note = d.pop("quote", None), d.pop("note", None)
             claim = Claim.from_dict(d).stamped()
         except (ValueError, TypeError, AttributeError) as e:
             raise click.ClickException(shown(f"line {n}: {e}")) from None
@@ -234,7 +248,8 @@ def _observe_live(shell, lines, key, wait, one):
             shell.migrate(lambda now: replace(now, attributes={**now.attributes, claim.key: Attribute("one")}))
         if quote:
             shell.log.add("facts_quoted", entity=claim.entity, url=claim.source or "", title=claim.observer,
-                          quotes=[{"claim": claim.id, "quote": " ".join(str(quote).split())[:400]}])
+                          quotes=[{"claim": claim.id, "quote": " ".join(str(quote).split())[:400],
+                                   **({"note": " ".join(str(note).split())[:400]} if note else {})}])
         shell.observe(claim, key)
         done += 1
         time.sleep(wait)
@@ -390,9 +405,12 @@ _ASKED = {  # what nautilus ask says about its work
     "ask_searched": lambda e: f"searched {e['phrase']!r}: {len(e['found'])} pages",
     "ask_chose": lambda e: f"chose {len(e['pages'])} pages to read",
     "page_read": lambda e: f"read {e['title']} ({e['url']})",
+    "page_checked": lambda e: f"{e['title']}: " + (f"could not be fetched, {e['why']}" if "why" in e
+                                                   else "there is a newer edition" if e["changed"] else "the same as before"),
     "page_failed": lambda e: f"could not use {e['title']}: {e['why']}",
     "facts_quoted": lambda e: f"{len(e['quotes'])} facts quoted from {e['title']}"
                               + (f", {len(e['refused'])} refused" if e.get("refused") else ""),
+    "facts_found": lambda e: f"{len(e['quotes'])} facts found on {e['title']} again",
     "ask_settling": lambda e: f"pages disagree about {', '.join(e['keys'])}",
     "ask_answered": lambda e: "answered: " + " ".join(line["text"] for line in e["lines"]),
     "ask_failed": lambda e: f"stopped: {e['why']}",

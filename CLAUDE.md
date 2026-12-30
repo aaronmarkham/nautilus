@@ -17,7 +17,8 @@ Layered memory on top of the open-source `spiritwriter` package.
 - `cli.py`, `demo.py`
 
 `nautilus-live/` is a separate Go program, standard library only, that draws a store's log in
-the terminal and starts `nautilus ask`. It decides nothing. If the log changes, run `nautilus-live/testdata/make.py`, then
+the terminal and starts `nautilus ask`. It decides nothing. `library.go` serves `library.html` to
+this computer only. Text from the store never becomes markup there: no `innerHTML`. If the log changes, run `nautilus-live/testdata/make.py`, then
 `go test .` in there.
 
 Rules that must keep holding, each with a test:
@@ -34,4 +35,5 @@ Rules that must keep holding, each with a test:
   against its address, and only counts if this store trusts who signed it.
 - Bump `RULES` in `reconcile.py` if the same claims would give different layers.
 
-Run `python -m pytest tests/`. Work in feature branches with PRs, not on main.
+Run `python -m pytest tests/`. `tests/test_library_page.py` drives the library in Chrome: it needs Go, Chrome and
+`pip install playwright`, and is skipped without them. Work in feature branches with PRs, not on main.

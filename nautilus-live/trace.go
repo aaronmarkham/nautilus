@@ -25,6 +25,7 @@ type Event struct {
 	Entity  string   `json:"entity"`
 	Said    []Said   `json:"said"`
 	Changes []Change `json:"changes"`
+	Means   []Said   `json:"meanings"` // values that count as something else since the rules changed
 	By      string   `json:"resolved_by"`
 	Helped  *bool    `json:"helped"`
 	New     int      `json:"new"`
@@ -39,6 +40,9 @@ type Event struct {
 	URL      string      `json:"url"`
 	Title    string      `json:"title"`
 	Chars    int         `json:"chars"`
+	Changed  bool        `json:"changed"`
+	SHA      string      `json:"sha256"`
+	At       string      `json:"at"`
 	Seconds  int         `json:"seconds"`
 	Keys     []string    `json:"keys"`
 	Missing  []string    `json:"missing"`
@@ -46,6 +50,7 @@ type Event struct {
 	Pages    []Link      `json:"pages"`
 	Quotes   []Quote     `json:"quotes"`
 	Refused  []Quote     `json:"refused"`
+	Again    bool        `json:"again"` // these were counted when they were first read
 	Lines    []AnswerRow `json:"lines"`
 	Facts    []Said      `json:"facts"`
 	Raw      map[string]any
@@ -54,7 +59,7 @@ type Event struct {
 type Link struct{ Title, URL string }
 
 type Quote struct {
-	Claim, Quote, Because, Key, Value string
+	Claim, Quote, Because, Note, Key, Value string
 }
 
 type AnswerRow struct {
@@ -71,6 +76,8 @@ type Said struct {
 	Given       map[string]string `json:"given"`
 	At          string            `json:"at"`
 	Who         string            `json:"who"`
+	Source      string            `json:"source"`
+	Canonical   string            `json:"canonical"` // what the value counts as, if that isn't plain to see
 	Never       bool              `json:"never"`
 	Ended       bool              `json:"ended"`
 	Verdict     string            `json:"verdict"`
@@ -81,11 +88,13 @@ type Change struct {
 	What       string            `json:"what"`
 	Key        string            `json:"key"`
 	Value      string            `json:"value"`
+	Canonical  string            `json:"canonical"`
 	Given      map[string]string `json:"given"`
 	Since      *string           `json:"since"`
 	At         string            `json:"at"`
 	Why        string            `json:"why"`
 	ReplacedBy string            `json:"replaced_by"`
+	Was        string            `json:"was"` // how it was worded before
 	Who        []string          `json:"who"`
 	Took       *[]string         `json:"took"`
 }

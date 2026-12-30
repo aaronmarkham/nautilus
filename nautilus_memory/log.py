@@ -28,7 +28,7 @@ except ImportError:     # Windows
 from spiritwriter.fabric import TraceEmitter, latest_trace_ref, parse_trace_ref, verify_trace_chain
 from spiritwriter.fabric.emitter import TraceChainError
 
-from nautilus_memory.claims import Claim
+from nautilus_memory.claims import Claim, text
 from nautilus_memory.reconcile import Fact, Timeline
 
 logger = logging.getLogger(__name__)
@@ -132,9 +132,16 @@ class Log:
             return False
 
 
-def said(c: Claim, verdict: Any = None) -> dict[str, Any]:
+def _canonical(value: str, canonical: Any) -> dict[str, str]:
+    """What a value counts as, if that can't be told by looking at it."""
+    return {"canonical": str(canonical)} if text(str(canonical)) != text(value) else {}
+
+
+def said(c: Claim, verdict: Any = None, canonical: Any = None) -> dict[str, Any]:
     """One claim as the log tells it. Many change nothing, and then this is all it says of them."""
-    also = {k: v for k, v in (("given", dict(c.given)), ("same_as", c.same_as), ("ended", c.ended), ("never", c.never)) if v}
+    also = {k: v for k, v in (("given", dict(c.given)), ("same_as", c.same_as), ("ended", c.ended), ("never", c.never),
+                              ("source", c.source)) if v}
+    also |= _canonical(c.value, c.value if canonical is None else canonical)
     return {"claim": c.id, "key": c.key, "value": c.value, **also, "at": c.at, "who": c.observer,
             **({"verdict": verdict.value} if verdict is not None else {})}
 
@@ -142,12 +149,14 @@ def said(c: Claim, verdict: Any = None) -> dict[str, Any]:
 def changes(before: Timeline | None, after: Timeline) -> list[dict[str, Any]]:
     """What is different, fact by fact. A plain restatement is no change."""
     def named(kind: str, f: Any, **more: Any) -> dict[str, Any]:
-        return {"what": kind, "key": f.key, "value": f.value, **({"given": dict(f.given)} if f.given else {}), **more}
+        return {"what": kind, "key": f.key, "value": f.value, **_canonical(f.value, getattr(f, "canonical", f.value)), **({"given": dict(f.given)} if f.given else {}), **more}
 
     was = {(f.fact_id, f.start): f for f in before.facts} if before else {}
     out = []
     for f in after.facts:
         old = was.pop((f.fact_id, f.start), None)
+        if old is not None and old.value != f.value:    # the same thing, which goes by another of its wordings now
+            out.append(named("respelled", f, since=f.start, was=old.value))
         if old is None:
             out.append(named("opened", f, at=f.start))
         elif old.end is not None and f.end is None:

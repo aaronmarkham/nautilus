@@ -1,0 +1,269 @@
+"""The library, in a real browser. These need Go, Chrome and Playwright, and are skipped without them."""
+
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+from nautilus_memory import Attribute, Claim, Nautilus, Schema
+from nautilus_memory.ask import ask, refresh
+from tests.test_ask import FACTS, Q, RULES, SCHEDULER, SETTLED, Docs, Reader, fact
+
+sync_playwright = pytest.importorskip("playwright.sync_api").sync_playwright
+HERE = Path(__file__).resolve().parent
+TEN = RULES.replace("5 targets", "10 targets")
+NEW = {"rules": [FACTS["rules"][0], fact("targets", "10", "A rule can have 10 targets")]}
+
+
+@pytest.fixture(scope="module")
+def app(tmp_path_factory):
+    if not shutil.which("go"):
+        pytest.skip("Go isn't installed")
+    out = tmp_path_factory.mktemp("bin") / "nautilus-live"
+    subprocess.run(["go", "build", "-o", str(out), "."], cwd=HERE.parent / "nautilus-live", check=True)
+    return out
+
+
+@pytest.fixture(scope="module")
+def chrome():
+    with sync_playwright() as p:
+        try:
+            browser = p.chromium.launch(channel="chrome", args=["--no-proxy-server"])
+        except Exception as e:
+            pytest.skip(f"Chrome didn't start: {str(e).splitlines()[0]}")
+        yield browser
+        browser.close()
+
+
+@pytest.fixture
+def visit(app, chrome, tmp_path):
+    """Open the library on a store. ``pages`` is what the documentation says now, if it is to be fetched."""
+    running, contexts = [], []
+
+    def go(pages=None, width=1300, hash="", **how):
+        fake = tmp_path / "fake.py"
+        fake.write_text(f"import sys\nsys.path[:0] = [{str(HERE.parent)!r}]\nfrom tests.test_ask import *\nimport nautilus_memory.cli as cli\n"
+                        f"cli.Library = lambda server: Docs({pages!r})\ncli.pick = lambda *a: Reader({how.get('facts')!r})\ncli.main()\n", "utf-8")
+        env = {**os.environ, "BROWSER": "true", "NAUTILUS_CMD": f"{sys.executable} {fake}"}
+        running.append(subprocess.Popen([str(app), "--library", "--store", str(tmp_path / "s")], stdout=subprocess.PIPE, text=True, env=env))
+        url = re.search(r"http://\S+", running[-1].stdout.readline())[0]
+        contexts.append(chrome.new_context(viewport={"width": width, "height": 900}, reduced_motion="reduce",
+                                             timezone_id=how.get("timezone", "UTC")))
+        page = contexts[-1].new_page()
+        page.wrong = []
+        page.on("pageerror", lambda e: page.wrong.append(str(e)))
+        page.goto(url + hash)
+        page.wait_for_selector(".shell")
+        return page
+    yield go
+    for c in contexts:
+        c.close()
+    for p in running:
+        p.terminate()
+        p.wait()
+
+
+def asked(tmp_path, *versions, reader=NEW, last="2027-01-0"):
+    """A store that asked once, and then refreshed for each later version of a page."""
+    shell, docs = Nautilus(tmp_path / "s"), Docs({"rules": RULES, "scheduler": SCHEDULER})
+    ask(shell, Q, Reader(FACTS, SETTLED), docs, today="2026-12-28")
+    for n, (page, facts) in enumerate(versions, 1):
+        docs.pages["rules"] = page
+        refresh(shell, "Local schedule", Reader({"rules": facts}), docs, today=f"{last}{n}")
+    return shell
+
+
+def pick(page, name):
+    page.locator(".fact", has=page.get_by_text(name, exact=True)).first.click()
+    page.wait_for_function("() => [...document.querySelectorAll('.text')].every(x => x.textContent !== '…')")
+
+
+def test_a_page_that_went_back_to_what_it_was_is_not_old(tmp_path, visit):
+    asked(tmp_path, (TEN, NEW["rules"]), (RULES, FACTS["rules"]))
+    page = visit()
+    page.click(".shell")
+    pick(page, "5")
+    assert "from an old edition" not in page.locator(".facts").inner_text()
+    assert page.locator(".book .stamp").count() == 0 and page.locator(".text mark").first.inner_text() == "A rule can have 5 targets"
+
+
+def test_a_fact_that_the_new_page_still_has_is_not_from_an_old_edition(tmp_path, visit):
+    asked(tmp_path, (TEN, NEW["rules"][1:]))
+    page = visit()
+    page.click(".shell")
+    pick(page, "UTC")
+    assert "from an old edition" not in page.locator(".facts").inner_text()
+    assert page.locator(".book .stamp").count() == 0 and page.locator(".text mark").count()
+    assert page.get_by_text("Read the newer ones").count() == 0
+
+
+def test_an_edition_that_dropped_a_line_is_not_behind_it(tmp_path, visit):
+    asked(tmp_path, (RULES.replace("A rule can have 5 targets.", "Rules are grand."), []))
+    page = visit()
+    page.click(".shell")
+    pick(page, "5")
+    assert page.locator(".cover:not(.dim)").all_inner_texts() == ["rules\nold edition"]
+
+
+def test_nobody_is_said_to_have_said_what_they_did_not(tmp_path, visit):
+    shell = Nautilus(tmp_path / "s", Schema({k: Attribute("one", quorum=1) for k in ("size", "colour", "shape", "smell", "taste")}))
+    say = lambda key, value, at, who, **kw: Claim("Queue", key, value, at, who, observed_at=at, **kw)  # noqa: E731
+    size = say("size", "1 MB", "2025-01-01", "blog", source="https://a.example/one")
+    shell.log.add("facts_quoted", entity="Queue", url=size.source, title="blog", quotes=[{"claim": size.id, "quote": "The size is 1 MB."}])
+    for c in (size, say("colour", "red", "2025-02-01", "blog", source="https://b.example/two"), say("shape", "round", "2025-02-01", "blog"),
+              say("smell", "bad", "2025-01-15", "zed"), say("smell", "bad", "2025-02-01", "ann", never=True),
+              say("taste", "sweet", "2025-01-15", "zed"), say("taste", "sweet", "2025-03-15", "bob", ended=True)):
+        shell.observe(c)
+    page = visit()
+    books = {}
+    for n in range(page.locator(".spine").count()):
+        page.locator(".spine").nth(n).click(force=True)
+        page.wait_for_timeout(150)
+        books.setdefault(re.sub(r"\n+", "\n", page.locator(".leaf header").inner_text()), page.locator(".text").inner_text())
+        page.get_by_text("Put it back").click()
+    assert "The size is 1 MB." in books["blog\na.example/one"] and "colour" not in books["blog\na.example/one"] and "round" not in books["blog\na.example/one"]
+    assert "colour: red" in books["blog\nb.example/two"] and "No line was quoted" in books["blog\nb.example/two"]
+    assert "shape: round" in books["blog"] and "red" not in books["blog"]
+    assert "smell: never bad" in books["ann"] and "taste: no longer sweet" in books["bob"] and "smell: bad" in books["zed"]
+
+
+def test_a_quote_that_is_on_the_page_is_marked(tmp_path, visit):
+    text = ("# Setup\n\n- Create a role\n- Attach the policy\n\n⚠️ Rules use the **UTC** time zone, see [the guide](https://x/y).\n\n"
+            "```\naws s3 presign s3://<bucket>/key --expires-in 604800\n```\n\nनमस्ते दुनिया यहाँ है।")
+    quotes = ["- Create a role\n- Attach the policy", "⚠️ Rules use the UTC time zone, see the guide",
+              "aws s3 presign s3://<bucket>/key --expires-in 604800", "नमस्ते दुनिया यहाँ"]
+    ask(Nautilus(tmp_path / "s"), Q, Reader({"rules": [fact(f"k{n}", f"v{n}", q) for n, q in enumerate(quotes)]}), Docs({"rules": text}))
+    page = visit()
+    page.click(".shell")
+    for n in range(len(quotes)):
+        pick(page, f"v{n}")
+        assert page.locator(".text mark").count() and not page.locator(".gonenote").is_visible(), quotes[n]
+
+
+def test_the_keyboard_and_the_reader_stay_where_they_were(tmp_path, visit):
+    long = "\n\n".join(f"Paragraph {n} of many." for n in range(400))
+    shell = Nautilus(tmp_path / "s")
+    ask(shell, Q, Reader({"rules": [fact("targets", "5", "A rule can have 5 targets")]}), Docs({"rules": RULES + "\n\n" + long}))
+    page = visit()
+    focused = "document.activeElement.dataset.k || document.activeElement.tagName"
+    page.focus(".shell")
+    page.keyboard.press("Enter")
+    assert page.evaluate(focused).startswith("shell|")
+    page.focus(".fact")
+    page.keyboard.press("Enter")
+    assert page.evaluate(focused).startswith("fact|")
+    page.wait_for_function("() => document.querySelector('.text').textContent.length > 1000")
+    page.evaluate("document.querySelector('.text').scrollTop = 4000")
+    shell.observe(Claim("Something else", "k", "v", "2026-01-01", "ann"))
+    page.get_by_text("Something else").wait_for()
+    assert page.evaluate("document.querySelector('.text').scrollTop") == 4000 and page.evaluate(focused).startswith("fact|")
+    page.focus(".text")
+    shell.observe(Claim("A third thing", "k", "v", "2026-01-01", "ann"))
+    page.get_by_text("A third thing").wait_for()
+    assert page.evaluate("document.activeElement.className") == "text"
+    page.focus(".shut")
+    page.keyboard.press("Enter")
+    assert page.evaluate(focused).startswith("cover|") and not page.wrong
+    page.get_by_text("Put it all back").focus()
+    page.keyboard.press("Enter")
+    assert page.evaluate(focused).startswith("shell|")
+
+
+def test_the_focus_stays_on_a_button_that_is_at_work(tmp_path, visit):
+    asked(tmp_path)
+    page = visit({"rules": RULES, "scheduler": SCHEDULER}, facts=NEW)
+    page.click(".shell")
+    page.get_by_text("Check for newer editions").focus()
+    page.keyboard.press("Enter")
+    assert page.evaluate("document.activeElement.textContent") == "Checking…"
+    page.locator(".note", has_text="Every page is the same").wait_for(timeout=20000)
+    assert page.evaluate("document.activeElement.textContent") == "Check for newer editions"
+
+
+def test_another_number_is_not_the_same_line(tmp_path, visit):
+    shell, docs = Nautilus(tmp_path / "s"), Docs({"rules": "# Limits\n\nThe limit is 1.5 MB for each message."})
+    ask(shell, Q, Reader({"rules": [fact("limit", "1.5 MB", "The limit is 1.5 MB")]}), docs, today="2026-12-28")
+    docs.pages["rules"] = docs.pages["rules"].replace("1.5", "15")
+    refresh(shell, "Local schedule", None, docs)
+    page = visit()
+    page.click(".shell")
+    page.locator(".helper > button").click()
+    page.get_by_text("Bring it here").click()
+    page.locator(".gonenote", has_text="isn’t in this edition any more").wait_for()
+    assert page.locator(".text mark").first.inner_text() == "The limit is 1.5 MB"
+
+
+def test_a_book_without_its_page_shows_each_new_line(tmp_path, visit):
+    shell = Nautilus(tmp_path / "s")
+    ask(shell, Q, Reader(FACTS), Docs({"rules": RULES}))
+    shutil.rmtree(tmp_path / "s" / "pages")
+    page = visit()
+    page.locator(".spine").first.click(force=True)
+    page.get_by_text("Only these lines were kept").wait_for()
+    c = Claim("Local schedule", "retries", "3", "2026-12-29", "rules", source="https://docs.example/rules").stamped()
+    shell.log.add("facts_quoted", entity=c.entity, url=c.source, title="rules", quotes=[{"claim": c.id, "quote": "It is tried 3 times"}])
+    shell.observe(c)
+    page.get_by_text("It is tried 3 times").wait_for()
+
+
+@pytest.mark.parametrize("pages, note", [
+    ({"rules": None, "scheduler": None}, "none of the pages could be fetched"), ({"rules": None, "scheduler": SCHEDULER}, "Couldn’t fetch rules the last time"),
+    ({"rules": RULES, "scheduler": SCHEDULER}, "Every page is the same"), ({"rules": TEN, "scheduler": SCHEDULER}, None)])
+def test_a_check_says_what_it_found(tmp_path, visit, pages, note):
+    asked(tmp_path)
+    page = visit(pages, facts=NEW)
+    page.click(".shell")
+    page.get_by_text("Check for newer editions").click()
+    if note:
+        page.locator(".note", has_text=note).first.wait_for(timeout=20000)
+        assert note.startswith("Every") or "Every page" not in page.locator(".stand").inner_text()
+        return
+    page.get_by_text("Read the newer ones").click(timeout=20000)
+    page.locator(".fact.now", has_text="10").wait_for(timeout=20000)
+    assert "from an old edition" not in page.locator(".facts").inner_text()
+
+
+def test_the_slider_has_the_books_of_the_day(tmp_path, visit, monkeypatch):
+    # An evening in California, when it is the next day already where the pages get their dates from.
+    monkeypatch.setattr("spiritwriter.fabric.emitter._now_iso", lambda: "2026-12-29T03:00:00.000000Z")
+    asked(tmp_path)
+    monkeypatch.undo()
+    Nautilus(tmp_path / "s").observe(Claim("Local schedule", "note", "later", "2027-01-05", "ann"))
+    page = visit(timezone="America/Los_Angeles")
+    page.click(".shell")
+    days = page.locator("#day")
+    for _ in range(int(days.get_attribute("max"))):
+        days.evaluate("e => { e.value = e.value - 1; e.dispatchEvent(new Event('input')) }")
+        for f in range(page.locator(".fact").count()):
+            page.locator(".fact").nth(f).click()
+            assert page.locator(".spine").count() >= 2 and page.locator(".book").count()
+    assert not page.wrong
+
+
+def test_odd_addresses_a_damaged_record_and_a_very_narrow_screen(tmp_path, visit):
+    asked(tmp_path)
+    page = visit(hash="#%", width=320)
+    assert page.locator("#chain").inner_text().endswith("chain intact") and not page.wrong
+    a, b = (page.locator(s).bounding_box() for s in (".when span", "#day"))
+    assert a["x"] + a["width"] <= b["x"] or a["y"] + a["height"] <= b["y"]
+    assert page.evaluate("document.documentElement.scrollWidth") == 320
+    with open(tmp_path / "s" / "nautilus-log.jsonl", "a", encoding="utf-8") as f:
+        f.write("garbage{\n")
+    page.get_by_text("A line of the record can’t be read").wait_for()
+
+
+def test_two_wordings_of_a_value_are_two_sources_of_one_fact(tmp_path, visit):
+    shell = Nautilus(tmp_path / "s", Schema({"zone": Attribute("one"), "n": Attribute("one", normalize="number")}))
+    shell.observe(Claim("Job", "zone", "the time zone you pick", "2026-01-01", "ann"))
+    shell.migrate(Schema({"zone": Attribute("one", normalize="wording"), "n": Attribute("one", normalize="number")}))
+    shell.observe([Claim("Job", "zone", "time zone you pick", "2026-01-02", "bob"),
+                   Claim("Job", "n", "8,848", "2026-01-01", "ann"), Claim("Job", "n", "8848", "2026-01-03", "cat")])
+    page = visit()
+    data = json.loads(page.evaluate("fetch('data').then(r => r.text())"))
+    who = {k["name"]: {v["who"] for f in k["facts"] for v in f["voices"]} for k in data["shells"][0]["keys"]}
+    assert who == {"zone": {"ann", "bob"}, "n": {"ann", "cat"}}

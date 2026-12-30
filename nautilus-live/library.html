@@ -1,0 +1,511 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Nautilus library</title>
+<style>
+:root{color-scheme:dark;--wall:#8a5632;--wall2:#5d3519;--timber:#80502e;--wood:#5a3420;--wood2:#3b2013;--wood3:#2c1a10;--brass:#e0b05a;--ink:#f4ead8;--soft:#c4b8a2;
+--paper:#f6efdf;--print:#2a2119;--mark:#ffe08a;--red:#e2543f;--now:#3f9d86}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%}
+body{background:var(--wood3);color:var(--ink);font:16px/1.5 Georgia,"Iowan Old Style","Times New Roman",serif;display:flex;flex-direction:column;overflow-x:clip}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:start}
+:focus-visible{outline:3px solid var(--brass);outline-offset:3px;border-radius:4px}
+h1,h2,h3,p{margin:0}
+.bar{display:flex;gap:18px;align-items:center;padding:8px max(20px,env(safe-area-inset-left,0px));background:linear-gradient(#4a2b18,#2c1a10);border-bottom:4px solid #c4873c;flex-wrap:wrap}
+.bar h1{font-size:20px;font-weight:600}
+.bar p{color:var(--soft);font-size:15px}
+.bar .chain{margin-left:auto}
+.bar .bad{color:#ff9b88;font-weight:700}
+.when{display:flex;align-items:center;gap:10px;font-size:15px;color:var(--soft)}
+.when input{width:170px;height:30px;appearance:none;background:linear-gradient(#5c2c17,#d98a55 45%,#7a3d22) center/100% 8px no-repeat;border-radius:4px;cursor:pointer}
+.when input::-webkit-slider-thumb{appearance:none;width:28px;height:28px;border-radius:50%;background:radial-gradient(circle,#5a3110 0 4px,#f4d48d 5px 9px,#c4903f 10px);border:4px dashed #e0b05a;box-shadow:0 0 0 1px #5a3110}
+.when input::-moz-range-thumb{width:20px;height:20px;border-radius:50%;background:radial-gradient(circle,#5a3110 0 4px,#f4d48d 5px 9px,#c4903f 10px);border:4px dashed #e0b05a}
+.when span{white-space:nowrap}
+.when b{color:var(--ink);font-weight:600;min-width:7.2em}
+
+/* A library that travels: patched timber, copper and brass, and the country going by. */
+.outside{position:relative;height:178px;overflow:hidden;background:#7a4a2b;flex:none}
+.land{position:absolute;inset:0;width:100%;height:100%}
+.slow,.some,.fast{animation:pass 150s linear infinite}.some{animation-duration:70s}.fast{animation-duration:32s}
+@keyframes pass{to{transform:translateX(-1600px)}}
+.frames{position:absolute;inset:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+.frames i{position:relative;overflow:hidden}
+.frames i::before{content:"";position:absolute;inset:14px 16px 16px;border-radius:50% 50% 8px 8px/62% 62% 6px 6px;box-shadow:0 0 0 6px #d9a94f,0 0 0 9px #6e4318,0 0 0 200px var(--timber),inset 0 6px 14px #2a150a80}
+.frames i::after{content:"";position:absolute;inset:14px 16px 16px;border-radius:inherit;background:linear-gradient(#b98238,#b98238) 50% 0/6px 100% no-repeat,linear-gradient(#b98238,#b98238) 0 58%/100% 6px no-repeat;clip-path:ellipse(50% 62% at 50% 62%)}
+.pipe{position:absolute;left:0;right:0;bottom:-3px;height:15px;background:linear-gradient(#7a3d22,#e59a64 32%,#b4643a 55%,#5c2c17);box-shadow:0 3px 5px #0007}
+.pipe::before{content:"";position:absolute;inset:-3px 0;background:repeating-linear-gradient(90deg,#0000 0 214px,#5c2c17 215px,#f0b27c 218px 224px,#8a4526 228px,#5c2c17 232px,#0000 233px 300px)}
+.works{position:absolute;right:-14px;bottom:-34px;width:210px;height:170px;filter:drop-shadow(0 5px 6px #0009)}
+.turn,.back{animation:spin 26s linear infinite}.back{animation-direction:reverse;animation-duration:16s}.quick{animation-duration:12s}
+.busy .turn{animation-duration:5s}.busy .back{animation-duration:3.1s}.busy .quick{animation-duration:2.3s}
+@keyframes spin{to{transform:rotate(360deg)}}
+.lamp{position:absolute;top:0;left:33.3%;width:2px;height:34px;background:#5a3514;transform-origin:top;animation:sway 5s ease-in-out infinite}
+.lamp.b{left:66.6%;height:46px;animation-delay:-2.1s}
+.lamp b{position:absolute;top:100%;left:-15px;width:32px;height:38px;border-radius:9px 9px 14px 14px;background:radial-gradient(circle at 50% 60%,#fffbe0 0 22%,#ffd36b 45%,#e08a2c 80%);box-shadow:0 0 0 3px #7a4a1c,0 -5px 0 1px #c8923f,0 0 44px 18px #ffcf6a70}
+@keyframes sway{0%,100%{transform:rotate(3.5deg)}50%{transform:rotate(-3.5deg)}}
+.steam{position:absolute;right:150px;bottom:12px}
+.steam u{position:absolute;width:26px;height:26px;border-radius:50%;background:#fffaf0;opacity:0;animation:puff 6s ease-out infinite}
+.steam u+u{animation-delay:-2s}.steam u+u+u{animation-delay:-4s}
+.busy .steam u{animation-duration:1.8s}
+@keyframes puff{0%{opacity:0;transform:translate(0,0) scale(.3)}15%{opacity:.75}100%{opacity:0;transform:translate(-70px,-110px) scale(2.6)}}
+
+/* the wall */
+.room{display:grid;grid-template-columns:minmax(300px,5fr) minmax(0,7fr);gap:26px;padding:22px 24px 0;flex:none;
+background:
+radial-gradient(circle at 12px 12px,#f0c67a 0 3px,#6e4318 4px 5px,#0000 6px) 0 0/112px 96px,
+linear-gradient(90deg,#0004 0 2px,#0000 3px) 0 0/112px 100%,
+linear-gradient(#0003 0 2px,#0000 3px) 0 0/100% 96px,
+linear-gradient(100deg,#9a6238 0 18%,#845331 18% 41%,#94623c 41% 66%,#7b4a2b 66% 84%,#8f5a35 84%)}
+.case,.stacks{border:11px solid #c4873c;border-top-color:#eabf6d;border-left-color:#d79d4b;border-right-color:#a76a2c;border-bottom-color:#8a5222;border-radius:16px 16px 5px 5px;outline:3px solid #5a3110;background:var(--wood3);box-shadow:0 18px 30px -8px #0009,inset 0 0 0 2px #5a3110}
+.case{border-radius:120px 120px 5px 5px/70px 70px 5px 5px;overflow:hidden}
+.case,.stacks{display:grid}
+.case{background:radial-gradient(80% 90% at 50% 100%,#5f8f96 0,#2c5560 55%,#1b3a46 100%);position:relative}
+.case::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(115deg,#fff0 30%,#ffffff14 31% 38%,#fff0 39% 52%,#ffffff0d 53% 56%,#fff0 57%)}
+.row{display:flex;height:100%;overflow-x:auto;scrollbar-width:thin;scrollbar-color:var(--brass) transparent}
+.shells{gap:6px;padding:14px 14px 0;min-height:176px;align-items:flex-end;border-bottom:10px solid #7d9aa0;border-image:linear-gradient(#a9c3c755,#50707555) 1}
+.shell{flex:0 0 auto;width:148px;display:grid;justify-items:center;gap:8px;padding-bottom:10px;border-radius:8px;transition:transform .25s}
+.shell svg{filter:drop-shadow(0 8px 6px #0009);transition:transform .25s}
+.shell:hover svg{transform:translateY(-6px)}
+.shell .plate{background:radial-gradient(circle at 5px 50%,#5a3110 0 1.6px,#0000 2.2px),radial-gradient(circle at calc(100% - 5px) 50%,#5a3110 0 1.6px,#0000 2.2px),linear-gradient(#f4d48d,#bd8a3c);color:#2a1a08;font-size:14px;line-height:1.2;padding:4px 13px;border-radius:5px;text-align:center;max-width:140px;box-shadow:0 2px 3px #0008}
+.shell.out svg{opacity:.16;filter:none}
+.shell.uses .plate{box-shadow:0 0 0 3px var(--mark),0 0 22px var(--mark)}
+.stacks{padding:0;position:relative;background:linear-gradient(#0000 60%,#0006),repeating-linear-gradient(90deg,#4a2b18 0 70px,#402413 71px 140px)}
+.books{padding:16px 14px 0;min-height:176px;align-items:flex-end;gap:3px;border-bottom:12px solid var(--wood);border-image:linear-gradient(#8a5735,#4a2a18) 1}
+.spine{--h:140px;flex:0 0 auto;width:var(--w,34px);height:var(--h);border-radius:3px 3px 0 0;background:linear-gradient(90deg,#0006,#fff2 22%,#0000 50%,#0007),var(--c);color:#fff5dd;position:relative;display:grid;place-items:center;transform:rotate(var(--lean,0deg));transform-origin:bottom;transition:transform .25s,box-shadow .25s;overflow:visible}
+.spine span{writing-mode:vertical-rl;font-size:14px;line-height:1.1;max-height:calc(var(--h) - 36px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.spine i{position:absolute;left:0;right:0;height:3px;background:var(--brass);opacity:.8;top:9px}
+.spine i+i{top:auto;bottom:9px}
+.spine:hover{transform:translateY(-8px)}
+.spine.old{background:linear-gradient(90deg,#0007,#fff1 22%,#0000 50%,#0008),repeating-linear-gradient(170deg,#0000 0 13px,#0002 14px 15px),color-mix(in srgb,var(--c) 45%,#8a7c66);color:#e8dcc4;transform:rotate(-1.2deg);clip-path:polygon(0 3%,14% 0,30% 2%,52% 0,71% 3%,88% 1%,100% 4%,100% 100%,0 100%)}
+.spine.gone{background:none;box-shadow:inset 0 0 0 1px #c4b8a240;color:#c4b8a270}
+.spine.gone i{display:none}
+.spine.found{transform:translateY(-16px);box-shadow:0 0 0 3px var(--mark),0 0 34px 6px var(--mark);z-index:3;clip-path:none}
+.spine em{position:absolute;top:-24px;left:50%;transform:translateX(-50%);font-style:normal;font-size:13px;background:var(--mark);color:#3b2a00;border-radius:9px;padding:0 7px;white-space:nowrap}
+
+/* the table */
+.table{flex:1 0 auto;padding:26px 24px 34px;position:relative;background:
+radial-gradient(70% 90% at 58% 18%,#ffe2a066,#0000 70%),
+repeating-linear-gradient(91deg,#0000 0 60px,#0002 61px 62px,#fff1 63px,#0000 64px 130px),
+linear-gradient(#9a6238,#6a3f22);border-top:9px solid #c4873c;box-shadow:inset 0 3px 0 #5a3110,inset 0 20px 20px -12px #0009}
+.table>.in{display:grid;grid-template-columns:minmax(290px,370px) minmax(0,1fr);gap:26px;align-items:start;max-width:1500px;margin:auto}
+.stand{display:grid;gap:14px;justify-items:center}
+.stand .big{filter:drop-shadow(0 18px 14px #0009)}
+.card{background:var(--paper);color:var(--print);border-radius:3px;box-shadow:0 10px 18px -6px #000a;padding:16px 18px}
+.facts{width:100%;background:linear-gradient(#0000 0,#0000 100%),var(--paper);border-top:5px solid #c4563f}
+.facts h2{font-size:21px;line-height:1.2}
+.facts .q{font-style:italic;color:#6a5a47;margin-top:3px}
+.facts h3{font-size:14.5px;font-weight:400;color:#6a5a47;margin:13px 0 2px}
+.fact{display:grid;grid-template-columns:20px minmax(0,1fr);width:100%;padding:5px 6px;border-radius:4px;gap:4px;line-height:1.35}
+.fact:hover{background:#0000000f}
+.fact.on{background:#ffe08a99}
+.fact::before{content:"●";color:var(--now)}
+.fact.disputed::before{content:"≠";color:var(--red);font-weight:700}
+.fact.past::before{content:"▼";color:#8b6bb5}
+.fact.never::before{content:"×";color:var(--red)}
+.fact.past b,.fact.never b{font-weight:400;color:#6a5a47}
+.fact small{display:block;font-size:14px;color:#6a5a47}
+.fact .new{color:#96500b}
+.tools{display:flex;flex-wrap:wrap;gap:8px;width:100%}
+.btn{background:linear-gradient(#f4d48d,#c4903f);color:#2a1a08;border-radius:18px;padding:9px 18px;font-size:15px;box-shadow:0 0 0 2px #6e4318,0 4px 6px #0007,inset 0 1px 0 #fff8}
+.btn:hover{filter:brightness(1.08)}
+.btn[aria-disabled=true]{opacity:.55;cursor:default}
+.btn.quiet{background:none;box-shadow:inset 0 0 0 1px var(--brass);color:var(--ink)}
+.note{font-size:15px;color:var(--ink)}
+.pile{display:flex;gap:12px;overflow-x:auto;padding:14px 6px 16px;scrollbar-width:thin;scrollbar-color:var(--brass) transparent}
+.cover{flex:0 0 128px;height:156px;border-radius:3px 7px 7px 3px;background:linear-gradient(90deg,#0006 0 7px,#fff2 8px 9px,#0000 12px),var(--c);box-shadow:5px 6px 12px #0009,inset -3px 0 0 #fff2;padding:14px 11px 10px 18px;color:#fff5dd;display:flex;flex-direction:column;position:relative;transition:transform .2s}
+.cover b{font-size:14.5px;line-height:1.2;font-weight:600;display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden}
+.cover small{margin-top:auto;font-size:13px;opacity:.9}
+.cover:hover{transform:translateY(-5px)}
+.cover.on{outline:3px solid var(--mark);outline-offset:3px}
+.cover.old.on{clip-path:none}
+.cover.dim{opacity:.55}
+.cover.old{background:linear-gradient(90deg,#0006 0 7px,#fff1 8px 9px,#0000 12px),radial-gradient(circle at 80% 20%,#d8c49a44 0 18%,#0000 19%),repeating-linear-gradient(168deg,#0000 0 15px,#0002 16px 17px),color-mix(in srgb,var(--c) 45%,#8a7c66);clip-path:polygon(0 1%,40% 0,72% 1%,93% 0,100% 5%,99% 60%,100% 94%,95% 100%,30% 99%,0 100%)}
+.open{display:grid;gap:22px;grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr))}
+.book{position:relative;scroll-margin-top:24px;background:var(--c);border-radius:8px;padding:9px;box-shadow:0 22px 30px -10px #000b}
+.leaf{background:linear-gradient(90deg,#0000 0 calc(100% - 26px),#0001),var(--paper);color:var(--print);border-radius:3px;display:flex;flex-direction:column;height:min(620px,72vh)}
+.book.old .leaf{background:radial-gradient(120% 60% at 100% 0,#b9935366,#0000 60%),radial-gradient(90% 50% at 0 100%,#b9935355,#0000 60%),#ead9b4}
+.leaf header{padding:14px 18px 10px;border-bottom:1px solid #0002}
+.leaf header h2{font-size:18px;line-height:1.25;padding-right:34px}
+.leaf header p{font-size:14.5px;color:#5d4d3b;overflow-wrap:anywhere}
+.leaf a{color:#1c5b7a}
+.stamp{display:inline-block;border:2px solid #a8402e;color:#a8402e;border-radius:4px;padding:0 7px;font-size:14px;transform:rotate(-2deg);margin-top:5px}
+.shut{position:absolute;top:14px;right:15px;width:34px;height:34px;color:#5d4d3b;font-size:22px;text-align:center;z-index:2}
+.text{overflow:auto;padding:14px 18px 24px;flex:1;font-size:16px;overflow-wrap:anywhere;scrollbar-width:thin}
+.text h3{font-size:18px;margin:18px 0 6px}
+.text p{margin:0 0 10px}
+.text pre{background:#0000000d;padding:10px 12px;overflow-x:auto;font:14px/1.45 Consolas,Menlo,monospace;margin:0 0 12px;border-radius:3px}
+.text mark{background:var(--mark);color:inherit;padding:1px 2px;border-radius:2px}
+.text mark.because{background:#bfe3d6}
+.text mark.near{background:#f8c9a4}
+.text .big{font-size:22px;line-height:1.4}
+.text .who{color:#5d4d3b}.text .kept{margin-top:22px;padding-top:10px;border-top:1px solid #0002;color:#5d4d3b;font-size:15px}
+.gonenote{background:#f8c9a4;color:#4d2508;padding:9px 18px;font-size:15px}
+
+/* the helper */
+.helper{position:absolute;top:-16px;right:52px;z-index:5}
+.helper>button{width:60px;height:60px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#d8f1f0,#7fb9bd);box-shadow:0 5px 12px #0009,0 0 0 5px #d9a94f,0 0 0 8px #6e4318,0 0 22px 8px #ffe08a90;display:grid;place-items:center}
+.helper>button svg{animation:bob 2.6s ease-in-out infinite}
+@keyframes bob{50%{transform:translateY(-5px)}}
+.bubble{position:absolute;right:0;top:70px;width:min(330px,80vw);background:#fffaf0;color:var(--print);border-radius:14px;padding:14px 16px;box-shadow:0 14px 28px #000a;display:grid;gap:10px;font-size:16px}
+.bubble::before{content:"";position:absolute;right:20px;top:-10px;border:10px solid #0000;border-top:0;border-bottom-color:#fffaf0}
+.bubble .tools .btn.quiet{color:var(--print)}
+#thread{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:4;overflow:visible}
+#thread path{fill:none;stroke:var(--mark);stroke-width:4;stroke-linecap:round;stroke-dasharray:2 12;animation:run 1s linear infinite;filter:drop-shadow(0 0 5px #000a)}
+@keyframes run{to{stroke-dashoffset:-28}}
+.fly{position:fixed;z-index:20;pointer-events:none;border-radius:4px;box-shadow:0 14px 24px #000a}
+.empty{display:grid;place-content:center;text-align:center;min-height:240px;font-size:19px;gap:6px}
+main{position:relative;display:flex;flex-direction:column;flex:1}
+@media(max-width:860px){
+.when input{width:120px}.outside{height:128px}.frames{grid-template-columns:repeat(2,minmax(0,1fr))}.frames i+i+i,.lamp.b{display:none}.lamp{left:50%}.works{transform:scale(.75);transform-origin:100% 100%}
+.room{grid-template-columns:minmax(0,1fr);gap:16px;padding:16px 16px 0}
+.table{padding:20px 16px 30px}.table>.in{grid-template-columns:minmax(220px,34%) minmax(0,1fr);gap:18px}.stand .big svg{width:170px;height:140px}.card{padding:14px}
+.shells,.books{min-height:160px}.leaf{height:min(560px,76vh)}.bar .chain{margin-left:0}
+.fact{padding:9px 6px}}
+@media(max-width:400px){.when{flex-wrap:wrap}.when input{order:3;flex:1 0 100%}}
+@media(max-width:640px){.table>.in{grid-template-columns:minmax(0,1fr)}.stand .big{display:none}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body data-key="KEY-GOES-HERE">
+<header class="bar">
+  <h1>Nautilus library</h1>
+  <label class="when" id="when" hidden><span>As it was on</span><input type="range" id="day" min="0" step="1"><b id="dayname"></b></label>
+  <p class="chain" id="chain"></p>
+</header>
+<main id="main">
+  <section class="outside" aria-hidden="true"><svg class="land" viewBox="0 0 1600 240" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><defs><linearGradient id="sky" x2="0" y2="1"><stop stop-color="#4f9fcb"/><stop offset=".62" stop-color="#a9d8e4"/><stop offset="1" stop-color="#fbe6c0"/></linearGradient></defs><rect width="1600" height="240" fill="url(#sky)"/><g class="slow"><g id="vslow"><g fill="#93b9cc"><circle cx="93" cy="138" r="31"/><circle cx="119" cy="139" r="31"/><circle cx="131" cy="120" r="33"/><circle cx="147" cy="136" r="29"/><circle cx="147" cy="119" r="25"/><circle cx="159" cy="94" r="29"/><circle cx="184" cy="138" r="29"/><circle cx="181" cy="111" r="34"/><circle cx="185" cy="91" r="27"/><circle cx="209" cy="136" r="27"/><circle cx="206" cy="112" r="35"/><circle cx="213" cy="83" r="23"/><circle cx="241" cy="136" r="38"/><circle cx="240" cy="108" r="28"/><circle cx="236" cy="81" r="21"/><circle cx="259" cy="134" r="25"/><circle cx="254" cy="107" r="26"/><circle cx="262" cy="80" r="24"/><circle cx="297" cy="138" r="31"/><circle cx="284" cy="109" r="26"/><circle cx="287" cy="81" r="23"/><circle cx="318" cy="134" r="26"/><circle cx="310" cy="114" r="33"/><circle cx="319" cy="90" r="23"/><circle cx="339" cy="136" r="25"/><circle cx="347" cy="114" r="35"/><circle cx="348" cy="94" r="19"/><circle cx="368" cy="133" r="37"/><circle cx="370" cy="119" r="31"/><circle cx="404" cy="137" r="27"/></g><g fill="#dce9ee"><circle cx="90" cy="131" r="29"/><circle cx="116" cy="132" r="29"/><circle cx="128" cy="113" r="31"/><circle cx="144" cy="129" r="27"/><circle cx="144" cy="112" r="24"/><circle cx="156" cy="87" r="28"/><circle cx="181" cy="131" r="28"/><circle cx="178" cy="104" r="32"/><circle cx="182" cy="84" r="26"/><circle cx="206" cy="129" r="26"/><circle cx="203" cy="105" r="33"/><circle cx="210" cy="76" r="22"/><circle cx="238" cy="129" r="37"/><circle cx="237" cy="101" r="26"/><circle cx="233" cy="74" r="20"/><circle cx="256" cy="127" r="24"/><circle cx="251" cy="100" r="24"/><circle cx="259" cy="73" r="22"/><circle cx="294" cy="131" r="29"/><circle cx="281" cy="102" r="24"/><circle cx="284" cy="74" r="22"/><circle cx="315" cy="127" r="25"/><circle cx="307" cy="107" r="31"/><circle cx="316" cy="83" r="22"/><circle cx="336" cy="129" r="24"/><circle cx="344" cy="107" r="34"/><circle cx="345" cy="87" r="18"/><circle cx="365" cy="126" r="35"/><circle cx="367" cy="112" r="29"/><circle cx="401" cy="130" r="26"/></g><g fill="#fffdf6"><circle cx="85" cy="124" r="24"/><circle cx="111" cy="125" r="24"/><circle cx="123" cy="106" r="26"/><circle cx="140" cy="123" r="23"/><circle cx="140" cy="106" r="20"/><circle cx="152" cy="80" r="24"/><circle cx="177" cy="124" r="24"/><circle cx="173" cy="96" r="27"/><circle cx="178" cy="78" r="22"/><circle cx="202" cy="123" r="22"/><circle cx="198" cy="97" r="28"/><circle cx="206" cy="71" r="18"/><circle cx="232" cy="120" r="31"/><circle cx="233" cy="95" r="22"/><circle cx="230" cy="69" r="17"/><circle cx="252" cy="121" r="20"/><circle cx="247" cy="94" r="20"/><circle cx="255" cy="68" r="18"/><circle cx="289" cy="124" r="24"/><circle cx="277" cy="96" r="20"/><circle cx="280" cy="69" r="18"/><circle cx="311" cy="121" r="21"/><circle cx="302" cy="100" r="26"/><circle cx="312" cy="78" r="18"/><circle cx="332" cy="123" r="20"/><circle cx="339" cy="99" r="29"/><circle cx="342" cy="83" r="15"/><circle cx="359" cy="118" r="29"/><circle cx="362" cy="105" r="24"/><circle cx="397" cy="124" r="22"/></g><g fill="#93b9cc"><circle cx="575" cy="124" r="24"/><circle cx="609" cy="123" r="19"/><circle cx="595" cy="111" r="26"/><circle cx="626" cy="123" r="20"/><circle cx="636" cy="105" r="19"/><circle cx="621" cy="90" r="17"/><circle cx="657" cy="124" r="20"/><circle cx="654" cy="103" r="28"/><circle cx="648" cy="81" r="23"/><circle cx="679" cy="119" r="25"/><circle cx="676" cy="101" r="17"/><circle cx="679" cy="80" r="24"/><circle cx="711" cy="122" r="19"/><circle cx="702" cy="102" r="19"/><circle cx="702" cy="76" r="17"/><circle cx="725" cy="119" r="26"/><circle cx="740" cy="102" r="27"/><circle cx="734" cy="79" r="23"/><circle cx="758" cy="124" r="22"/><circle cx="764" cy="102" r="28"/><circle cx="755" cy="86" r="23"/><circle cx="786" cy="120" r="26"/><circle cx="786" cy="108" r="20"/><circle cx="817" cy="119" r="20"/></g><g fill="#dce9ee"><circle cx="572" cy="117" r="23"/><circle cx="606" cy="116" r="18"/><circle cx="592" cy="104" r="25"/><circle cx="623" cy="116" r="19"/><circle cx="633" cy="98" r="18"/><circle cx="618" cy="83" r="16"/><circle cx="654" cy="117" r="19"/><circle cx="651" cy="96" r="27"/><circle cx="645" cy="74" r="22"/><circle cx="676" cy="112" r="24"/><circle cx="673" cy="94" r="17"/><circle cx="676" cy="73" r="23"/><circle cx="708" cy="115" r="18"/><circle cx="699" cy="95" r="18"/><circle cx="699" cy="69" r="16"/><circle cx="722" cy="112" r="25"/><circle cx="737" cy="95" r="26"/><circle cx="731" cy="72" r="21"/><circle cx="755" cy="117" r="21"/><circle cx="761" cy="95" r="26"/><circle cx="752" cy="79" r="22"/><circle cx="783" cy="113" r="24"/><circle cx="783" cy="101" r="19"/><circle cx="814" cy="112" r="19"/></g><g fill="#fffdf6"><circle cx="568" cy="111" r="19"/><circle cx="603" cy="112" r="15"/><circle cx="588" cy="98" r="21"/><circle cx="620" cy="111" r="16"/><circle cx="630" cy="94" r="15"/><circle cx="615" cy="79" r="13"/><circle cx="651" cy="112" r="16"/><circle cx="647" cy="90" r="23"/><circle cx="641" cy="69" r="18"/><circle cx="672" cy="106" r="20"/><circle cx="670" cy="90" r="14"/><circle cx="672" cy="67" r="19"/><circle cx="705" cy="111" r="15"/><circle cx="696" cy="91" r="15"/><circle cx="696" cy="65" r="13"/><circle cx="718" cy="106" r="21"/><circle cx="733" cy="89" r="22"/><circle cx="728" cy="67" r="18"/><circle cx="752" cy="112" r="18"/><circle cx="757" cy="89" r="22"/><circle cx="748" cy="74" r="18"/><circle cx="779" cy="107" r="20"/><circle cx="780" cy="96" r="16"/><circle cx="811" cy="107" r="16"/></g><g fill="#93b9cc"><circle cx="984" cy="139" r="45"/><circle cx="995" cy="140" r="33"/><circle cx="1010" cy="126" r="29"/><circle cx="1023" cy="141" r="42"/><circle cx="1033" cy="118" r="32"/><circle cx="1047" cy="139" r="31"/><circle cx="1061" cy="118" r="42"/><circle cx="1059" cy="88" r="33"/><circle cx="1087" cy="144" r="45"/><circle cx="1078" cy="110" r="42"/><circle cx="1081" cy="82" r="25"/><circle cx="1100" cy="141" r="41"/><circle cx="1113" cy="109" r="30"/><circle cx="1105" cy="75" r="33"/><circle cx="1126" cy="140" r="48"/><circle cx="1127" cy="107" r="35"/><circle cx="1138" cy="74" r="28"/><circle cx="1160" cy="139" r="33"/><circle cx="1154" cy="106" r="44"/><circle cx="1160" cy="71" r="38"/><circle cx="1191" cy="145" r="49"/><circle cx="1181" cy="108" r="43"/><circle cx="1185" cy="69" r="27"/><circle cx="1218" cy="144" r="34"/><circle cx="1212" cy="108" r="38"/><circle cx="1219" cy="72" r="24"/><circle cx="1236" cy="142" r="41"/><circle cx="1242" cy="109" r="29"/><circle cx="1235" cy="75" r="30"/><circle cx="1269" cy="139" r="44"/><circle cx="1268" cy="112" r="33"/><circle cx="1271" cy="83" r="39"/><circle cx="1288" cy="140" r="47"/><circle cx="1293" cy="116" r="30"/><circle cx="1295" cy="91" r="35"/><circle cx="1312" cy="145" r="34"/><circle cx="1322" cy="123" r="44"/><circle cx="1342" cy="142" r="38"/><circle cx="1346" cy="129" r="35"/><circle cx="1377" cy="144" r="44"/></g><g fill="#dce9ee"><circle cx="981" cy="132" r="42"/><circle cx="992" cy="133" r="32"/><circle cx="1007" cy="119" r="27"/><circle cx="1020" cy="134" r="40"/><circle cx="1030" cy="111" r="30"/><circle cx="1044" cy="132" r="30"/><circle cx="1058" cy="111" r="40"/><circle cx="1056" cy="81" r="32"/><circle cx="1084" cy="137" r="42"/><circle cx="1075" cy="103" r="40"/><circle cx="1078" cy="75" r="24"/><circle cx="1097" cy="134" r="39"/><circle cx="1110" cy="102" r="29"/><circle cx="1102" cy="68" r="31"/><circle cx="1123" cy="133" r="45"/><circle cx="1124" cy="100" r="33"/><circle cx="1135" cy="67" r="27"/><circle cx="1157" cy="132" r="31"/><circle cx="1151" cy="99" r="42"/><circle cx="1157" cy="64" r="36"/><circle cx="1188" cy="138" r="46"/><circle cx="1178" cy="101" r="41"/><circle cx="1182" cy="62" r="26"/><circle cx="1215" cy="137" r="32"/><circle cx="1209" cy="101" r="36"/><circle cx="1216" cy="65" r="23"/><circle cx="1233" cy="135" r="39"/><circle cx="1239" cy="102" r="28"/><circle cx="1232" cy="68" r="29"/><circle cx="1266" cy="132" r="41"/><circle cx="1265" cy="105" r="32"/><circle cx="1268" cy="76" r="37"/><circle cx="1285" cy="133" r="45"/><circle cx="1290" cy="109" r="29"/><circle cx="1292" cy="84" r="33"/><circle cx="1309" cy="138" r="32"/><circle cx="1319" cy="116" r="42"/><circle cx="1339" cy="135" r="36"/><circle cx="1343" cy="122" r="33"/><circle cx="1374" cy="137" r="42"/></g><g fill="#fffdf6"><circle cx="974" cy="122" r="35"/><circle cx="987" cy="125" r="27"/><circle cx="1003" cy="113" r="23"/><circle cx="1014" cy="124" r="34"/><circle cx="1025" cy="104" r="25"/><circle cx="1039" cy="125" r="25"/><circle cx="1052" cy="101" r="34"/><circle cx="1051" cy="73" r="27"/><circle cx="1077" cy="127" r="35"/><circle cx="1069" cy="93" r="34"/><circle cx="1074" cy="69" r="20"/><circle cx="1091" cy="125" r="33"/><circle cx="1105" cy="95" r="24"/><circle cx="1097" cy="61" r="26"/><circle cx="1116" cy="122" r="38"/><circle cx="1119" cy="92" r="28"/><circle cx="1131" cy="61" r="23"/><circle cx="1152" cy="125" r="26"/><circle cx="1144" cy="89" r="35"/><circle cx="1151" cy="55" r="30"/><circle cx="1181" cy="127" r="39"/><circle cx="1171" cy="91" r="34"/><circle cx="1178" cy="56" r="22"/><circle cx="1210" cy="129" r="27"/><circle cx="1203" cy="92" r="30"/><circle cx="1212" cy="59" r="19"/><circle cx="1227" cy="126" r="33"/><circle cx="1235" cy="95" r="24"/><circle cx="1227" cy="61" r="24"/><circle cx="1259" cy="122" r="34"/><circle cx="1260" cy="97" r="27"/><circle cx="1262" cy="67" r="31"/><circle cx="1278" cy="122" r="38"/><circle cx="1285" cy="102" r="24"/><circle cx="1287" cy="76" r="28"/><circle cx="1304" cy="130" r="27"/><circle cx="1312" cy="106" r="35"/><circle cx="1333" cy="126" r="30"/><circle cx="1338" cy="114" r="28"/><circle cx="1367" cy="127" r="35"/></g></g><use href="#vslow" x="1600"/></g><g class="some"><g id="vsome"><path fill="#8fb7a0" d="M0 240L0 144L20 141L40 139L60 139L80 139L100 140L120 141L140 143L160 144L180 146L200 147L220 147L240 148L260 148L280 149L300 150L320 151L340 153L360 155L380 158L400 160L420 162L440 164L460 164L480 163L500 161L520 157L540 153L560 148L580 143L600 139L620 135L640 133L660 132L680 133L700 135L720 139L740 143L760 148L780 152L800 156L820 159L840 161L860 161L880 161L900 160L920 159L940 157L960 156L980 154L1000 153L1020 153L1040 152L1060 152L1080 151L1100 150L1120 149L1140 147L1160 145L1180 142L1200 140L1220 138L1240 136L1260 136L1280 137L1300 139L1320 143L1340 147L1360 152L1380 157L1400 161L1420 165L1440 167L1460 168L1480 167L1500 165L1520 161L1540 157L1560 152L1580 148L1600 144L1600 240Z"/><path fill="#6da06f" d="M0 240L0 155L20 156L40 157L60 159L80 161L100 163L120 165L140 167L160 168L180 169L200 170L220 170L240 170L260 170L280 170L300 170L320 171L340 172L360 174L380 176L400 179L420 181L440 184L460 187L480 189L500 190L520 191L540 191L560 190L580 188L600 185L620 181L640 177L660 173L680 168L700 164L720 161L740 158L760 156L780 155L800 155L820 156L840 157L860 159L880 161L900 163L920 165L940 167L960 168L980 169L1000 170L1020 170L1040 170L1060 170L1080 170L1100 170L1120 171L1140 172L1160 174L1180 176L1200 179L1220 181L1240 184L1260 187L1280 189L1300 190L1320 191L1340 191L1360 190L1380 188L1400 185L1420 181L1440 177L1460 173L1480 168L1500 164L1520 161L1540 158L1560 156L1580 155L1600 155L1600 240Z"/><circle cx="24" cy="153" r="6" fill="#47784f"/><circle cx="23" cy="150" r="3" fill="#7fb06c"/><circle cx="69" cy="157" r="4" fill="#47784f"/><circle cx="68" cy="156" r="2" fill="#7fb06c"/><circle cx="152" cy="163" r="8" fill="#47784f"/><circle cx="150" cy="160" r="4" fill="#7fb06c"/><circle cx="202" cy="165" r="8" fill="#47784f"/><circle cx="199" cy="162" r="4" fill="#7fb06c"/><circle cx="261" cy="167" r="5" fill="#47784f"/><circle cx="259" cy="165" r="3" fill="#7fb06c"/><circle cx="303" cy="167" r="6" fill="#47784f"/><circle cx="301" cy="164" r="4" fill="#7fb06c"/><circle cx="356" cy="168" r="9" fill="#47784f"/><circle cx="354" cy="165" r="5" fill="#7fb06c"/><circle cx="416" cy="175" r="9" fill="#47784f"/><circle cx="414" cy="172" r="5" fill="#7fb06c"/><circle cx="450" cy="181" r="7" fill="#47784f"/><circle cx="448" cy="178" r="4" fill="#7fb06c"/><circle cx="522" cy="186" r="8" fill="#47784f"/><circle cx="519" cy="183" r="4" fill="#7fb06c"/><circle cx="574" cy="184" r="8" fill="#47784f"/><circle cx="571" cy="180" r="4" fill="#7fb06c"/><circle cx="618" cy="176" r="9" fill="#47784f"/><circle cx="615" cy="173" r="5" fill="#7fb06c"/><circle cx="675" cy="165" r="7" fill="#47784f"/><circle cx="673" cy="162" r="4" fill="#7fb06c"/><circle cx="745" cy="153" r="8" fill="#47784f"/><circle cx="742" cy="150" r="4" fill="#7fb06c"/><circle cx="780" cy="152" r="5" fill="#47784f"/><circle cx="778" cy="150" r="3" fill="#7fb06c"/><circle cx="834" cy="152" r="7" fill="#47784f"/><circle cx="832" cy="149" r="4" fill="#7fb06c"/><circle cx="910" cy="159" r="8" fill="#47784f"/><circle cx="907" cy="156" r="5" fill="#7fb06c"/><circle cx="945" cy="164" r="6" fill="#47784f"/><circle cx="943" cy="161" r="3" fill="#7fb06c"/><circle cx="1012" cy="167" r="5" fill="#47784f"/><circle cx="1011" cy="164" r="3" fill="#7fb06c"/><circle cx="1053" cy="167" r="4" fill="#47784f"/><circle cx="1052" cy="166" r="2" fill="#7fb06c"/><circle cx="1100" cy="166" r="7" fill="#47784f"/><circle cx="1098" cy="164" r="4" fill="#7fb06c"/><circle cx="1170" cy="171" r="7" fill="#47784f"/><circle cx="1168" cy="168" r="4" fill="#7fb06c"/><circle cx="1214" cy="175" r="9" fill="#47784f"/><circle cx="1211" cy="172" r="5" fill="#7fb06c"/><circle cx="1276" cy="186" r="5" fill="#47784f"/><circle cx="1275" cy="184" r="3" fill="#7fb06c"/><circle cx="1312" cy="186" r="9" fill="#47784f"/><circle cx="1310" cy="182" r="5" fill="#7fb06c"/><circle cx="1396" cy="180" r="9" fill="#47784f"/><circle cx="1393" cy="177" r="5" fill="#7fb06c"/><circle cx="1437" cy="174" r="6" fill="#47784f"/><circle cx="1436" cy="172" r="3" fill="#7fb06c"/><circle cx="1475" cy="166" r="5" fill="#47784f"/><circle cx="1473" cy="164" r="3" fill="#7fb06c"/><circle cx="1533" cy="154" r="9" fill="#47784f"/><circle cx="1531" cy="150" r="5" fill="#7fb06c"/><path d="M322 172v-10h16v10z" fill="#f3e2c0"/><path d="M320 162l10 -9l10 9z" fill="#b5573c"/><path d="M344 173v-10h16v10z" fill="#f3e2c0"/><path d="M342 163l10 -9l10 9z" fill="#b5573c"/><path d="M372 176v-10h16v10z" fill="#f3e2c0"/><path d="M370 166l10 -9l10 9z" fill="#b5573c"/><path d="M394 179v-10h16v10z" fill="#f3e2c0"/><path d="M392 169l10 -9l10 9z" fill="#b5573c"/><path d="M1122 172v-10h16v10z" fill="#f3e2c0"/><path d="M1120 162l10 -9l10 9z" fill="#b5573c"/><path d="M1148 174v-10h16v10z" fill="#f3e2c0"/><path d="M1146 164l10 -9l10 9z" fill="#b5573c"/></g><use href="#vsome" x="1600"/></g><g class="fast"><g id="vfast"><path fill="#5b9150" d="M0 240L0 199L20 201L40 203L60 204L80 206L100 207L120 208L140 209L160 209L180 209L200 209L220 209L240 209L260 209L280 209L300 210L320 211L340 212L360 213L380 214L400 215L420 216L440 216L460 216L480 215L500 214L520 212L540 210L560 207L580 204L600 202L620 199L640 197L660 195L680 194L700 193L720 193L740 194L760 195L780 197L800 199L820 201L840 203L860 204L880 206L900 207L920 208L940 209L960 209L980 209L1000 209L1020 209L1040 209L1060 209L1080 209L1100 210L1120 211L1140 212L1160 213L1180 214L1200 215L1220 216L1240 216L1260 216L1280 215L1300 214L1320 212L1340 210L1360 207L1380 204L1400 202L1420 199L1440 197L1460 195L1480 194L1500 193L1520 193L1540 194L1560 195L1580 197L1600 199L1600 240Z"/><circle cx="1424" cy="226" r="1.5" fill="#f3b6c4"/><circle cx="110" cy="215" r="1.4" fill="#e8735a"/><circle cx="1261" cy="240" r="2.1" fill="#c9a4e0"/><circle cx="418" cy="235" r="1.5" fill="#fff4d8"/><circle cx="328" cy="244" r="1.4" fill="#f6d35f"/><circle cx="98" cy="241" r="1.7" fill="#f3b6c4"/><circle cx="1166" cy="237" r="2.7" fill="#fff4d8"/><circle cx="893" cy="231" r="2.4" fill="#c9a4e0"/><circle cx="248" cy="225" r="1.6" fill="#f6d35f"/><circle cx="772" cy="201" r="1.6" fill="#f6d35f"/><circle cx="821" cy="220" r="1.8" fill="#e8735a"/><circle cx="524" cy="226" r="1.9" fill="#fff4d8"/><circle cx="444" cy="240" r="1.8" fill="#f3b6c4"/><circle cx="137" cy="215" r="2.2" fill="#fff4d8"/><circle cx="370" cy="234" r="2.0" fill="#c9a4e0"/><circle cx="295" cy="238" r="2.8" fill="#e8735a"/><circle cx="536" cy="218" r="2.1" fill="#f3b6c4"/><circle cx="171" cy="231" r="2.7" fill="#f6d35f"/><circle cx="1484" cy="222" r="1.9" fill="#fff4d8"/><circle cx="1309" cy="222" r="2.2" fill="#c9a4e0"/><circle cx="490" cy="245" r="2.2" fill="#f6d35f"/><circle cx="1288" cy="220" r="1.7" fill="#f6d35f"/><circle cx="1409" cy="224" r="2.3" fill="#c9a4e0"/><circle cx="514" cy="230" r="2.7" fill="#fff4d8"/><circle cx="283" cy="214" r="2.1" fill="#c9a4e0"/><circle cx="1134" cy="216" r="2.3" fill="#f6d35f"/><circle cx="1247" cy="247" r="2.3" fill="#fff4d8"/><circle cx="810" cy="230" r="2.5" fill="#fff4d8"/><circle cx="114" cy="218" r="1.7" fill="#fff4d8"/><circle cx="1421" cy="232" r="1.3" fill="#f3b6c4"/><circle cx="340" cy="223" r="2.4" fill="#f6d35f"/><circle cx="1301" cy="226" r="1.9" fill="#c9a4e0"/><circle cx="642" cy="205" r="2.0" fill="#fff4d8"/><circle cx="1203" cy="245" r="1.7" fill="#f6d35f"/><circle cx="1258" cy="240" r="2.0" fill="#f3b6c4"/><circle cx="342" cy="230" r="2.0" fill="#f6d35f"/><circle cx="529" cy="242" r="2.7" fill="#e8735a"/><circle cx="512" cy="235" r="1.7" fill="#c9a4e0"/><circle cx="138" cy="224" r="2.2" fill="#f3b6c4"/><circle cx="978" cy="222" r="2.7" fill="#f3b6c4"/><circle cx="989" cy="234" r="2.7" fill="#f6d35f"/><circle cx="1067" cy="240" r="2.0" fill="#fff4d8"/><circle cx="1030" cy="212" r="2.2" fill="#f3b6c4"/><circle cx="266" cy="220" r="2.6" fill="#fff4d8"/><circle cx="1272" cy="228" r="2.6" fill="#c9a4e0"/><circle cx="1054" cy="240" r="1.4" fill="#f3b6c4"/><circle cx="1434" cy="224" r="2.4" fill="#f3b6c4"/><circle cx="1079" cy="221" r="2.2" fill="#f6d35f"/><circle cx="1174" cy="241" r="2.6" fill="#f3b6c4"/><circle cx="274" cy="219" r="2.7" fill="#f3b6c4"/><circle cx="1091" cy="243" r="1.4" fill="#f6d35f"/><circle cx="1123" cy="235" r="2.6" fill="#fff4d8"/><circle cx="1351" cy="236" r="1.9" fill="#c9a4e0"/><circle cx="871" cy="225" r="1.8" fill="#e8735a"/><circle cx="1337" cy="236" r="1.4" fill="#f3b6c4"/><circle cx="571" cy="218" r="1.8" fill="#f3b6c4"/><circle cx="1498" cy="217" r="1.9" fill="#c9a4e0"/><circle cx="1129" cy="244" r="1.6" fill="#f6d35f"/><circle cx="295" cy="229" r="1.3" fill="#fff4d8"/><circle cx="305" cy="239" r="2.4" fill="#c9a4e0"/><circle cx="793" cy="202" r="1.8" fill="#e8735a"/><circle cx="261" cy="243" r="2.2" fill="#f6d35f"/><circle cx="568" cy="223" r="1.5" fill="#fff4d8"/><circle cx="1186" cy="246" r="2.4" fill="#f3b6c4"/><circle cx="183" cy="221" r="2.1" fill="#fff4d8"/><circle cx="768" cy="229" r="2.1" fill="#f3b6c4"/><circle cx="1332" cy="221" r="1.8" fill="#fff4d8"/><circle cx="1156" cy="216" r="2.0" fill="#c9a4e0"/><circle cx="221" cy="213" r="1.6" fill="#f6d35f"/><circle cx="372" cy="240" r="2.1" fill="#f6d35f"/><circle cx="271" cy="223" r="2.3" fill="#c9a4e0"/><circle cx="1052" cy="230" r="1.8" fill="#c9a4e0"/><circle cx="534" cy="230" r="2.1" fill="#f6d35f"/><circle cx="910" cy="237" r="2.0" fill="#fff4d8"/><circle cx="118" cy="231" r="1.6" fill="#f3b6c4"/><circle cx="229" cy="234" r="2.2" fill="#fff4d8"/><circle cx="859" cy="218" r="2.7" fill="#fff4d8"/><circle cx="1252" cy="237" r="2.1" fill="#f6d35f"/><circle cx="997" cy="221" r="2.6" fill="#f6d35f"/><circle cx="334" cy="229" r="1.7" fill="#fff4d8"/><circle cx="1416" cy="211" r="1.9" fill="#fff4d8"/><circle cx="553" cy="230" r="2.7" fill="#f6d35f"/><circle cx="115" cy="224" r="1.4" fill="#e8735a"/><circle cx="1258" cy="220" r="1.6" fill="#f3b6c4"/><circle cx="1305" cy="222" r="2.7" fill="#fff4d8"/><circle cx="1593" cy="201" r="1.3" fill="#f6d35f"/><circle cx="829" cy="221" r="1.4" fill="#c9a4e0"/><circle cx="1022" cy="233" r="2.2" fill="#c9a4e0"/><circle cx="1104" cy="215" r="1.4" fill="#f3b6c4"/><circle cx="696" cy="200" r="1.5" fill="#c9a4e0"/><circle cx="517" cy="226" r="1.7" fill="#c9a4e0"/><circle cx="934" cy="230" r="2.2" fill="#c9a4e0"/><circle cx="1524" cy="201" r="2.5" fill="#c9a4e0"/><circle cx="1027" cy="236" r="2.2" fill="#f3b6c4"/><circle cx="837" cy="222" r="1.7" fill="#c9a4e0"/><circle cx="722" cy="227" r="2.8" fill="#c9a4e0"/><circle cx="868" cy="226" r="2.2" fill="#f3b6c4"/><circle cx="417" cy="237" r="2.2" fill="#c9a4e0"/><circle cx="1523" cy="210" r="1.8" fill="#f6d35f"/><circle cx="256" cy="242" r="2.6" fill="#f3b6c4"/><circle cx="851" cy="226" r="1.7" fill="#f3b6c4"/><circle cx="503" cy="243" r="2.5" fill="#f6d35f"/><circle cx="1017" cy="218" r="2.0" fill="#f6d35f"/><circle cx="53" cy="207" r="2.6" fill="#fff4d8"/><circle cx="1398" cy="226" r="1.6" fill="#f3b6c4"/><circle cx="595" cy="225" r="1.9" fill="#e8735a"/><circle cx="1513" cy="209" r="2.1" fill="#f6d35f"/><circle cx="1261" cy="222" r="1.4" fill="#fff4d8"/><circle cx="626" cy="206" r="2.3" fill="#fff4d8"/><circle cx="890" cy="240" r="1.8" fill="#f6d35f"/><circle cx="1401" cy="209" r="1.8" fill="#fff4d8"/><circle cx="1211" cy="236" r="2.0" fill="#c9a4e0"/><circle cx="690" cy="219" r="1.9" fill="#fff4d8"/><circle cx="716" cy="212" r="2.4" fill="#fff4d8"/><circle cx="456" cy="223" r="2.0" fill="#f6d35f"/><circle cx="1209" cy="246" r="1.8" fill="#f6d35f"/><circle cx="1418" cy="214" r="2.7" fill="#fff4d8"/><circle cx="1273" cy="229" r="1.9" fill="#c9a4e0"/><circle cx="1325" cy="236" r="2.0" fill="#f6d35f"/><circle cx="1401" cy="222" r="2.2" fill="#e8735a"/><circle cx="454" cy="229" r="1.4" fill="#f3b6c4"/><circle cx="980" cy="236" r="1.6" fill="#c9a4e0"/><circle cx="566" cy="222" r="1.9" fill="#fff4d8"/><circle cx="789" cy="230" r="2.6" fill="#e8735a"/><circle cx="1218" cy="233" r="2.4" fill="#f6d35f"/><circle cx="314" cy="224" r="1.5" fill="#c9a4e0"/><circle cx="1144" cy="232" r="2.3" fill="#e8735a"/><circle cx="1233" cy="243" r="2.8" fill="#e8735a"/><circle cx="1183" cy="228" r="2.1" fill="#fff4d8"/><circle cx="1184" cy="238" r="1.7" fill="#c9a4e0"/><circle cx="1107" cy="241" r="2.1" fill="#fff4d8"/><circle cx="733" cy="218" r="2.2" fill="#f3b6c4"/><circle cx="72" cy="234" r="2.5" fill="#f3b6c4"/><circle cx="503" cy="227" r="2.0" fill="#f3b6c4"/><circle cx="437" cy="221" r="1.4" fill="#e8735a"/><circle cx="177" cy="235" r="1.7" fill="#e8735a"/><circle cx="1273" cy="220" r="2.2" fill="#f3b6c4"/><circle cx="313" cy="240" r="2.1" fill="#f3b6c4"/><circle cx="351" cy="216" r="2.0" fill="#f6d35f"/><circle cx="423" cy="231" r="1.5" fill="#f6d35f"/><circle cx="1053" cy="234" r="2.2" fill="#f6d35f"/><circle cx="153" cy="239" r="1.8" fill="#fff4d8"/><circle cx="1399" cy="217" r="1.6" fill="#f3b6c4"/><circle cx="81" cy="232" r="1.9" fill="#fff4d8"/><circle cx="1348" cy="234" r="2.5" fill="#e8735a"/><circle cx="818" cy="215" r="2.3" fill="#f3b6c4"/><circle cx="230" cy="217" r="2.0" fill="#c9a4e0"/><circle cx="753" cy="211" r="2.7" fill="#e8735a"/><circle cx="394" cy="237" r="1.7" fill="#fff4d8"/><circle cx="426" cy="240" r="1.8" fill="#f6d35f"/><circle cx="1253" cy="241" r="1.5" fill="#c9a4e0"/><circle cx="1242" cy="248" r="2.7" fill="#e8735a"/><circle cx="1055" cy="216" r="1.6" fill="#f3b6c4"/><circle cx="897" cy="212" r="2.4" fill="#f6d35f"/><circle cx="50" cy="222" r="2.3" fill="#c9a4e0"/><circle cx="11" cy="211" r="1.6" fill="#f3b6c4"/><circle cx="186" cy="220" r="1.9" fill="#c9a4e0"/><circle cx="1453" cy="199" r="1.9" fill="#c9a4e0"/><circle cx="1290" cy="240" r="2.2" fill="#f6d35f"/><circle cx="1517" cy="219" r="2.6" fill="#e8735a"/><circle cx="1538" cy="202" r="2.4" fill="#f6d35f"/><circle cx="1169" cy="245" r="1.6" fill="#c9a4e0"/><circle cx="742" cy="213" r="1.5" fill="#f3b6c4"/><circle cx="1299" cy="235" r="1.9" fill="#e8735a"/><circle cx="581" cy="238" r="2.8" fill="#fff4d8"/><circle cx="1285" cy="233" r="1.7" fill="#fff4d8"/><circle cx="1132" cy="222" r="2.0" fill="#c9a4e0"/><circle cx="803" cy="217" r="2.7" fill="#fff4d8"/><circle cx="429" cy="242" r="1.4" fill="#f6d35f"/><circle cx="975" cy="217" r="2.1" fill="#f3b6c4"/><circle cx="1078" cy="227" r="1.3" fill="#f3b6c4"/><circle cx="1000" cy="224" r="1.6" fill="#e8735a"/><circle cx="1140" cy="229" r="1.9" fill="#f6d35f"/><circle cx="696" cy="218" r="1.4" fill="#c9a4e0"/><circle cx="88" cy="237" r="1.6" fill="#fff4d8"/><circle cx="847" cy="217" r="2.4" fill="#fff4d8"/><circle cx="202" cy="214" r="2.4" fill="#e8735a"/><circle cx="1277" cy="226" r="2.0" fill="#e8735a"/><circle cx="920" cy="223" r="1.5" fill="#e8735a"/><circle cx="649" cy="207" r="1.6" fill="#e8735a"/><circle cx="845" cy="217" r="2.1" fill="#f3b6c4"/><circle cx="236" cy="231" r="2.1" fill="#f3b6c4"/><circle cx="100" cy="231" r="2.5" fill="#fff4d8"/><circle cx="1443" cy="222" r="2.2" fill="#f3b6c4"/><circle cx="1561" cy="198" r="1.9" fill="#e8735a"/><circle cx="266" cy="238" r="2.7" fill="#fff4d8"/><circle cx="218" cy="225" r="2.5" fill="#f6d35f"/><circle cx="886" cy="238" r="2.5" fill="#fff4d8"/><circle cx="1012" cy="220" r="2.4" fill="#e8735a"/><circle cx="273" cy="213" r="1.8" fill="#f6d35f"/><circle cx="416" cy="229" r="2.2" fill="#f3b6c4"/><circle cx="682" cy="205" r="1.5" fill="#c9a4e0"/><circle cx="165" cy="227" r="2.2" fill="#e8735a"/><circle cx="1432" cy="204" r="1.9" fill="#e8735a"/><circle cx="832" cy="219" r="2.6" fill="#f3b6c4"/><circle cx="1074" cy="227" r="1.6" fill="#f6d35f"/><circle cx="1396" cy="226" r="1.4" fill="#c9a4e0"/><circle cx="955" cy="235" r="2.1" fill="#f3b6c4"/><circle cx="472" cy="239" r="2.3" fill="#e8735a"/><circle cx="417" cy="233" r="2.1" fill="#fff4d8"/><circle cx="520" cy="234" r="1.9" fill="#f6d35f"/><circle cx="226" cy="219" r="1.9" fill="#fff4d8"/><circle cx="1580" cy="229" r="1.9" fill="#e8735a"/><circle cx="460" cy="232" r="1.6" fill="#e8735a"/><circle cx="354" cy="228" r="1.7" fill="#f6d35f"/><circle cx="1195" cy="245" r="1.7" fill="#f3b6c4"/><circle cx="322" cy="217" r="2.0" fill="#f3b6c4"/><circle cx="100" cy="240" r="1.3" fill="#f6d35f"/><circle cx="634" cy="212" r="2.7" fill="#fff4d8"/><circle cx="949" cy="214" r="1.9" fill="#f6d35f"/><circle cx="1192" cy="220" r="2.1" fill="#fff4d8"/><circle cx="888" cy="224" r="2.0" fill="#c9a4e0"/><circle cx="1108" cy="219" r="2.4" fill="#f6d35f"/><circle cx="652" cy="225" r="1.5" fill="#c9a4e0"/><circle cx="1534" cy="211" r="2.5" fill="#c9a4e0"/><circle cx="265" cy="217" r="2.4" fill="#e8735a"/><circle cx="303" cy="226" r="2.1" fill="#f6d35f"/><circle cx="254" cy="229" r="1.7" fill="#f6d35f"/><circle cx="247" cy="232" r="2.7" fill="#e8735a"/><circle cx="1472" cy="223" r="2.6" fill="#fff4d8"/><circle cx="549" cy="242" r="1.6" fill="#fff4d8"/><circle cx="1162" cy="239" r="1.6" fill="#f3b6c4"/><circle cx="972" cy="229" r="2.3" fill="#f6d35f"/><circle cx="147" cy="216" r="1.5" fill="#fff4d8"/><circle cx="282" cy="221" r="2.6" fill="#fff4d8"/><circle cx="1089" cy="223" r="2.3" fill="#e8735a"/><circle cx="755" cy="221" r="1.5" fill="#f6d35f"/><circle cx="1566" cy="217" r="2.7" fill="#f6d35f"/><circle cx="92" cy="210" r="2.8" fill="#f6d35f"/><circle cx="1262" cy="245" r="1.8" fill="#f6d35f"/><circle cx="1033" cy="214" r="2.1" fill="#c9a4e0"/><circle cx="705" cy="217" r="2.0" fill="#e8735a"/><circle cx="807" cy="219" r="2.6" fill="#e8735a"/><circle cx="515" cy="217" r="1.6" fill="#c9a4e0"/><circle cx="267" cy="230" r="2.8" fill="#c9a4e0"/><circle cx="565" cy="231" r="1.7" fill="#e8735a"/><circle cx="345" cy="228" r="1.9" fill="#f3b6c4"/><circle cx="1167" cy="224" r="1.7" fill="#c9a4e0"/><circle cx="712" cy="202" r="1.5" fill="#fff4d8"/><circle cx="1163" cy="244" r="1.9" fill="#fff4d8"/></g><use href="#vfast" x="1600"/></g></svg>
+    <div class="frames"><i></i><i></i><i></i></div>
+    <div class="pipe"></div><svg class="works" viewBox="0 0 210 170" aria-hidden="true"><g transform="translate(70 96)"><g class="turn"><path d="M49.9 0.0L57.9 3.6L57.3 9.3L48.6 11.1L46.9 17.1L53.1 23.2L50.6 28.3L41.9 27.0L38.2 32.1L42.0 40.0L37.9 43.9L30.2 39.7L24.9 43.2L25.8 52.0L20.6 54.2L14.7 47.6L8.7 49.1L6.5 57.6L0.8 58.0L-2.4 49.8L-8.7 49.1L-13.6 56.4L-19.1 54.8L-19.3 46.0L-24.9 43.2L-32.1 48.3L-36.7 44.9L-33.9 36.6L-38.2 32.1L-46.7 34.4L-49.8 29.7L-44.4 22.8L-46.9 17.1L-55.6 16.4L-57.0 10.9L-49.5 6.3L-49.9 0.0L-57.9 -3.6L-57.3 -9.3L-48.6 -11.1L-46.9 -17.1L-53.1 -23.2L-50.6 -28.3L-41.9 -27.0L-38.2 -32.1L-42.0 -40.0L-37.9 -43.9L-30.2 -39.7L-24.9 -43.2L-25.8 -52.0L-20.6 -54.2L-14.7 -47.6L-8.7 -49.1L-6.5 -57.6L-0.8 -58.0L2.4 -49.8L8.7 -49.1L13.6 -56.4L19.1 -54.8L19.3 -46.0L24.9 -43.2L32.1 -48.3L36.7 -44.9L33.9 -36.6L38.2 -32.1L46.7 -34.4L49.8 -29.7L44.4 -22.8L46.9 -17.1L55.6 -16.4L57.0 -10.9L49.5 -6.3Z" fill="#c8923f" stroke="#5a3514" stroke-width="1.5"/><circle r="41.8" fill="none" stroke="#fff3" stroke-width="2"/><circle cx="29.0" cy="0.0" r="9.9" fill="#22150d"/><circle cx="9.0" cy="27.6" r="9.9" fill="#22150d"/><circle cx="-23.5" cy="17.0" r="9.9" fill="#22150d"/><circle cx="-23.5" cy="-17.0" r="9.9" fill="#22150d"/><circle cx="9.0" cy="-27.6" r="9.9" fill="#22150d"/><circle r="9.3" fill="#f0cf86" stroke="#5a3514"/></g></g><g transform="translate(147 62)"><g class="back"><path d="M29.2 0.0L33.8 3.5L32.8 8.8L27.3 10.5L24.6 15.8L26.6 21.2L22.8 25.2L17.3 23.6L12.1 26.6L10.9 32.2L5.6 33.5L1.8 29.2L-4.2 28.9L-8.3 33.0L-13.4 31.2L-14.2 25.5L-19.1 22.1L-24.8 23.3L-28.2 19.0L-25.8 13.8L-28.1 8.2L-33.4 6.2L-34.0 0.8L-29.1 -2.3L-28.1 -8.2L-31.5 -12.9L-29.0 -17.7L-23.3 -17.7L-19.1 -22.1L-19.5 -27.8L-14.8 -30.6L-10.0 -27.5L-4.2 -28.9L-1.4 -34.0L4.1 -33.8L6.5 -28.5L12.1 -26.6L17.2 -29.3L21.7 -26.2L20.9 -20.5L24.6 -15.8L30.3 -15.3L32.4 -10.3L28.6 -6.0Z" fill="#a9643a" stroke="#5a3514" stroke-width="1.5"/><circle r="24.5" fill="none" stroke="#fff3" stroke-width="2"/><circle cx="17.0" cy="0.0" r="5.8" fill="#22150d"/><circle cx="5.3" cy="16.2" r="5.8" fill="#22150d"/><circle cx="-13.8" cy="10.0" r="5.8" fill="#22150d"/><circle cx="-13.8" cy="-10.0" r="5.8" fill="#22150d"/><circle cx="5.3" cy="-16.2" r="5.8" fill="#22150d"/><circle r="5.4" fill="#f0cf86" stroke="#5a3514"/></g></g><g transform="translate(160 128)"><g class="turn quick"><path d="M21.5 0.0L24.8 3.1L23.7 7.9L19.4 9.3L16.5 13.8L17.0 18.3L13.1 21.3L8.9 19.6L3.7 21.2L1.2 25.0L-3.7 24.7L-5.8 20.7L-10.7 18.6L-15.1 19.9L-18.7 16.6L-17.7 12.1L-20.2 7.4L-24.4 5.5L-25.0 0.7L-21.4 -2.1L-20.2 -7.4L-22.2 -11.4L-19.6 -15.5L-15.0 -15.4L-10.8 -18.6L-9.7 -23.0L-5.0 -24.5L-1.6 -21.4L3.7 -21.2L7.4 -23.9L11.9 -22.0L12.5 -17.5L16.5 -13.8L21.0 -13.5L23.2 -9.2L20.8 -5.3Z" fill="#d9b165" stroke="#5a3514" stroke-width="1.5"/><circle r="18.0" fill="none" stroke="#fff3" stroke-width="2"/><circle cx="12.5" cy="0.0" r="4.2" fill="#22150d"/><circle cx="3.9" cy="11.9" r="4.2" fill="#22150d"/><circle cx="-10.1" cy="7.3" r="4.2" fill="#22150d"/><circle cx="-10.1" cy="-7.3" r="4.2" fill="#22150d"/><circle cx="3.9" cy="-11.9" r="4.2" fill="#22150d"/><circle r="4.0" fill="#f0cf86" stroke="#5a3514"/></g></g></svg>
+    <div class="lamp a"><b></b></div><div class="lamp b"><b></b></div>
+    <div class="steam"><u></u><u></u><u></u></div>
+  </section>
+  <section class="room" aria-label="The room">
+    <div class="case"><div class="row shells" id="shells" role="group" aria-label="Shells: what is known"></div></div>
+    <div class="stacks"><div class="row books" id="books" role="group" aria-label="Books: the pages it came from"></div></div>
+  </section>
+  <section class="table" aria-label="The reading table"><div class="in" id="table"></div></section>
+  <svg id="thread" aria-hidden="true"></svg>
+</main>
+<script>
+{
+const $=id=>document.getElementById(id), still=matchMedia('(prefers-reduced-motion:reduce)');
+// Everything from the store is other people's text, so it only ever becomes text.
+const el=(tag,cls,...kids)=>{const e=document.createElement(tag);if(cls)e.className=cls;for(const k of kids)if(k!=null&&k!==false)e.append(k);return e};
+const button=(cls,does,...kids)=>{const b=el('button',cls,...kids);b.type='button';b.onclick=()=>{if(b.getAttribute('aria-disabled')!=='true')does()};const said=kids.find(k=>typeof k==='string');if(said)b.dataset.k='button|'+said;return b};
+const hash=s=>{let h=2166136261;for(const c of s)h=Math.imul(h^c.codePointAt(0),16777619);return h>>>0};
+const cloth=['#b5503a','#33698c','#4f7f49','#7a5a94','#b97a2a','#2f7f7a','#a84c66','#4d5fa3','#8a8a35','#7a4f33'];
+// The stories in the demo count their steps from 1 where others have a year.
+const day=iso=>{if(/^00\d\d$/.test(iso))return'step '+ +iso;const d=new Date(iso.length<=10?iso+'T12:00:00':iso);return isNaN(d)||iso.length<8?iso:d.toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'})};
+const D0=window.NAUTILUS; // a copy that needs no server, if there is one
+let last='', data=null, at=null, shell=null, fact=null, open=[], asked=false, looking=null, words={};
+
+// ---- what is what
+// Pages are stamped in UTC, and claims with the day it was here.
+const local=iso=>{const d=new Date(iso);return isNaN(d)?iso.slice(0,10):[d.getFullYear(),d.getMonth()+1,d.getDate()].map(n=>String(n).padStart(2,'0')).join('-')};
+const bookOf=id=>data.books.find(b=>b.id===id);
+const editions=b=>b.editions.filter(e=>!at||!e.read||local(e.read)<=at);
+// What was there last. A page can go back to what it was before, and then that is the newest.
+const newest=b=>{const e=(b.seen&&b.seen.length?b.seen:b.editions).filter(e=>!at||!e.read||local(e.read)<=at);return e[e.length-1]};
+const isOld=(b,sha)=>{const n=newest(b);return !!(sha&&n&&n.sha!==sha)};
+const nth=n=>n+(['th','st','nd','rd'][n%100>10&&n%100<14?0:n%10]||'th');
+const copyName=(b,sha)=>{const e=b.editions,i=e.findIndex(x=>x.sha===sha);return e.length>1&&i>=0?nth(i+1)+' edition':''};
+const readOn=(b,sha)=>(b.editions.find(x=>x.sha===sha)||{}).read||'';
+const long=s=>/^\d{4}-\d\d-\d\d/.test(s);
+// A fact as it stood on a day. With no day it is as it stands now.
+function stateAt(f){
+  if(!at||f.state==='never')return f.voices.some(v=>!at||!v.at||v.at<=at)?f.state:null;
+  if(f.start&&f.start>at)return null;
+  if(f.state==='past')return f.end>at?'now':'past';
+  return f.state;
+}
+const factsOf=s=>s.keys.flatMap(k=>k.facts.map(f=>({...f,key:k.name,state:stateAt(f)}))).filter(f=>f.state);
+const same=(a,b)=>a&&b&&a.key===b.key&&a.value===b.value&&a.given===b.given&&a.start===b.start;
+const copies=(fs)=>{const m=new Map();for(const f of fs)for(const v of f.voices)if(!v.never&&!v.ended&&(!at||!v.at||v.at<=at)){const k=v.book+'|'+v.sha;if(!m.has(k))m.set(k,{book:v.book,sha:v.sha})}return[...m.values()].sort((a,b)=>isOld(bookOf(a.book),a.sha)-isOld(bookOf(b.book),b.sha))};
+const id=c=>c.book+'|'+c.sha;
+// Whether one of its pages has moved on, and nobody has looked for it on the newer edition yet.
+const behind=f=>{const cs=copies([f]);return cs.some(c=>isOld(bookOf(c.book),c.sha)&&!cs.some(o=>o.book===c.book&&!isOld(bookOf(o.book),o.sha)))};
+
+// ---- drawings
+const NS='http://www.w3.org/2000/svg';
+const svg=(tag,at)=>{const e=document.createElementNS(NS,tag);for(const k in at)e.setAttribute(k,at[k]);return e};
+function drawShell(s,size){
+  const fs=factsOf(s), past=fs.filter(f=>f.state==='past').length, fight=fs.some(f=>f.state==='disputed');
+  const hue=hash(s.name)%360, S=svg('svg',{viewBox:'-66 -84 164 134',width:size,height:size*.82,'aria-hidden':'true'});
+  const k=Math.log(3.05)/(2*Math.PI), R=a=>92*Math.exp(-k*a), P=(a,r)=>{const t=-a+.35;return(r*Math.cos(t)).toFixed(1)+' '+(r*Math.sin(t)).toFixed(1)};
+  const arc=(a,b,f)=>{let o='';const n=Math.max(4,Math.ceil(Math.abs(b-a)*9));for(let i=0;i<=n;i++){const x=a+(b-a)*i/n;o+=(i?'L':'')+P(x,f(x))}return o};
+  const outer=x=>R(x), inner=x=>R(x+2*Math.PI);
+  const piece=(a,b,fill,line)=>S.append(svg('path',{d:'M'+arc(a,b,outer)+'L'+arc(b,a,inner)+'Z',fill,stroke:line,'stroke-width':1.6,'stroke-linejoin':'round'}));
+  const mouth=2.0, each=Math.max(.24,Math.min(.5,9/Math.max(12,past+8)));
+  const end=mouth+each*34;
+  for(let i=33;i>=0;i--){const a=mouth+i*each; if(a>13)continue;
+    const mine=i<past;
+    piece(a,a+each*1.02,mine?`hsl(${268-i*9} 42% ${68-i*2}%)`:`hsl(${36+i*1.3} 48% ${88-i*1.1}%)`,mine?'#4d3568':'#8d6a42')}
+  // the open mouth, where what is true now lives
+  piece(0,mouth,fight?'#8f2f25':'#2b1c28','#6b4a30');
+  if(fight)for(const[f,c]of[[.35,'#e2543f'],[.6,'#ffb35c']]){let d='';for(let i=0;i<=20;i++){const x=.15+1.6*i/20,r=inner(x)+(outer(x)-inner(x))*(f+.09*Math.sin(i*1.7+f*9));d+=(i?'L':'M')+P(x,r)}
+    S.append(svg('path',{d,fill:'none',stroke:c,'stroke-width':4,'stroke-linecap':'round'}))}
+  const n=Math.min(9,fs.filter(f=>f.state==='now').length);
+  for(let i=0;i<n;i++){const x=.35+1.35*(i+.5)/n,r=inner(x)+(outer(x)-inner(x))*(i%2?.62:.36);const[cx,cy]=P(x,r).split(' ');S.append(svg('circle',{cx,cy,r:4,fill:'#9fe6d2'}))}
+  // stripes on the outside, as on the real one
+  for(let i=0;i<9;i++){const a=2.3+i*.42;S.append(svg('path',{d:'M'+arc(a,a+.24,outer)+'L'+arc(a+.2,a+.06,x=>R(x)*(.86-.03*(i%3)))+'Z',fill:`hsl(${(hue%40)+8} 62% 38%)`,opacity:.82}))}
+  S.append(svg('path',{d:'M'+arc(0,6.28,outer),fill:'none',stroke:'#f4e3c3','stroke-width':3,'stroke-linecap':'round'}));
+  return S;
+}
+function face(){ // the helper: a small nautilus with eyes
+  const S=svg('svg',{viewBox:'0 0 48 48',width:42,height:42,'aria-hidden':'true'});
+  S.append(svg('path',{d:'M8 27a15 15 0 1 1 27 8H20A12 9 0 0 1 8 27Z',fill:'#c8673f'}),svg('path',{d:'M14 13l4 8M23 9l0 9M32 13l-5 7',stroke:'#fff3dc','stroke-width':3,'stroke-linecap':'round'}),
+    svg('path',{d:'M20 35c1 6-3 7-4 9M26 35c0 5 0 6 0 9M32 35c0 5 3 6 4 8',stroke:'#8a3f22','stroke-width':3,'stroke-linecap':'round',fill:'none'}),
+    svg('circle',{cx:31,cy:27,r:5.5,fill:'#fff'}),svg('circle',{cx:32.5,cy:27.5,r:2.6,fill:'#241a12'}));
+  return S;
+}
+
+// ---- the page of a book
+const clean=s=>s.replace(/!?\[([^\]]*)\]\([^)\s]*\)/g,'$1').replace(/<\/?[a-z][^>]*>/gi,'').replace(/[*_`\\]/g,'').replace(/[\u2018\u2019]/g,"'").replace(/[\u201c\u201d]/g,'"').replace(/\s+/g,' ').trim();
+const bare=s=>clean(s).replace(/[[\]]/g,'').toLowerCase();
+function blocks(text){
+  const out=[];let code=null,buf=[];const flush=()=>{if(buf.length)out.push({kind:'p',text:clean(buf.join(' '))});buf=[]};
+  for(const line of text.split('\n')){
+    if(/^\s*(```|~~~)/.test(line)){if(code){out.push({kind:'pre',text:code.join('\n')});code=null}else{flush();code=[]}continue}
+    if(code){code.push(line);continue}
+    if(/^#{1,6} /.test(line)){flush();out.push({kind:'h',text:clean(line.replace(/^#+ /,''))});continue}
+    if(!line.trim()){flush();continue}
+    if(/^\s*([-*+]|\d+\.) |^\s*\|/.test(line))flush();
+    buf.push(line.replace(/^\s*[-*+] /,'• '));
+  }
+  if(code)out.push({kind:'pre',text:code.join('\n')});flush();
+  return out.filter(b=>b.text&&!/^[|\s:-]+$/.test(b.text));
+}
+// Mark a passage wherever it runs, over several blocks if it has to. Returns the first mark.
+// Only letters and digits are compared, and what is inside a number: what else there is gets lost on
+// the way here in different ways.
+function letters(s){ // each with where it was and how long that is
+  const out=[];let at=0;const cs=[...s],digit=c=>/^\p{Nd}$/u.test(c||'');
+  cs.forEach((c,i)=>{
+    if(/[.,]/.test(c)&&digit(cs[i-1])&&digit(cs[i+1]))out.push([c,at,1]);
+    else for(const x of c.normalize('NFKD').toLowerCase())if(/[\p{L}\p{N}]/u.test(x))out.push([x,at,c.length]);
+    at+=c.length});
+  return out;
+}
+const unlinked=s=>s.replace(/!?\[([^\]]*)\]\([^)\s]*\)/g,'$1');
+function mark(nodes,quote,cls){
+  const spots=nodes.flatMap((n,i)=>letters(n.textContent).map(([x,j,len])=>[i,j,len,x])),all=spots.map(p=>p[3]);
+  const joined=(a,b)=>a&&b&&a[0]===b[0]&&a[1]+a[2]===b[1]; // nothing between them, so one word or number
+  // Something in <angle brackets> is a tag in a paragraph, and part of it in code.
+  let want,from=-1;
+  for(const q of [unlinked(quote),clean(quote)]){
+    want=letters(q).map(p=>p[0]);if(want.length<4)continue;
+    from=all.findIndex((x,i)=>x===want[0]&&want.every((w,k)=>all[i+k]===w)&&!joined(spots[i-1],spots[i])&&!joined(spots[i+want.length-1],spots[i+want.length]));
+    if(from>=0)break;
+  }
+  if(from<0)return null;
+  const a=spots[from],b=spots[from+want.length-1];let first=null;
+  for(let i=b[0];i>=a[0];i--){
+    if(nodes[i].querySelector('mark'))continue;
+    const t=nodes[i].textContent,x=i===a[0]?a[1]:0,y=i===b[0]?b[1]+b[2]:t.length,m=el('mark',cls,t.slice(x,y));
+    nodes[i].replaceChildren(t.slice(0,x),m,t.slice(y));first=m;
+  }
+  return first;
+}
+function nearest(nodes,quote){
+  const w=new Set(bare(quote).match(/[\p{L}\p{N}]{3,}/gu)||[]);let best=null,top=.45;
+  for(const n of nodes){const t=new Set(bare(n.textContent).match(/[\p{L}\p{N}]{3,}/gu)||[]);let s=0;for(const x of w)if(t.has(x))s++;s/=w.size||1;s-=Math.min(.2,t.size/900);if(s>top){top=s;best=n}}
+  return best;
+}
+async function pageText(sha){
+  if(!(sha in words)){
+    if(D0)words[sha]={text:D0.pages[sha]??null};
+    else{const r=await fetch('page?sha='+sha);words[sha]={text:r.ok?await r.text():null,altered:r.headers.get('X-Altered')==='yes'}}
+  }
+  return words[sha];
+}
+async function fill(box,c,quote,because,gone,here){
+  const p=c.sha?await pageText(c.sha):{text:null};
+  if(p.altered)box.before(el('p','gonenote','This copy has been altered since it was read: it no longer fits its hash.'));
+  if(p.text==null){
+    // Nothing but the lines somebody took from it, or what they said: for the fact in hand, or else all of them.
+    const from=vs=>vs.filter(v=>v.book===c.book&&v.sha===c.sha&&(!at||!v.at||v.at<=at)),mine=fact?from(fact.voices):[];
+    const all=mine.length?mine:from(data.shells.filter(s=>!shell||s.name===shell).flatMap(s=>s.keys.flatMap(k=>k.facts.flatMap(f=>f.voices.map(v=>({...v,key:k.name,value:v.value||f.value}))))));
+    const seen=new Map();for(const v of all){const k=[v.quote||[v.key,v.value,v.at].join('|'),v.never,v.ended].join('|'),x=seen.get(k);if(x){if(!x.names.includes(v.who))x.names.push(v.who)}else seen.set(k,{...v,names:[v.who]})}
+    const said=[...seen.values()],lines=said.some(v=>v.quote),url=bookOf(c.book).url;
+    box.replaceChildren(...(said.length?said:[{value:'',quote,names:[]}]).flatMap(v=>v.quote?
+        [el('p','big',el('mark','','“'+v.quote+'”')),v.note&&el('p','',v.note),v.names.length&&el('p','who',v.names.join(' and ')+(v.never?', taking it back':v.ended?', saying that this is over':v.at?`, ${day(v.at)}`:''))].filter(Boolean)
+        :v.key||mine.length?[el('p','big',`${v.key||fact.key}: ${v.never?'never ':v.ended?'no longer ':''}${v.value||fact.value}`),el('p','who',v.names.join(' and ')+(v.at?`, ${day(v.at)}`:''))]:[]),
+      el('p','kept',lines?(said.length>1?'Only these lines were kept':'Only this line was kept')+(url?'. The page itself is at the link above.':', not the page.'):c.sha?'No copy of this page was kept.':url?'This is where it was said to come from. No line was quoted.':'Nobody kept a page for this. It is what they said.'));
+    return;
+  }
+  const nodes=blocks(p.text).map(b=>el({h:'h3',pre:'pre',p:'p'}[b.kind],'',b.text));
+  box.replaceChildren(...nodes);
+  let m=quote&&mark(nodes,quote,'');
+  if(because)mark(nodes,because,'because');
+  if(quote&&!m){
+    gone.hidden=false;const n=here?null:nearest(nodes,quote);
+    if(n){const t=n.textContent;m=el('mark','near',t);n.replaceChildren(m)}
+    gone.textContent=here?'The line was quoted from this page, but it couldn’t be marked: “'+quote+'”':n?'That line isn’t in this edition any more. This is the closest to it.':'That line isn’t in this edition any more.';
+  }
+  if(m)box.scrollTop=m.getBoundingClientRect().top-box.getBoundingClientRect().top-box.clientHeight*.3;
+}
+
+// ---- moving things about
+const places=()=>{const m={};for(const e of document.querySelectorAll('[data-copy]'))m[e.dataset.copy+(e.closest('.stacks')?'@':'')]=e.getBoundingClientRect();return m};
+function glide(before){
+  if(still.matches)return;
+  for(const e of document.querySelectorAll('.pile [data-copy]')){
+    if(before[e.dataset.copy])continue;const from=before[e.dataset.copy+'@'];if(!from||!from.width)continue;
+    const to=e.getBoundingClientRect(),g=el('div','fly');g.style.cssText=`left:${from.left}px;top:${from.top}px;width:${from.width}px;height:${from.height}px;background:${e.dataset.cloth}`;
+    document.body.append(g);e.style.visibility='hidden';
+    g.animate([{},{transform:`translate(${(to.left-from.left)*.6}px,${Math.min(0,to.top-from.top)*.5-30}px) rotate(-7deg)`,offset:.45},{left:to.left+'px',top:to.top+'px',width:to.width+'px',height:to.height+'px'}],
+      {duration:620,easing:'cubic-bezier(.4,0,.2,1)',delay:60*[...e.parentNode.children].indexOf(e),fill:'backwards'}).finished.finally(()=>{g.remove();e.style.visibility=''});
+  }
+}
+function pick(name){const b=places();shell=shell===name?null:name;fact=null;open=[];asked=false;looking=null;
+  if(shell){const s=data.shells.find(x=>x.name===shell),fs=factsOf(s);choose(fs.find(f=>f.state==='disputed')||fs.find(f=>f.state==='now')||fs[0],false)}
+  show();glide(b);if(!D0)history.replaceState(null,'',shell?'#'+encodeURIComponent(shell):'#')}
+function choose(f,draw=true){
+  fact=f;asked=false;looking=null;
+  let cs=f?copies([f]):[];
+  if(f&&f.state==='disputed'){const s=data.shells.find(x=>x.name===shell);const rivals=factsOf(s).filter(o=>o.key===f.key&&o.given===f.given&&o.state==='disputed'&&!same(o,f));cs=[...cs.slice(0,1),...copies(rivals).slice(0,1)]}
+  open=cs.slice(0,f&&f.state==='disputed'?2:1);
+  if(draw)show();
+}
+function opened(c){const i=open.findIndex(o=>id(o)===id(c));if(i>=0)open.splice(i,1);else open=[...open,c].slice(-2);asked=false;looking=null;show()}
+
+// ---- the room
+function show(){
+  const s=data.shells.find(x=>x.name===shell)||null;if(!s)shell=null;
+  const fs=s?factsOf(s):[];if(fact)fact=fs.find(f=>same(f,fact))||null;
+  const onTable=new Map((s?copies(fs):[]).map(c=>[id(c),c]));for(const c of open)onTable.set(id(c),c);
+  const active=document.activeElement,had=active&&active.closest('[data-k]'),keep=had&&had.dataset.k;if(s)last=s.name;
+  const pile=document.querySelector('.pile');
+  const keepScroll=[$('shells').scrollLeft,$('books').scrollLeft,pile?pile.scrollLeft:0],reading=[...document.querySelectorAll('.book .text')].map(x=>[x,x.scrollTop]);
+  $('shells').replaceChildren(...data.shells.filter(x=>factsOf(x).length).map(x=>{
+    const n=factsOf(x).length,b=button('shell'+(x.name===shell?' out':'')+(looking&&looking.shells&&copies(factsOf(x)).some(c=>c.book===looking.book)?' uses':''),()=>pick(x.name),drawShell(x,Math.min(150,96+n*5)),el('span','plate',x.name));
+    b.dataset.k='shell|'+x.name;b.setAttribute('aria-pressed',x.name===shell);b.title=x.name===shell?'Put it back':'Take it to the table';return b}));
+  const spines=[];
+  for(const b of data.books){const eds=editions(b);if(b.editions[0].sha&&!eds.length)continue;
+    for(const e of eds.length?eds:b.editions){const c={book:b.id,sha:e.sha},out=onTable.has(id(c)),old=isOld(b,e.sha),found=looking&&!looking.shells&&id(looking)===id(c);
+      const x=button('spine'+(old?' old':'')+(out?' gone':'')+(found?' found':''),()=>{if(shell){const p=places();opened(c);glide(p)}else{open=[c];looking={...c,shells:true};const p=places();show();glide(p)}},
+        el('i'),el('i'),el('span','',b.title),found&&el('em','','newer'));
+      const h=hash(b.id);x.style.setProperty('--c',cloth[h%cloth.length]);x.style.setProperty('--w',(e.chars?Math.round(26+Math.min(26,Math.sqrt(e.chars)/9)):22)+'px');x.style.setProperty('--h',(e.sha?122+h%30:100+h%18)+'px');x.style.setProperty('--lean',(h%7===0?3.5:h%11===0?-3:0)+'deg');
+      x.dataset.copy=id(c);x.dataset.k='spine|'+id(c);x.dataset.cloth=cloth[h%cloth.length];
+      x.setAttribute('aria-label',b.title+(copyName(b,e.sha)?', '+copyName(b,e.sha):'')+(old?', old':'')+(out?', on the table':''));x.title=b.title+(copyName(b,e.sha)?' ('+copyName(b,e.sha)+')':'');spines.push(x)}}
+  $('books').replaceChildren(...spines);
+  [$('shells').scrollLeft,$('books').scrollLeft]=keepScroll;
+  table(s,fs,onTable);
+  $('main').classList.toggle('busy',!!data.doing);
+  $('chain').className='chain'+(data.broken||data.lost?' bad':'');
+  $('chain').textContent=D0?D0.about:data.broken?`The record is broken at event ${data.broken}`:data.lost?(data.lost>1?`${data.lost} lines of the record can’t be read`:'A line of the record can’t be read'):`${data.events} events, chain intact`;
+  // Whoever is using the keyboard, or reading, stays where they were.
+  const now=document.querySelector('.pile');if(now)now.scrollLeft=keepScroll[2];
+  for(const[x,y]of reading)if(x.isConnected)x.scrollTop=y;
+  if(active&&active!==document.body&&active.isConnected){if(active!==document.activeElement)active.focus({preventScroll:true})}
+  else if(keep){const find=k=>document.querySelector(`[data-k="${CSS.escape(k)}"]`),to=find(keep)||find(keep.replace(/^[a-z]+/,'cover'))||find('shell|'+last)||document.querySelector('.shell');if(to&&document.activeElement!==to)to.focus({preventScroll:true})}
+  thread();
+}
+function table(s,fs,onTable){
+  const T=$('table');
+  if(!s&&!open.length){T.style.display='block';T.replaceChildren(el('div','empty',el('p','',data.shells.length?'Take a shell out of the case.':'The case is empty.'),el('p','',data.shells.length?'Its books will come to the table.':'Ask something with nautilus-live, and it will be here.')));return}
+  T.style.display='';
+  const left=el('div','stand');
+  if(s){
+    const big=el('div','big');big.append(drawShell(s,250));left.append(big);
+    const list=el('div','card facts',el('h2','',s.name),s.question&&el('p','q',s.question));
+    for(const k of [...new Set(fs.map(f=>f.key))]){list.append(el('h3','',k));
+      for(const f of fs.filter(f=>f.key===k)){
+        const stale=f.state!=='past'&&f.state!=='never'&&copies([f]).length&&copies([f]).every(c=>isOld(bookOf(c.book),c.sha));
+        const extra=[f.given&&'when '+f.given,f.state==='past'&&(f.by?`until ${day(f.end)}, then ${f.by}`:`until ${day(f.end)}`),f.state==='never'&&(fs.some(o=>o.key===k&&o.value===f.value&&o.given&&!f.given)?'only in some cases':'never true'),f.state==='disputed'&&'they disagree'].filter(Boolean).join('; ');
+        const b=button('fact '+f.state+(same(f,fact)?' on':''),()=>{choose(f);if(innerWidth<=640){const x=document.querySelector('.book');x&&x.scrollIntoView({block:'start',behavior:still.matches?'auto':'smooth'})}},el('span','',el('b','',f.value),extra&&el('small','',extra),stale&&el('small','new','from an old edition'),f.doubted&&el('small','new','not found the last time it was read')));
+        b.dataset.k=['fact',f.key,f.value,f.given,f.start].join('|');b.setAttribute('aria-pressed',same(f,fact));list.append(b)}}
+    left.append(list);
+    const paged=copies(fs).some(c=>c.sha&&bookOf(c.book).url);
+    if(paged&&!data.fixed&&!D0&&!at){
+      const mine=data.about===s.name,busy=!!data.doing,anyOld=fs.some(f=>(f.state==='now'||f.state==='disputed')&&!f.doubted&&behind(f));
+      const go=(only,text,quiet)=>{const b=button('btn'+(quiet?' quiet':''),()=>refresh(s.name,only),text);b.dataset.k='go|'+only;b.setAttribute('aria-disabled',busy);return b};
+      left.append(el('div','tools',go('check',busy&&mine&&data.doing==='checking'?'Checking…':'Check for newer editions',anyOld),anyOld&&go('',busy&&mine&&data.doing==='reading'?'Reading…':'Read the newer ones')));
+      if(mine&&data.said)left.append(el('p','note',data.said));
+      const lost=[...new Set(copies(fs).filter(c=>c.sha&&bookOf(c.book).gone).map(c=>bookOf(c.book).title))];
+      if(lost.length&&!busy)left.append(el('p','note',`Couldn’t fetch ${lost.join(' or ')} the last time, so ${lost.length>1?'they':'it'} may have changed.`));
+      else if(mine&&!busy&&!data.said&&checked===s.name&&!anyOld)left.append(el('p','note','Every page is the same as when it was read.'));
+    }
+    left.append(button('btn quiet',()=>pick(s.name),'Put it all back'));
+  }else left.append(button('btn quiet',()=>{open=[];looking=null;show()},'Put it back'));
+  const right=el('div',''), used=fact?new Set(copies([fact]).map(id)):null;
+  const pile=el('div','pile');
+  for(const c of onTable.values()){const b=bookOf(c.book),old=isOld(b,c.sha),x=button('cover'+(old?' old':'')+(open.some(o=>id(o)===id(c))?' on':used&&!used.has(id(c))?' dim':''),()=>opened(c),el('b','',b.title),el('small','',old?'old edition':copyName(b,c.sha)||(c.sha?'':b.url?'a line from it':'said it')));
+    x.dataset.copy=id(c);x.dataset.k='cover|'+id(c);x.dataset.cloth=cloth[hash(b.id)%cloth.length];x.style.setProperty('--c',x.dataset.cloth);x.setAttribute('aria-pressed',open.some(o=>id(o)===id(c)));pile.append(x)}
+  const spread=el('div','open');
+  for(const c of open)spread.append(book(c,fs));
+  right.append(pile,spread);T.replaceChildren(left,right);
+}
+function book(c,fs){
+  const b=bookOf(c.book),old=isOld(b,c.sha),box=el('div','text','…'),gone=el('p','gonenote');gone.hidden=true;box.tabIndex=0;
+  // The passage for the fact in hand, or in another edition the same passage to compare.
+  const all=fact?[...fact.voices,...fs.filter(f=>f.key===fact.key).flatMap(f=>f.voices)]:fs.flatMap(f=>f.voices);
+  const v=all.find(v=>v.book===c.book&&v.sha===c.sha&&v.quote&&!v.never)||all.find(v=>v.book===c.book&&v.quote&&!v.never)||{};
+  const name=copyName(b,c.sha),when=readOn(b,c.sha),now=newest(b)||{};
+  const what=JSON.stringify([id(c),c.sha&&(!words[c.sha]||words[c.sha].text!=null)?'':[fact,data.events],v.quote,v.because,v.sha===c.sha,old,asked,name,when,now.sha,now.read,open.map(id),at]);
+  const was=[...document.querySelectorAll('.book')].find(x=>x.what===what);if(was)return was; // a page being read isn't put down
+  const h=el('header','',el('h2','',b.title));
+  if(b.url){const a=el('a','',b.url.replace(/^https:\/\//,''));if(/^https:\/\//.test(b.url)){a.href=b.url;a.target='_blank';a.rel='noopener noreferrer'}h.append(el('p','',a))}
+  if(when)h.append(el('p','',`${name?name+', ':''}read ${day(when)}`));
+  if(old)h.append(el('span','stamp','Old edition'));
+  const shut=button('shut',()=>opened(c),'×');shut.setAttribute('aria-label','Close this book');shut.dataset.k='shut|'+id(c);
+  const e=el('article','book'+(old?' old':''),el('div','leaf',h,gone,box),shut);e.what=what;e.dataset.copy=id(c);e.style.setProperty('--c',cloth[hash(b.id)%cloth.length]);
+  if(old){
+    const n=newest(b),nc={book:b.id,sha:n.sha},there=open.some(o=>id(o)===id(nc)),H=el('div','helper');
+    const lit=on=>{looking=on?nc:null;for(const x of document.querySelectorAll('.spine'))x.classList.toggle('found',!!on&&x.dataset.copy===id(nc));thread()};
+    const t=button('',()=>{asked=!asked;looking=asked?nc:null;show();if(asked){const f=document.querySelector('.bubble .btn');f&&f.focus({preventScroll:true})}},face());
+    t.setAttribute('aria-label','There is a newer edition of this');t.setAttribute('aria-expanded',asked);t.dataset.k='helper|'+id(c);t.onmouseenter=()=>{if(!asked)lit(true)};t.onmouseleave=()=>{if(!asked)lit(false)};
+    H.append(t);
+    if(asked)H.append(el('div','bubble',el('p','',`This is the page as it was on ${day(when)}. A newer one came in on ${day(n.read)}. `+(there?'You have it open beside this one.':'It’s over there on the shelf.')),
+      el('div','tools',!there&&button('btn',()=>{const p=places();asked=false;looking=null;open=[c,nc];show();glide(p);const x=document.querySelectorAll('.book')[1];x&&x.scrollIntoView({block:'nearest',behavior:still.matches?'auto':'smooth'})},'Bring it here'),
+        !there&&button('btn quiet',()=>{const x=[...document.querySelectorAll('.spine')].find(x=>x.dataset.copy===id(nc));x&&x.scrollIntoView({block:'center',inline:'center',behavior:still.matches?'auto':'smooth'});setTimeout(thread,450)},'Show me where'))));
+    e.append(H);
+  }
+  requestAnimationFrame(()=>fill(box,c,v.quote,v.sha===c.sha?v.because:'',gone,v.sha===c.sha));
+  return e;
+}
+// A dotted line from the helper to the newer edition.
+function thread(){
+  const T=$('thread');T.replaceChildren();if(!looking||looking.shells)return;
+  const from=document.querySelector('.book.old .helper>button'),to=[...document.querySelectorAll('.spine,.book')].find(x=>x.dataset.copy===id(looking));if(!from||!to)return;
+  const o=$('main').getBoundingClientRect(),a=from.getBoundingClientRect(),b=to.getBoundingClientRect(),w=$('books').getBoundingClientRect();
+  const x1=a.left+a.width/2-o.left,y1=a.top-o.top,x2=Math.max(w.left+8,Math.min(w.right-8,b.left+b.width/2))-o.left,y2=b.bottom-o.top+4;
+  T.append(svg('path',{d:`M${x1} ${y1}C${x1} ${y1-120} ${x2} ${y2+130} ${x2} ${y2}`}));
+}
+$('books').addEventListener('scroll',thread,{passive:true});addEventListener('resize',thread);
+addEventListener('keydown',e=>{if(e.key!=='Escape')return;if(asked){asked=false;looking=null;show()}else if(open.length){open.pop();show()}else if(shell)pick(shell)});
+
+// ---- which day
+function days(){
+  const all=[...new Set([...data.shells.flatMap(s=>s.keys.flatMap(k=>k.facts.flatMap(f=>[f.start,f.end]))),...data.books.flatMap(b=>(b.seen&&b.seen.length?b.seen:b.editions).map(e=>e.read&&local(e.read)))].filter(x=>x&&long(x)))].sort();
+  $('when').hidden=all.length<2;const r=$('day');r.max=all.length;if(at===null)r.value=all.length;
+  const name=()=>{$('dayname').textContent=at?day(at):'today';r.setAttribute('aria-valuetext',$('dayname').textContent)};name();
+  r.oninput=()=>{at=all[+r.value]||null;name();open=[];asked=false;looking=null;const s=data.shells.find(x=>x.name===shell);if(s){const fs=factsOf(s);if(!fs.length)shell=null;else choose(fs.find(f=>fact&&f.key===fact.key&&f.state!=='past')||fs[0],false)}show()};
+}
+let checked=null;
+async function refresh(name,only){
+  checked=only?name:null;data.doing=only?'checking':'reading';data.about=name;data.said='';show();
+  const r=await fetch(`refresh?shell=${encodeURIComponent(name)}&only=${only}`,{method:'POST',headers:{'X-Nautilus-Key':document.body.dataset.key}}).catch(()=>null);
+  if(!r||!r.ok){data.doing='';data.said=r?(await r.text()).trim():'The app has been closed.';show()}
+}
+let got='';
+async function look(){
+  try{
+    const r=D0?null:await fetch('data?seen='+encodeURIComponent(got));
+    if(D0||r.status===200){
+      const first=!data;data=D0?D0.data:await r.json();got=data.seen;days();
+      if(first){let want='';try{want=decodeURIComponent(location.hash.slice(1))}catch{}if(data.shells.some(s=>s.name===want))pick(want);else show()}
+      else if(fact&&shell&&fact.state!=='past'){ // stay with what is true, if that has just moved on
+        const s=data.shells.find(x=>x.name===shell),fs=s?factsOf(s):[],was=fs.find(f=>same(f,fact));
+        if(was&&was.state==='past'){const f=fs.find(f=>f.key===fact.key&&f.state!=='past'&&f.state!=='never');if(f)choose(f,false)}show()}
+      else{const typing=document.activeElement&&document.activeElement.closest('.bubble');if(!typing)show()}
+    }else if(r.status!==204)throw 0;
+  }catch{$('chain').className='chain bad';$('chain').textContent='The app has been closed. This is how things were.'}
+  if(!D0)setTimeout(look,1500);
+}
+look();
+}
+</script>
+</body>
+</html>

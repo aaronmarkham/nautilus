@@ -14,9 +14,15 @@ import runpy
 import time
 from pathlib import Path
 
-from nautilus_memory import Attribute, Nautilus, Schema
+from nautilus_memory import Attribute, Claim, Nautilus, Schema
 
 EXAMPLES = Path(__file__).resolve().parents[1]
+
+
+def cite(shell: Nautilus, claim: Claim, title: str, url: str, quote: str, note: str) -> None:
+    """Put in the log where a claim can be read, so that a viewer can show it. This has to come before the claim."""
+    shell.log.add("facts_quoted", entity=claim.entity, url=url, title=title,
+                  quotes=[{"claim": claim.id, "quote": quote, **({"note": note} if note else {})}])
 
 
 def main() -> None:
@@ -30,13 +36,15 @@ def main() -> None:
     journeys = runpy.run_path(str(EXAMPLES / "journeys" / "build.py"))
     shell = Nautilus(a.store, Schema({
         **everest["schema"](True).attributes, journeys["LASTS"]: Attribute("one", fresh_for="evergreen")}))
-    mountain = [("Everest", step[-1]) for step in everest["STEPS"]]
-    link = [("S3 link", step[-1]) for step in journeys["LINK"]]
-    for entity, claims in mountain + link:
+    mountain = [("Everest", everest["read"], step[-1]) for step in everest["STEPS"]]
+    link = [("S3 link", journeys["read"], step[-1]) for step in journeys["LINK"]]
+    for entity, read, claims in mountain + link:
         if entity == "S3 link" and not shell.claims(entity):
             shell.recall("Everest", by="reporter")      # the first story is over
             time.sleep(a.wait)
         for claim in claims:
+            claim = claim.stamped()
+            cite(shell, claim, *read(claim))
             shell.observe(claim)
             time.sleep(a.wait / max(2, len(claims)))
         time.sleep(a.wait / 2)

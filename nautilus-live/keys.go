@@ -120,6 +120,18 @@ func (v *View) press(k string, work *Worker, tail *Tail) bool {
 		if !browse(url) {
 			v.Note = "No page to open here."
 		}
+	case "b":
+		if v.Library == "" {
+			shelves := &Library{Path: v.Path, Told: tail.Told}
+			url, err := shelves.serve()
+			if err != nil {
+				v.Note = clean(err.Error())
+				return false
+			}
+			v.Library, v.shelves = url, shelves
+		}
+		v.Note = "The library is at " + v.Library
+		browse(v.Library)
 	case "+", "=":
 		v.Pace = max(.05, v.Pace/1.5)
 	case "-":
@@ -127,6 +139,7 @@ func (v *View) press(k string, work *Worker, tail *Tail) bool {
 	case "r":
 		tail.off, tail.rest = 0, nil
 		again := newView(v.Path)
+		again.Library, again.shelves = v.Library, v.shelves
 		again.Pace, again.Steady, again.Running, again.over = v.Pace, v.Steady, v.Running, !v.Running
 		if v.Steady {
 			again.Note = v.Note
@@ -138,7 +151,7 @@ func (v *View) press(k string, work *Worker, tail *Tail) bool {
 
 // browse opens a page. The address came out of the log, so nothing but https gets through.
 func browse(url string) bool {
-	if !strings.HasPrefix(url, "https://") || strings.ContainsAny(url, " \"'`<>|^\\") {
+	if !strings.HasPrefix(url, "https://") && !strings.HasPrefix(url, "http://127.0.0.1:") || strings.ContainsAny(url, " \"'`<>|^\\") {
 		return false
 	}
 	var c *exec.Cmd
