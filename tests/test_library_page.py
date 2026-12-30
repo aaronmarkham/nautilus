@@ -162,9 +162,53 @@ def test_the_keyboard_and_the_reader_stay_where_they_were(tmp_path, visit):
     shell.observe(Claim("Something else", "k", "v", "2026-01-01", "ann"))
     page.get_by_text("Something else").wait_for()
     assert page.evaluate("document.querySelector('.text').scrollTop") == 4000 and page.evaluate(focused).startswith("fact|")
+    page.focus(".text")
+    shell.observe(Claim("A third thing", "k", "v", "2026-01-01", "ann"))
+    page.get_by_text("A third thing").wait_for()
+    assert page.evaluate("document.activeElement.className") == "text"
     page.focus(".shut")
     page.keyboard.press("Enter")
     assert page.evaluate(focused).startswith("cover|") and not page.wrong
+    page.get_by_text("Put it all back").focus()
+    page.keyboard.press("Enter")
+    assert page.evaluate(focused).startswith("shell|")
+
+
+def test_the_focus_stays_on_a_button_that_is_at_work(tmp_path, visit):
+    asked(tmp_path)
+    page = visit({"rules": RULES, "scheduler": SCHEDULER}, facts=NEW)
+    page.click(".shell")
+    page.get_by_text("Check for newer editions").focus()
+    page.keyboard.press("Enter")
+    assert page.evaluate("document.activeElement.textContent") == "Checking…"
+    page.locator(".note", has_text="Every page is the same").wait_for(timeout=20000)
+    assert page.evaluate("document.activeElement.textContent") == "Check for newer editions"
+
+
+def test_another_number_is_not_the_same_line(tmp_path, visit):
+    shell, docs = Nautilus(tmp_path / "s"), Docs({"rules": "# Limits\n\nThe limit is 1.5 MB for each message."})
+    ask(shell, Q, Reader({"rules": [fact("limit", "1.5 MB", "The limit is 1.5 MB")]}), docs, today="2026-12-28")
+    docs.pages["rules"] = docs.pages["rules"].replace("1.5", "15")
+    refresh(shell, "Local schedule", None, docs)
+    page = visit()
+    page.click(".shell")
+    page.locator(".helper > button").click()
+    page.get_by_text("Bring it here").click()
+    page.locator(".gonenote", has_text="isn’t in this edition any more").wait_for()
+    assert page.locator(".text mark").first.inner_text() == "The limit is 1.5 MB"
+
+
+def test_a_book_without_its_page_shows_each_new_line(tmp_path, visit):
+    shell = Nautilus(tmp_path / "s")
+    ask(shell, Q, Reader(FACTS), Docs({"rules": RULES}))
+    shutil.rmtree(tmp_path / "s" / "pages")
+    page = visit()
+    page.locator(".spine").first.click(force=True)
+    page.get_by_text("Only these lines were kept").wait_for()
+    c = Claim("Local schedule", "retries", "3", "2026-12-29", "rules", source="https://docs.example/rules").stamped()
+    shell.log.add("facts_quoted", entity=c.entity, url=c.source, title="rules", quotes=[{"claim": c.id, "quote": "It is tried 3 times"}])
+    shell.observe(c)
+    page.get_by_text("It is tried 3 times").wait_for()
 
 
 @pytest.mark.parametrize("pages, note", [

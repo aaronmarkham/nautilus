@@ -453,3 +453,82 @@ def test_asking_again_does_not_copy_a_rules_file_into_the_schema(tmp_path):
     shell = Nautilus(tmp_path)
     assert shell.schema.attribute("region").holds == "many"
     assert {f.value for f in shell.surface("Local schedule").facts if f.key == "region"} == {"a", "b"}
+
+
+def targets(shell):
+    return {(v, g, d) for k, v, g, d in now(shell) if k == "targets"}
+
+
+class Stops(Reader):
+    """A model that gives up at a step."""
+
+    def __init__(self, step, *a):
+        super().__init__(*a)
+        self.step = step
+
+    def __call__(self, prompt):
+        if prompt.startswith(self.step):
+            raise AskFailed("usage limit reached")
+        return super().__call__(prompt)
+
+
+def test_a_page_that_goes_back_after_a_refresh_that_failed_is_read_again(tmp_path):
+    shell, docs = Nautilus(tmp_path), Docs({"rules": RULES})
+    ask(shell, Q, Reader(FACTS), docs, today="2026-12-28")
+    docs.pages["rules"] = RULES.replace("5 targets", "10 targets")
+    with pytest.raises(AskFailed, match="usage limit"):
+        refresh(shell, "Local schedule", Stops("Answer", {"rules": [FACTS["rules"][0], fact("targets", "10", "A rule can have 10 targets")]}),
+                docs, today="2027-01-01")
+    assert targets(shell) == {("10", "", False)}
+    docs.pages["rules"] = RULES
+    refresh(shell, "Local schedule", Reader(FACTS), docs, today="2027-01-02")
+    assert targets(shell) == {("5", "", False)}
+
+
+BOTH = {"rules": RULES, "scheduler": SCHEDULER + "Scheduler can have 5 targets."}
+SAY = {**FACTS, "scheduler": [FACTS["scheduler"][0], fact("targets", "5", "Scheduler can have 5 targets")]}
+
+
+def test_a_line_one_page_drops_and_another_keeps_stays_on_record(tmp_path):
+    shell, docs = Nautilus(tmp_path), Docs(dict(BOTH))
+    ask(shell, Q, Reader(SAY, SETTLED), docs, today="2026-12-28")
+    docs.pages["rules"] = RULES.replace("A rule can have 5 targets.", "Rules are grand.")
+    refresh(shell, "Local schedule", Reader({"rules": [FACTS["rules"][0]]}), docs, today="2027-01-01")
+    assert {v for v, *_ in targets(shell)} == {"5"}
+    before = len(shell.claims("Local schedule"))
+    assert refresh(shell, "Local schedule", Stops("", {}), docs, today="2027-01-05") == []      # and that is the end of it
+    assert len(shell.claims("Local schedule")) == before
+
+
+@pytest.mark.parametrize("missed", ["fetch", "stopped"])
+def test_a_page_that_missed_its_chance_to_object_gets_another(tmp_path, missed):
+    shell, docs = Nautilus(tmp_path), Docs(dict(BOTH))
+    ask(shell, Q, Reader(SAY, SETTLED), docs, today="2026-12-28")
+    docs.pages["rules"] = RULES.replace("5 targets", "10 targets")
+    new = {"rules": [FACTS["rules"][0], fact("targets", "10", "A rule can have 10 targets")]}
+    if missed == "fetch":
+        docs.pages["scheduler"] = None
+        refresh(shell, "Local schedule", Reader(new), docs, today="2027-01-01")
+        docs.pages["scheduler"] = BOTH["scheduler"]
+    else:
+        with pytest.raises(KeyboardInterrupt), pytest.MonkeyPatch.context() as m:
+            m.setattr("nautilus_memory.ask._reread", lambda *a: (_ for _ in ()).throw(KeyboardInterrupt))
+            refresh(shell, "Local schedule", Reader(new), docs, today="2027-01-01")
+    assert targets(shell) == {("10", "", False)}
+    settle = [{"id": "5", "given": {"using": "Scheduler"}, "because": "Scheduler can have"},
+              {"id": "10", "given": {"using": "rules"}, "because": "A rule can have"}]
+    refresh(shell, "Local schedule", Reader(new, settle), docs, today="2027-01-02")
+    assert {v for v, *_ in targets(shell)} == {"5", "10"}
+    before = len(shell.claims("Local schedule"))
+    refresh(shell, "Local schedule", Stops("", {}), docs, today="2027-02-02")
+    assert len(shell.claims("Local schedule")) == before
+
+
+def test_a_page_that_changes_on_the_day_it_was_read_is_not_at_odds_with_itself(tmp_path):
+    shell, docs = Nautilus(tmp_path), Docs({"rules": RULES})
+    new = {"rules": [FACTS["rules"][0], fact("targets", "10", "A rule can have 10 targets")]}
+    ask(shell, Q, Reader(FACTS), docs, today="2026-12-28")
+    for body, facts, value in ((RULES.replace("5 targets", "10 targets"), new, "10"), (RULES, FACTS, "5"), (RULES.replace("5 targets", "10 targets"), new, "10")):
+        docs.pages["rules"] = body
+        refresh(shell, "Local schedule", Reader(facts), docs, today="2026-12-28")
+        assert targets(shell) == {(value, "", False)}

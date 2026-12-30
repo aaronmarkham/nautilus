@@ -25,6 +25,7 @@ type Event struct {
 	Entity  string   `json:"entity"`
 	Said    []Said   `json:"said"`
 	Changes []Change `json:"changes"`
+	Means   []Said   `json:"meanings"` // values that count as something else since the rules changed
 	By      string   `json:"resolved_by"`
 	Helped  *bool    `json:"helped"`
 	New     int      `json:"new"`
@@ -92,6 +93,7 @@ type Change struct {
 	At         string            `json:"at"`
 	Why        string            `json:"why"`
 	ReplacedBy string            `json:"replaced_by"`
+	Was        string            `json:"was"` // how it was worded before
 	Who        []string          `json:"who"`
 	Took       *[]string         `json:"took"`
 }

@@ -17,6 +17,7 @@ type Fact struct {
 	Disputed          bool
 	Why, By           string
 	Who               []string
+	fresh             bool // the event at hand has just put it there
 }
 
 func (f Fact) name() string {
@@ -306,12 +307,21 @@ func (w *World) apply(e Event, now float64) {
 		p.Claims = append(p.Claims, h)
 		p.key(h.Key)
 	}
+	for _, m := range e.Means {
+		for i := range p.Claims {
+			if h := &p.Claims[i]; h.Key == clean(m.Key) && h.Value == clean(m.Value) {
+				h.Canonical = clean(m.Canonical)
+			}
+		}
+	}
 	for _, c := range e.Changes {
 		p.key(clean(c.Key))
 	}
-	fresh := map[int]bool{} // touched by this event, so a strike in it isn't about them
+	for i := range p.Facts {
+		p.Facts[i].fresh = false
+	}
 	for _, c := range e.Changes {
-		w.change(p, c, fresh)
+		w.change(p, c)
 	}
 }
 
@@ -431,7 +441,7 @@ func (w *World) forget(p *Place) {
 	}
 }
 
-func (w *World) change(p *Place, c Change, fresh map[int]bool) {
+func (w *World) change(p *Place, c Change) {
 	f := Fact{Key: clean(c.Key), Value: clean(c.Value), Canonical: clean(c.Canonical), Given: given(c.Given), Short: givenShort(c.Given)}
 	same := func(x Fact) bool { return x.Key == f.Key && x.Value == f.Value && x.Given == f.Given }
 	// Which spell of the fact this is about. Logs from before "since" was added don't say, so take the latest.
@@ -441,21 +451,31 @@ func (w *World) change(p *Place, c Change, fresh map[int]bool) {
 			if !same(x) || start != nil && x.Start != *start {
 				continue
 			}
-			if best < 0 || start == nil && (x.End == "") == wantOpen {
+			// With a start there can still be two for a moment: as it was, and drawn again. This is about the new one.
+			if best < 0 || start != nil && (x.fresh || !p.Facts[best].fresh) || start == nil && (x.End == "") == wantOpen {
 				best = i
 			}
 		}
 		return best
 	}
 	switch c.What {
+	case "respelled":
+		now := f
+		f.Value = clean(c.Was)
+		for i := range p.Facts {
+			if x := &p.Facts[i]; same(*x) && !x.fresh && c.Since != nil && x.Start == *c.Since {
+				x.Value, x.Canonical, x.fresh = now.Value, now.Canonical, true
+				break
+			}
+		}
 	case "opened":
 		f.Start = c.At
+		f.fresh = true
 		p.Facts = append(p.Facts, f)
-		fresh[len(p.Facts)-1] = true
 	case "reopened":
 		if i := find(c.Since, false); i >= 0 {
 			p.Facts[i].End, p.Facts[i].Why, p.Facts[i].By = "", "", ""
-			fresh[i] = true
+			p.Facts[i].fresh = true
 		}
 	case "disputed", "settled":
 		if i := find(c.Since, true); i >= 0 {
@@ -470,18 +490,20 @@ func (w *World) change(p *Place, c Change, fresh map[int]bool) {
 			x.End, x.Why, x.By, x.Who, x.Disputed = c.At, clean(c.Why), clean(c.ReplacedBy), c.Who, false
 		}
 	case "struck", "redrawn":
-		went := func(i int, x Fact) bool {
+		went := func(x Fact) bool {
 			switch {
+			case x.fresh: // this same event has put it there
+				return false
 			case c.What == "redrawn":
-				return x.Start == c.At && !fresh[i] // it can have been drawn again just as it was
+				return x.Start == c.At
 			case c.Took != nil:
 				return slices.Contains(*c.Took, x.Start)
 			}
-			return !fresh[i] // a log from before "took" was added
+			return true // a log from before "took" was added
 		}
 		var keep []Fact
-		for i, x := range p.Facts {
-			if !same(x) || !went(i, x) {
+		for _, x := range p.Facts {
+			if !same(x) || !went(x) {
 				keep = append(keep, x)
 			}
 		}

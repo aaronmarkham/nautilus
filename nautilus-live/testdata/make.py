@@ -11,6 +11,7 @@ import random
 import runpy
 import sys
 import tempfile
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -49,6 +50,14 @@ def make(folder: Path, histories: int = 24, seed: int = 7) -> dict[str, Any]:
                 shell.observe(Claim(f"place {n}", key, rng.choice("abc"), str(rng.randint(1900, 1912)), rng.choice(["ann", "bob", "cat"]),
                                     given={"season": "winter"} if rng.random() < .15 else {},
                                     never=how < .12, ended=.12 <= how < .25, observed_at=NOW))
+        # The same values in other words, while what counts as the same changes.
+        for normalize in ("wording", "number", "text", "number"):
+            for n in range(histories // 4):
+                for _ in range(3):
+                    shell.observe(Claim(f"wording {n}", rng.choice(["size", "sizes"]), rng.choice(["8,848", "8848", "the zone", "zone", "x"]),
+                                        str(rng.randint(1900, 1906)), rng.choice(["ann", "bob", "cat"]), observed_at=NOW))
+            shell.migrate(lambda now, to=normalize: replace(now, attributes={
+                **now.attributes, "size": Attribute("one", quorum=1, normalize=to), "sizes": Attribute("many", quorum=1, normalize=to)}))
         # Another store's claims, some of them held back.
         other, shared = Nautilus(Path(tmp) / "other"), Folder(Path(tmp) / "shared")
         other.observe([Claim("place 2", "has", "mill", "1900", "dan", observed_at=NOW)])
@@ -56,7 +65,8 @@ def make(folder: Path, histories: int = 24, seed: int = 7) -> dict[str, Any]:
         shell.recall("place 1", by="reader")
         folder.mkdir(parents=True, exist_ok=True)
         (folder / "nautilus-log.jsonl").write_bytes((Path(tmp) / "nautilus-log.jsonl").read_bytes())
-        return {place: expected(shell, place) for place in ["Everest", 'Zürich "Süd" \\ 山'] + [f"place {n}" for n in range(histories)]}
+        return {place: expected(shell, place) for place in ["Everest", 'Zürich "Süd" \\ 山'] + [f"place {n}" for n in range(histories)]
+                + [f"wording {n}" for n in range(histories // 4)]}
 
 
 def demo(path: Path) -> None:

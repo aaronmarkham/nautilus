@@ -109,7 +109,7 @@ linear-gradient(#9a6238,#6a3f22);border-top:9px solid #c4873c;box-shadow:inset 0
 .tools{display:flex;flex-wrap:wrap;gap:8px;width:100%}
 .btn{background:linear-gradient(#f4d48d,#c4903f);color:#2a1a08;border-radius:18px;padding:9px 18px;font-size:15px;box-shadow:0 0 0 2px #6e4318,0 4px 6px #0007,inset 0 1px 0 #fff8}
 .btn:hover{filter:brightness(1.08)}
-.btn[disabled]{opacity:.55;cursor:default}
+.btn[aria-disabled=true]{opacity:.55;cursor:default}
 .btn.quiet{background:none;box-shadow:inset 0 0 0 1px var(--brass);color:var(--ink)}
 .note{font-size:15px;color:var(--ink)}
 .pile{display:flex;gap:12px;overflow-x:auto;padding:14px 6px 16px;scrollbar-width:thin;scrollbar-color:var(--brass) transparent}
@@ -192,13 +192,13 @@ main{position:relative;display:flex;flex-direction:column;flex:1}
 const $=id=>document.getElementById(id), still=matchMedia('(prefers-reduced-motion:reduce)');
 // Everything from the store is other people's text, so it only ever becomes text.
 const el=(tag,cls,...kids)=>{const e=document.createElement(tag);if(cls)e.className=cls;for(const k of kids)if(k!=null&&k!==false)e.append(k);return e};
-const button=(cls,does,...kids)=>{const b=el('button',cls,...kids);b.type='button';b.onclick=does;return b};
+const button=(cls,does,...kids)=>{const b=el('button',cls,...kids);b.type='button';b.onclick=()=>{if(b.getAttribute('aria-disabled')!=='true')does()};const said=kids.find(k=>typeof k==='string');if(said)b.dataset.k='button|'+said;return b};
 const hash=s=>{let h=2166136261;for(const c of s)h=Math.imul(h^c.codePointAt(0),16777619);return h>>>0};
 const cloth=['#b5503a','#33698c','#4f7f49','#7a5a94','#b97a2a','#2f7f7a','#a84c66','#4d5fa3','#8a8a35','#7a4f33'];
 // The stories in the demo count their steps from 1 where others have a year.
 const day=iso=>{if(/^00\d\d$/.test(iso))return'step '+ +iso;const d=new Date(iso.length<=10?iso+'T12:00:00':iso);return isNaN(d)||iso.length<8?iso:d.toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'})};
 const D0=window.NAUTILUS; // a copy that needs no server, if there is one
-let data=null, at=null, shell=null, fact=null, open=[], asked=false, looking=null, words={};
+let last='', data=null, at=null, shell=null, fact=null, open=[], asked=false, looking=null, words={};
 
 // ---- what is what
 // Pages are stamped in UTC, and claims with the day it was here.
@@ -277,14 +277,27 @@ function blocks(text){
   return out.filter(b=>b.text&&!/^[|\s:-]+$/.test(b.text));
 }
 // Mark a passage wherever it runs, over several blocks if it has to. Returns the first mark.
-// Only letters and digits are compared: what else there is gets lost on the way here in different ways.
-const letters=s=>[...s].flatMap(c=>[...c.normalize('NFKD').toLowerCase()].filter(x=>/[\p{L}\p{N}]/u.test(x)));
+// Only letters and digits are compared, and what is inside a number: what else there is gets lost on
+// the way here in different ways.
+function letters(s){ // each with where it was and how long that is
+  const out=[];let at=0;const cs=[...s],digit=c=>/^\p{Nd}$/u.test(c||'');
+  cs.forEach((c,i)=>{
+    if(/[.,]/.test(c)&&digit(cs[i-1])&&digit(cs[i+1]))out.push([c,at,1]);
+    else for(const x of c.normalize('NFKD').toLowerCase())if(/[\p{L}\p{N}]/u.test(x))out.push([x,at,c.length]);
+    at+=c.length});
+  return out;
+}
 const unlinked=s=>s.replace(/!?\[([^\]]*)\]\([^)\s]*\)/g,'$1');
 function mark(nodes,quote,cls){
-  let all='';const spots=[];
-  nodes.forEach((n,i)=>{let j=0;for(const c of n.textContent){for(const x of letters(c)){all+=x;for(let k=0;k<x.length;k++)spots.push([i,j,c.length])}j+=c.length}});
+  const spots=nodes.flatMap((n,i)=>letters(n.textContent).map(([x,j,len])=>[i,j,len,x])),all=spots.map(p=>p[3]);
+  const joined=(a,b)=>a&&b&&a[0]===b[0]&&a[1]+a[2]===b[1]; // nothing between them, so one word or number
   // Something in <angle brackets> is a tag in a paragraph, and part of it in code.
-  let want,from=-1;for(const q of [unlinked(quote),clean(quote)]){want=letters(q).join('');if(want.length>3&&(from=all.indexOf(want))>=0)break}
+  let want,from=-1;
+  for(const q of [unlinked(quote),clean(quote)]){
+    want=letters(q).map(p=>p[0]);if(want.length<4)continue;
+    from=all.findIndex((x,i)=>x===want[0]&&want.every((w,k)=>all[i+k]===w)&&!joined(spots[i-1],spots[i])&&!joined(spots[i+want.length-1],spots[i+want.length]));
+    if(from>=0)break;
+  }
   if(from<0)return null;
   const a=spots[from],b=spots[from+want.length-1];let first=null;
   for(let i=b[0];i>=a[0];i--){
@@ -362,7 +375,8 @@ function show(){
   const s=data.shells.find(x=>x.name===shell)||null;if(!s)shell=null;
   const fs=s?factsOf(s):[];if(fact)fact=fs.find(f=>same(f,fact))||null;
   const onTable=new Map((s?copies(fs):[]).map(c=>[id(c),c]));for(const c of open)onTable.set(id(c),c);
-  const had=document.activeElement&&document.activeElement.closest('[data-k]'),keep=had&&had.dataset.k,pile=document.querySelector('.pile');
+  const active=document.activeElement,had=active&&active.closest('[data-k]'),keep=had&&had.dataset.k;if(s)last=s.name;
+  const pile=document.querySelector('.pile');
   const keepScroll=[$('shells').scrollLeft,$('books').scrollLeft,pile?pile.scrollLeft:0],reading=[...document.querySelectorAll('.book .text')].map(x=>[x,x.scrollTop]);
   $('shells').replaceChildren(...data.shells.filter(x=>factsOf(x).length).map(x=>{
     const n=factsOf(x).length,b=button('shell'+(x.name===shell?' out':'')+(looking&&looking.shells&&copies(factsOf(x)).some(c=>c.book===looking.book)?' uses':''),()=>pick(x.name),drawShell(x,Math.min(150,96+n*5)),el('span','plate',x.name));
@@ -384,7 +398,8 @@ function show(){
   // Whoever is using the keyboard, or reading, stays where they were.
   const now=document.querySelector('.pile');if(now)now.scrollLeft=keepScroll[2];
   for(const[x,y]of reading)if(x.isConnected)x.scrollTop=y;
-  if(keep){const find=k=>document.querySelector(`[data-k="${CSS.escape(k)}"]`),to=find(keep)||find(keep.replace(/^[a-z]+/,'cover'))||find('shell|'+(shell||''));if(to&&document.activeElement!==to)to.focus({preventScroll:true})}
+  if(active&&active!==document.body&&active.isConnected){if(active!==document.activeElement)active.focus({preventScroll:true})}
+  else if(keep){const find=k=>document.querySelector(`[data-k="${CSS.escape(k)}"]`),to=find(keep)||find(keep.replace(/^[a-z]+/,'cover'))||find('shell|'+last)||document.querySelector('.shell');if(to&&document.activeElement!==to)to.focus({preventScroll:true})}
   thread();
 }
 function table(s,fs,onTable){
@@ -405,7 +420,7 @@ function table(s,fs,onTable){
     const paged=copies(fs).some(c=>c.sha&&bookOf(c.book).url);
     if(paged&&!data.fixed&&!D0&&!at){
       const mine=data.about===s.name,busy=!!data.doing,anyOld=fs.some(f=>(f.state==='now'||f.state==='disputed')&&!f.doubted&&behind(f));
-      const go=(only,text,quiet)=>{const b=button('btn'+(quiet?' quiet':''),()=>refresh(s.name,only),text);b.dataset.k='go|'+only;b.disabled=busy;return b};
+      const go=(only,text,quiet)=>{const b=button('btn'+(quiet?' quiet':''),()=>refresh(s.name,only),text);b.dataset.k='go|'+only;b.setAttribute('aria-disabled',busy);return b};
       left.append(el('div','tools',go('check',busy&&mine&&data.doing==='checking'?'Checking…':'Check for newer editions',anyOld),anyOld&&go('',busy&&mine&&data.doing==='reading'?'Reading…':'Read the newer ones')));
       if(mine&&data.said)left.append(el('p','note',data.said));
       const lost=[...new Set(copies(fs).filter(c=>c.sha&&bookOf(c.book).gone).map(c=>bookOf(c.book).title))];
@@ -428,7 +443,7 @@ function book(c,fs){
   const all=fact?[...fact.voices,...fs.filter(f=>f.key===fact.key).flatMap(f=>f.voices)]:fs.flatMap(f=>f.voices);
   const v=all.find(v=>v.book===c.book&&v.sha===c.sha&&v.quote&&!v.never)||all.find(v=>v.book===c.book&&v.quote&&!v.never)||{};
   const name=copyName(b,c.sha),when=readOn(b,c.sha),now=newest(b)||{};
-  const what=JSON.stringify([id(c),c.sha?'':[fact,data.events],v.quote,v.because,v.sha===c.sha,old,asked,name,when,now.sha,now.read,open.map(id),at]);
+  const what=JSON.stringify([id(c),c.sha&&(!words[c.sha]||words[c.sha].text!=null)?'':[fact,data.events],v.quote,v.because,v.sha===c.sha,old,asked,name,when,now.sha,now.read,open.map(id),at]);
   const was=[...document.querySelectorAll('.book')].find(x=>x.what===what);if(was)return was; // a page being read isn't put down
   const h=el('header','',el('h2','',b.title));
   if(b.url){const a=el('a','',b.url.replace(/^https:\/\//,''));if(/^https:\/\//.test(b.url)){a.href=b.url;a.target='_blank';a.rel='noopener noreferrer'}h.append(el('p','',a))}

@@ -155,6 +155,8 @@ def changes(before: Timeline | None, after: Timeline) -> list[dict[str, Any]]:
     out = []
     for f in after.facts:
         old = was.pop((f.fact_id, f.start), None)
+        if old is not None and old.value != f.value:    # the same thing, which goes by another of its wordings now
+            out.append(named("respelled", f, since=f.start, was=old.value))
         if old is None:
             out.append(named("opened", f, at=f.start))
         elif old.end is not None and f.end is None:
