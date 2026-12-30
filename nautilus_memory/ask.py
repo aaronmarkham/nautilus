@@ -31,7 +31,7 @@ from urllib.parse import urldefrag
 import requests
 
 from nautilus_memory.claims import Claim, instant
-from nautilus_memory.reconcile import Fact, linked, reconcile
+from nautilus_memory.reconcile import Fact, Kind, linked, reconcile
 from nautilus_memory.schema import Attribute, text
 from nautilus_memory.shell import Nautilus
 from nautilus_memory.wording import doubts
@@ -668,7 +668,9 @@ def _weigh(run: _Run, before: list[Claim], studied: dict[str, Page]) -> None:
         _still(run, studied.values())
     _settle(run)
     _still(run, studied.values())   # what one takes back can leave another's word sunk
-    _outlived(run, studied)
+    left = None
+    while left != (left := {f.fact_id for f in _facts(run)}):   # under one old value there can be another
+        _outlived(run, studied)
     _dropped(run)
 
 
@@ -739,22 +741,31 @@ def _overruled(run: _Run, claims: list[Claim], pages: Iterable[Page]) -> list[tu
             if not (c.never or c.ended) or spot not in last or schema.canonical(c.key, last[spot].value) == value:
                 last[spot] = c
     ends: dict[tuple, Fact] = {}
-    for f in reconcile(claims, run.shell.schema).facts:
+    timeline = reconcile(claims, run.shell.schema)
+    for f in timeline.facts:
         spot = text(f.key), f.canonical, f.given
         if spot not in ends or f.end is None or (was := ends[spot].end) is not None and instant(was) < instant(f.end):
             ends[spot] = f
     out = []
     for (url, *_), c in last.items():
-        f = ends.get((text(c.key), schema.canonical(c.key, c.value), c.given))
+        spot = text(c.key), schema.canonical(c.key, c.value), c.given
+        f = ends.get(spot)
+        if c.never or c.ended or c.id not in quotes or not on_page(plain(quotes[c.id]), bodies[url]):
+            continue
+        # What another page took back can come to cover this too, as the record around it changes.
+        if (timeline.verdicts.get(c.id) is Kind.STRUCK and (f is None or f.end)
+                and not any(o.never and (text(o.observer) == text(c.observer) or text(o.observer) not in titles) and instant(o.observed_at) >= instant(c.observed_at)
+                            and (text(o.key), schema.canonical(o.key, o.value), o.given) == spot for o in claims)):
+            out.append((now[url], c, quotes[c.id]))
+            continue
         # Only pages read today can be answered. What a person has found out since is news, and a page
         # that couldn't be fetched might have changed as well.
-        if (f and f.end and instant(c.at) < instant(f.end) <= instant(run.today) and not c.never and not c.ended
+        if (f and f.end and instant(c.at) < instant(f.end) <= instant(run.today)
                 and set(map(text, f.closed_by_whom)) <= titles
                 # That names only those who had left it, if nobody was behind it any more.
                 and not any(text(o.key) == text(c.key) and o.given == c.given and instant(o.at) == instant(f.end)
                             and not o.same_as and not o.never and text(o.observer) not in titles
-                            and (not o.ended or schema.canonical(o.key, o.value) == f.canonical) for o in claims)
-                and c.id in quotes and on_page(plain(quotes[c.id]), bodies[url])):
+                            and (not o.ended or schema.canonical(o.key, o.value) == f.canonical) for o in claims)):
             out.append((now[url], c, quotes[c.id]))
     return out
 
@@ -846,7 +857,10 @@ def _given(found: Any) -> dict[str, str]:
 
 def _cut(quote: str) -> str:
     """Not too long, and still whole words, or it wouldn't be found on its page again."""
-    return quote if len(quote) <= 400 else quote[:401].rsplit(" ", 1)[0][:400]
+    if len(quote) <= 400:
+        return quote
+    end = quote.rfind(" ", 200, 401)    # code can go on for long without a space
+    return quote[:end] if end > 0 else re.sub(r"\w+$", "", quote[:400]) or quote[:400]
 
 
 def _spot(c: Claim) -> tuple:
@@ -1005,7 +1019,7 @@ def _kept(run: _Run, claims: list[Claim], were: list[Fact], taken: list[Claim]) 
             since[who, spot(f)] = min(f.start, since.get((who, spot(f)), f.start), key=instant)
         doubted |= {(who, spot(f)) for who in map(text, f.doubted_by)}
     last = {(text(c.observer), text(c.key), c.given): spot(c)       # what each came to say
-            for c in sorted(claims, key=lambda c: (instant(c.at), instant(c.observed_at))) if not c.same_as and not c.never}
+            for c in sorted(claims, key=lambda c: (instant(c.at), instant(c.observed_at))) if not c.same_as and not c.never and not c.ended}
     said = {q["claim"]: (e, q) for e in run.shell.log.events() if e["type"] == "facts_quoted" for q in e["quotes"]}
     # A page that found its condition earlier took back its own words only. A person's denial is about everybody's.
     pages = {text(e["title"]) for e in run.shell.log.events() if e["type"] == "page_read" and text(e["entity"]) == text(run.entity)}
