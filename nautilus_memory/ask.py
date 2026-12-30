@@ -642,8 +642,9 @@ def refresh(shell: Nautilus, name: str, model: Model | None = None, library: Any
         quotes = _quoted(run)
         for p in same:
             studied[p.url] = p
-            for c in claims:
-                if c.source == p.url and c.id in quotes and not c.never and not c.ended:
+            body = plain(p.text)
+            for c in claims:    # what it still says, and not what it said in older editions
+                if c.source == p.url and c.id in quotes and not c.never and not c.ended and on_page(plain(quotes[c.id]), body):
                     run.quotes.setdefault(_spot(c), (p, quotes[c.id]))
         _weigh(run, claims, studied)
         if _facts(run):
@@ -666,6 +667,7 @@ def _weigh(run: _Run, before: list[Claim], studied: dict[str, Page]) -> None:
     while _dropped(run):    # what a page says again can bring back what another has stopped saying
         _still(run, studied.values())
     _settle(run)
+    _still(run, studied.values())   # what one takes back can leave another's word sunk
     _outlived(run, studied)
     _dropped(run)
 
@@ -770,7 +772,7 @@ def _still(run: _Run, pages: Iterable[Page]) -> None:
             again.setdefault(p.url, []).append({"claim": claims[-1].id, "quote": quote})
         for p in pages:
             if p.url in again:
-                run.log("facts_quoted", url=p.url, title=p.title, sha256=p.sha, quotes=again[p.url])
+                run.log("facts_quoted", url=p.url, title=p.title, sha256=p.sha, again=True, quotes=again[p.url])
         run.shell.observe(claims)
 
 
@@ -955,7 +957,7 @@ def _settle(run: _Run) -> None:
         + f"\nFrom \"{said[i][1].title}\":\n<passage>\n{around(said[i][1].text, said[i][2])}\n</passage>" for i in ids)
         for key, ids in groups.items())
     out = reply(run.model, SETTLE.format(question=run.question, cases=cases))
-    bare: dict[tuple, tuple[Fact, set[str]]] = {}    # what is taken back below, and by whom
+    taken: list[Claim] = []
     claims = run.shell.claims(run.entity)
     for r in out.get("rulings") if isinstance(out.get("rulings"), list) else []:
         if not isinstance(r, dict) or r.get("id") not in said:
@@ -971,33 +973,52 @@ def _settle(run: _Run) -> None:
             # The page takes back the bare statement and makes the full one: it was always about one case.
             run.log("facts_quoted", url=page.url, title=page.title, sha256=page.sha, quotes=[{"claim": new.id, "quote": quote, "because": because[:400]}])
             run.quotes[_spot(new)] = (page, quote)
-            value = run.shell.schema.canonical(c.key, c.value)
-            for f in current.values():
-                if (text(f.key), f.canonical, f.given) == (text(c.key), value, c.given):
-                    bare.setdefault((text(c.key), value, c.given), (f, set()))[1].add(text(c.observer))
+            taken.append(c)
             run.shell.observe([replace(c, never=True, observed_at=None), new])
-    _kept(run, claims, bare)
+    _kept(run, claims, list(current.values()), taken)
 
 
-def _kept(run: _Run, claims: list[Claim], bare: dict[tuple, tuple[Fact, set[str]]]) -> None:
+def _kept(run: _Run, claims: list[Claim], were: list[Fact], taken: list[Claim]) -> None:
     """One page taking back a bare statement can strike it for everybody. Put it back for the others who made it."""
+    now = run.shell.claims(run.entity)
+    schema = linked(now, run.shell.schema)[0]   # with what has just turned out to be the same in other words
+
+    def spot(c: Claim | Fact) -> tuple:
+        return text(c.key), schema.canonical(c.key, c.value), c.given
+
+    takers: dict[tuple, set[str]] = {}
+    for c in taken:
+        takers.setdefault(spot(c), set()).add(text(c.observer))
     for f in _facts(run):   # there were enough of them to keep it on record
-        bare.pop((text(f.key), f.canonical, f.given), None)
+        takers.pop(spot(f), None)
+    if not takers:
+        return
+    since: dict[tuple, str] = {}    # who was behind each, and from when
+    doubted: set[tuple] = set()
+    for f in were:
+        for who in map(text, f.observers):
+            since[who, spot(f)] = min(f.start, since.get((who, spot(f)), f.start), key=instant)
+        doubted |= {(who, spot(f)) for who in map(text, f.doubted_by)}
+    last = {(text(c.observer), text(c.key), c.given): spot(c)       # what each came to say
+            for c in sorted(claims, key=lambda c: (instant(c.at), instant(c.observed_at))) if not c.same_as and not c.never}
     said = {q["claim"]: (e, q) for e in run.shell.log.events() if e["type"] == "facts_quoted" for q in e["quotes"]}
-    last = {(text(c.observer), text(c.key), c.given): run.shell.schema.canonical(c.key, c.value)    # what each came to say
-            for c in sorted(claims, key=lambda c: (instant(c.at), instant(c.observed_at))) if not c.same_as}
-    back = []
+    back, denied = [], []
     for c in claims:
-        f, takers = bare.get((text(c.key), run.shell.schema.canonical(c.key, c.value), c.given), (None, set()))
-        if (f is None or c.never or c.ended or c.same_as or c.signature or text(c.observer) in takers
-                or c.observer not in f.observers or last[text(c.observer), text(c.key), c.given] != f.canonical or instant(c.at) < instant(f.start)):
+        who = text(c.observer)
+        if c.same_as or c.signature or who in takers.get(spot(c), {who}):
             continue
-        back.append(replace(c, observed_at=None).stamped())
-        if c.id in said:
-            e, q = said[c.id]
-            run.log("facts_quoted", url=e.get("url"), title=e.get("title"), sha256=e.get("sha256"), quotes=[{**q, "claim": back[-1].id}])
+        if c.never:
+            if (who, spot(c)) in doubted:
+                denied.append(replace(c, observed_at=None))
+        elif not c.ended and last[who, text(c.key), c.given] == spot(c) and (who, spot(c)) in since and instant(c.at) >= instant(since[who, spot(c)]):
+            back.append(replace(c, observed_at=None).stamped())
+            if c.id in said:
+                e, q = said[c.id]
+                run.log("facts_quoted", url=e.get("url"), title=e.get("title"), sha256=e.get("sha256"), again=True,
+                        quotes=[{**q, "claim": back[-1].id}])
     if back:
         run.shell.observe(back)
+        run.shell.observe(denied)   # and whoever doubted it still does
 
 
 def _doubted(run: _Run, f: Fact) -> bool:

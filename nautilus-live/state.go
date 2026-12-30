@@ -404,7 +404,7 @@ func (w *World) asked(p *Place, e Event, now float64) {
 		x.State = "read"
 		x.Refused = append(x.Refused, e.Refused...)
 		for _, q := range e.Quotes {
-			if q.Because == "" { // or else it is the same one, read again
+			if q.Because == "" && !e.Again { // or else it is the same one, read again
 				x.Facts++
 			}
 			sha := e.SHA
