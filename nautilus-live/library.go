@@ -14,7 +14,10 @@ import (
 	"path/filepath"
 	"regexp"
 	"strconv"
+	"strings"
 	"sync"
+	"time"
+	"unicode"
 )
 
 //go:embed library.html
@@ -36,6 +39,7 @@ type Library struct {
 	about string
 	said  string // how that went, if it went wrong
 	turns int    // counts what the log doesn't
+	start string // tells one run of the app from the next
 	lost  int    // lines that can't be read
 }
 
@@ -52,6 +56,7 @@ func (l *Library) serve() (string, error) {
 		return "", err
 	}
 	l.key, l.work.Store = hex.EncodeToString(secret), filepath.Dir(l.Path)
+	l.start = strconv.FormatInt(time.Now().UnixNano(), 36)
 	go http.Serve(at, l)
 	return "http://" + l.host + "/", nil
 }
@@ -71,8 +76,13 @@ func (l *Library) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "this is only for this computer", http.StatusForbidden)
 		return
 	}
-	if r.Method == http.MethodPost && r.URL.Path == "/refresh" {
-		l.refresh(w, r)
+	if does := map[string]http.HandlerFunc{"/refresh": l.refresh, "/ask": l.ask, "/stop": l.stop}[r.URL.Path]; does != nil && r.Method == http.MethodPost {
+		// These run things, and cost something, so only the page we served can ask for them.
+		if l.Told != nil || subtle.ConstantTimeCompare([]byte(r.Header.Get("X-Nautilus-Key")), []byte(l.key)) != 1 {
+			http.Error(w, "not from here", http.StatusForbidden)
+			return
+		}
+		does(w, r)
 		return
 	}
 	if r.Method != http.MethodGet {
@@ -100,6 +110,20 @@ func (l *Library) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		h.Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(l.catalogue())
+	case r.URL.Path == "/steps":
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		if err := l.catchUp(); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		p := l.world.Places[r.URL.Query().Get("shell")]
+		if p == nil {
+			http.Error(w, "there is no such shell", http.StatusNotFound)
+			return
+		}
+		h.Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(p.told())
 	case r.URL.Path == "/page":
 		sha := r.URL.Query().Get("sha")
 		if !hexSHA.MatchString(sha) {
@@ -123,15 +147,53 @@ func (l *Library) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 func (l *Library) seen() string {
-	return strconv.Itoa(l.chain.N) + "." + strconv.Itoa(l.turns) + "." + strconv.Itoa(l.lost)
+	return l.start + "." + strconv.Itoa(l.chain.N) + "." + strconv.Itoa(l.turns) + "." + strconv.Itoa(l.lost)
 }
 
-// refresh has the pages behind one shell fetched again. It is the only thing the page can ask for.
-func (l *Library) refresh(w http.ResponseWriter, r *http.Request) {
-	if l.Told != nil || subtle.ConstantTimeCompare([]byte(r.Header.Get("X-Nautilus-Key")), []byte(l.key)) != 1 {
-		http.Error(w, "not from here", http.StatusForbidden)
+var models = map[string]bool{"haiku": true, "sonnet": true, "opus": true}
+
+// ask has a question looked into, as "nautilus ask" does. What comes of it arrives through the log.
+func (l *Library) ask(w http.ResponseWriter, r *http.Request) {
+	var q struct {
+		Question, Model string
+		Pages           int
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 10_000)).Decode(&q); err != nil {
+		http.Error(w, "that wasn't a question", http.StatusBadRequest)
 		return
 	}
+	// Not clean: that is for a terminal, and would take the vowels out of Hindi or Thai.
+	q.Question = strings.Join(strings.Fields(strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return ' '
+		}
+		return r
+	}, strings.ToValidUTF8(q.Question, ""))), " ")
+	if n := len([]rune(q.Question)); n == 0 || n > 500 || q.Pages < 1 || q.Pages > 20 || !models[q.Model] {
+		http.Error(w, "a question can be up to 500 characters, with 1 to 20 pages", http.StatusBadRequest)
+		return
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.work.Pages, l.work.Model = q.Pages, q.Model
+	if err := l.work.ask(q.Question); err != nil {
+		http.Error(w, clean(err.Error()), http.StatusConflict)
+		return
+	}
+	l.doing, l.about, l.said = "asking", q.Question, ""
+	l.turns++
+	w.WriteHeader(http.StatusAccepted)
+	json.NewEncoder(w).Encode(M{"turn": l.turns}) // what the page knew before that says nothing about this
+}
+
+// stop ends whatever is being done. What it has put on record stays.
+func (l *Library) stop(w http.ResponseWriter, r *http.Request) {
+	go l.work.stop()
+	w.WriteHeader(http.StatusAccepted)
+}
+
+// refresh has the pages behind one shell fetched again.
+func (l *Library) refresh(w http.ResponseWriter, r *http.Request) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if err := l.catchUp(); err != nil {
@@ -172,6 +234,42 @@ func (l *Library) catchUp() error {
 
 type M = map[string]any
 
+// told is the life of a shell, a step at a time.
+func (p *Place) told() []M {
+	out := []M{}
+	for _, s := range p.Steps {
+		said, facts := []M{}, []M{}
+		for _, x := range s.Said {
+			said = append(said, M{"who": x.Who, "key": x.Key, "value": x.Value, "given": given(x.Given), "at": x.At,
+				"never": x.Never, "ended": x.Ended, "same_as": x.SameAs})
+		}
+		for _, f := range s.Facts {
+			facts = append(facts, M{"id": f.id, "key": f.Key, "value": f.Value, "given": f.Given, "start": f.Start, "end": f.End, "by": f.By})
+		}
+		out = append(out, M{"ts": s.TS, "why": s.Why, "said": said, "facts": facts, "open": some(s.Open), "shut": some(s.Shut),
+			"gone": some(s.Gone), "fight": some(s.Fight), "settle": some(s.Settle)})
+	}
+	return out
+}
+
+func some(ids []int) []int { return append([]int{}, ids...) }
+
+// atWork is how far the question that was asked here has come. Others can be asked elsewhere meanwhile.
+func (l *Library) atWork() M {
+	p := l.world.questions[clean(l.about)]
+	if p == nil {
+		return nil
+	}
+	pages := []M{}
+	for _, x := range p.Pages {
+		if !x.Now { // from another question
+			continue
+		}
+		pages = append(pages, M{"title": x.Title, "state": x.State, "facts": x.Facts, "why": x.Why})
+	}
+	return M{"name": p.Name, "question": p.Question, "stage": p.Stage, "failed": p.Failed, "pages": pages, "kept": len(p.Claims) > 0}
+}
+
 // catalogue is everything the page shows, apart from the text of the pages.
 func (l *Library) catalogue() M {
 	shells, books := []M{}, map[string]M{}
@@ -203,8 +301,13 @@ func (l *Library) catalogue() M {
 		if len(p.Claims) == 0 {
 			continue
 		}
+		// While there is no new answer, the one from before stays, along with what was known about it.
+		from, earlier := p, p.Stage != "" || p.Failed != ""
+		if len(p.Answer) == 0 && p.before != nil {
+			from, earlier = p.before, true
+		}
 		doubted := map[string]bool{}
-		for _, s := range p.Rests {
+		for _, s := range from.Rests {
 			doubted[fold(s.Key)+"\x00"+fold(s.Value)+"\x00"+fold(given(s.Given))] = s.Unconfirmed
 		}
 		keys := []M{}
@@ -258,19 +361,19 @@ func (l *Library) catalogue() M {
 			}
 		}
 		answer := []M{}
-		for _, a := range p.Answer {
+		for _, a := range from.Answer {
 			answer = append(answer, M{"part": a.Part, "text": a.Text, "cites": a.Cites, "worked_out": a.WorkedOut})
 		}
 		rests := []M{}
-		for _, s := range p.Rests {
+		for _, s := range from.Rests {
 			rests = append(rests, M{"key": s.Key, "value": s.Value, "given": given(s.Given)})
 		}
 		shells = append(shells, M{"name": name, "question": p.Question, "stage": p.Stage, "answer": answer, "rests": rests,
-			"missing": p.Missing, "keys": keys})
+			"missing": from.Missing, "failed": p.Failed, "earlier": earlier, "answered": from.Answered, "keys": keys})
 	}
 	stacks := []M{}
 	for _, id := range order {
 		stacks = append(stacks, books[id])
 	}
-	return M{"seen": l.seen(), "events": l.chain.N, "doing": l.doing, "about": l.about, "said": clean(l.said), "fixed": l.Told != nil, "broken": l.chain.Bad, "lost": l.lost, "shells": shells, "books": stacks}
+	return M{"seen": l.seen(), "start": l.start, "events": l.chain.N, "doing": l.doing, "about": clean(l.about), "turn": l.turns, "said": clean(l.said), "fixed": l.Told != nil, "broken": l.chain.Bad, "lost": l.lost, "work": l.atWork(), "shells": shells, "books": stacks}
 }

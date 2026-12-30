@@ -142,6 +142,47 @@ linear-gradient(#9a6238,#6a3f22);border-top:9px solid #c4873c;box-shadow:inset 0
 .text .who{color:#5d4d3b}.text .kept{margin-top:22px;padding-top:10px;border-top:1px solid #0002;color:#5d4d3b;font-size:15px}
 .gonenote{background:#f8c9a4;color:#4d2508;padding:9px 18px;font-size:15px}
 
+/* the desk */
+.desk{background:linear-gradient(#5c3820,#432716);border-bottom:4px solid #c4873c;padding:16px 24px 14px;display:grid;gap:9px;flex:none}
+.desk[hidden],.desk [hidden]{display:none}
+.desk>*{width:100%;max-width:1080px;margin-inline:auto}
+.desk>label{font-size:19px}
+.askrow{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.askrow textarea{flex:1 1 320px;min-width:0;font:inherit;font-size:18px;line-height:1.35;resize:none;field-sizing:content;min-height:48px;max-height:140px;padding:10px 15px;border:0;border-radius:6px;background:var(--paper);color:var(--print);box-shadow:inset 0 2px 6px #0005,0 0 0 3px #c4873c,0 0 0 5px #5a3110}
+.askrow textarea::placeholder{color:#7d6b55}
+.askrow .btn{min-height:44px}
+.desk summary{cursor:pointer;color:var(--soft);font-size:15px;width:max-content;padding:4px 0}
+.knobs{display:flex;flex-wrap:wrap;gap:10px 34px;align-items:center;padding:6px 0 2px;font-size:15.5px}
+.knobs input[type=range]{display:block;width:230px;height:30px;accent-color:#eabf6d}
+.knobs fieldset{border:0;padding:0;margin:0;display:flex;gap:16px;flex-wrap:wrap}.knobs legend{padding:0;margin-bottom:4px}.knobs fieldset label{display:flex;gap:6px;align-items:center;min-height:30px}
+.knobs input[type=radio]{accent-color:#eabf6d;width:18px;height:18px}
+.knobs p{flex:1 1 280px;color:var(--soft);max-width:56ch}
+#stage:empty,#progress:empty{display:none}
+#progress{list-style:none;margin-block:0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
+#progress li{background:#0003;border-left:4px solid #8a7c66;border-radius:3px;padding:5px 11px;font-size:14.5px;max-width:300px}
+#progress small{display:block;font-size:13.5px;color:var(--soft)}
+#progress .reading{border-color:var(--mark);animation:glint 1.4s ease-in-out infinite alternate}#progress .read{border-color:#9fe6d2}#progress .failed{border-color:#ff9b88}
+@keyframes glint{to{background:#ffe08a30}}
+.answer{width:100%;display:grid;gap:9px;border-top:5px solid #3f8f84}
+.answer ol{margin:0;padding-left:22px;display:grid;gap:6px}.answer i{color:#6a5a47;font-size:14.5px}.answer .miss{color:#96500b;font-size:15px}
+.cite{color:#1c5b7a;font-size:14px;padding:2px 3px;text-decoration:underline}
+
+/* the glass */
+.glass{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(290px,1fr);gap:26px;align-items:start;max-width:1500px;margin:auto}
+.dome{position:relative;border-radius:46% 46% 12px 12px/34% 34% 12px 12px;border:11px solid #c4873c;border-top-color:#eabf6d;border-bottom-color:#8a5222;outline:3px solid #5a3110;overflow:hidden;background:radial-gradient(70% 60% at 50% 45%,#3d6e78,#1d3b48 70%,#11262f);box-shadow:0 22px 34px -10px #000b}
+.dome canvas{display:block;width:100%;height:min(640px,70vh);touch-action:pan-y;cursor:grab}.dome canvas:active{cursor:grabbing}
+.dome canvas:focus-visible{outline-offset:-6px}
+.hint{position:absolute;left:0;right:0;bottom:8px;text-align:center;color:#d6e6e4;font-size:14px;pointer-events:none;padding:0 12px}
+.beside{display:grid;gap:12px;align-content:start}
+.beside h2{font-size:23px;line-height:1.2}
+.beside .tools{align-items:center}.beside .tools input{flex:1 1 90px;min-width:0;height:44px;accent-color:#eabf6d}
+.beside .btn{min-height:44px}.beside>.btn{justify-self:start}.btn[aria-pressed=true]{background:var(--ink);color:#2a1a08}
+.count{color:var(--ink);font-size:15px}
+.event{min-height:6.6em;font-size:17px;line-height:1.45;overflow-wrap:anywhere}.event span,.event b{display:block}.event b{margin-top:5px;font-weight:600}
+.held{background:var(--paper);color:var(--print);border-radius:3px;padding:12px 14px;max-height:300px;overflow:auto;box-shadow:0 10px 18px -6px #000a}
+.held h3{font-size:14.5px;font-weight:400;color:#6a5a47;margin-bottom:4px}.held .btn.quiet{color:var(--print);margin-top:8px}
+button.big{cursor:pointer}button.big:hover svg{transform:scale(1.03)}button.big svg{transition:transform .25s}
+
 /* the helper */
 .helper{position:absolute;top:-16px;right:52px;z-index:5}
 .helper>button{width:60px;height:60px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#d8f1f0,#7fb9bd);box-shadow:0 5px 12px #0009,0 0 0 5px #d9a94f,0 0 0 8px #6e4318,0 0 22px 8px #ffe08a90;display:grid;place-items:center}
@@ -157,6 +198,7 @@ linear-gradient(#9a6238,#6a3f22);border-top:9px solid #c4873c;box-shadow:inset 0
 .empty{display:grid;place-content:center;text-align:center;min-height:240px;font-size:19px;gap:6px}
 main{position:relative;display:flex;flex-direction:column;flex:1}
 @media(max-width:860px){
+.glass{grid-template-columns:minmax(0,1fr)}.dome canvas{height:min(430px,58vh)}.desk{padding-inline:16px}.event{min-height:0}
 .when input{width:120px}.outside{height:128px}.frames{grid-template-columns:repeat(2,minmax(0,1fr))}.frames i+i+i,.lamp.b{display:none}.lamp{left:50%}.works{transform:scale(.75);transform-origin:100% 100%}
 .room{grid-template-columns:minmax(0,1fr);gap:16px;padding:16px 16px 0}
 .table{padding:20px 16px 30px}.table>.in{grid-template-columns:minmax(220px,34%) minmax(0,1fr);gap:18px}.stand .big svg{width:170px;height:140px}.card{padding:14px}
@@ -180,6 +222,15 @@ main{position:relative;display:flex;flex-direction:column;flex:1}
     <div class="lamp a"><b></b></div><div class="lamp b"><b></b></div>
     <div class="steam"><u></u><u></u><u></u></div>
   </section>
+  <form class="desk" id="desk" hidden aria-label="Ask">
+    <label for="q">What would you like to know about AWS?</label>
+    <div class="askrow"><textarea id="q" rows="1" maxlength="500" placeholder="How do I run a Lambda function at 9am on weekdays?"></textarea><button class="btn" id="go">Find out</button><button type="button" class="btn quiet" id="halt" hidden>Stop</button></div>
+    <details><summary>Settings</summary><div class="knobs">
+      <label>Pages to read, at most <b id="npages"></b><input type="range" id="pages" min="1" max="20" value="6"></label>
+      <fieldset><legend>Who reads them</legend><label><input type="radio" name="model" value="haiku"> Haiku</label><label><input type="radio" name="model" value="sonnet" checked> Sonnet</label><label><input type="radio" name="model" value="opus"> Opus</label></fieldset>
+      <p>It searches the AWS documentation, and Claude reads what it finds. That uses your own Claude account. More pages take longer and use more.</p></div></details>
+    <p id="stage" role="status"></p><ul id="progress"></ul>
+  </form>
   <section class="room" aria-label="The room">
     <div class="case"><div class="row shells" id="shells" role="group" aria-label="Shells: what is known"></div></div>
     <div class="stacks"><div class="row books" id="books" role="group" aria-label="Books: the pages it came from"></div></div>
@@ -358,7 +409,8 @@ function glide(before){
       {duration:620,easing:'cubic-bezier(.4,0,.2,1)',delay:60*[...e.parentNode.children].indexOf(e),fill:'backwards'}).finished.finally(()=>{g.remove();e.style.visibility=''});
   }
 }
-function pick(name){const b=places();shell=shell===name?null:name;fact=null;open=[];asked=false;looking=null;
+const away=()=>{if(mine)mine.left=true}; // they have gone to look at something else
+function pick(name){away();const b=places();shell=shell===name?null:name;fact=null;open=[];asked=false;looking=null;
   if(shell){const s=data.shells.find(x=>x.name===shell),fs=factsOf(s);choose(fs.find(f=>f.state==='disputed')||fs.find(f=>f.state==='now')||fs[0],false)}
   show();glide(b);if(!D0)history.replaceState(null,'',shell?'#'+encodeURIComponent(shell):'#')}
 function choose(f,draw=true){
@@ -366,9 +418,266 @@ function choose(f,draw=true){
   let cs=f?copies([f]):[];
   if(f&&f.state==='disputed'){const s=data.shells.find(x=>x.name===shell);const rivals=factsOf(s).filter(o=>o.key===f.key&&o.given===f.given&&o.state==='disputed'&&!same(o,f));cs=[...cs.slice(0,1),...copies(rivals).slice(0,1)]}
   open=cs.slice(0,f&&f.state==='disputed'?2:1);
-  if(draw)show();
+  if(draw){away();show()}
 }
-function opened(c){const i=open.findIndex(o=>id(o)===id(c));if(i>=0)open.splice(i,1);else open=[...open,c].slice(-2);asked=false;looking=null;show()}
+function opened(c){away();const i=open.findIndex(o=>id(o)===id(c));if(i>=0)open.splice(i,1);else open=[...open,c].slice(-2);asked=false;looking=null;show()}
+
+// ---- the glass: a shell played back, a step at a time, in the round or laid flat
+// The steps come from the log as they happened. Nothing here decides anything.
+let glass=null;
+const nearly=(a,b)=>b+Math.round((a-b)/(2*Math.PI))*2*Math.PI; // the same way round, the short way
+const clip=(s,n)=>s.length>n?s.slice(0,n-1).trimEnd()+'…':s;
+const titled=f=>f.value+(f.given?` (${f.given.replace(/^[^:]*: /,'')})`:'');
+function makeGlass(name,live){
+  const G={name,live,steps:[],t:0,g:1,flat:false,playing:0,fast:false,yaw:-2.2,to:-2.2,tilt:.27,look:0,lookTo:0,picked:null,moved:false};
+  const S=()=>G.steps[G.t-1]||{said:[],facts:[],open:[],shut:[],gone:[],fight:[],settle:[]};
+  // Everything on record after step t, by number.
+  function after(t){const m=new Map();for(const s of G.steps.slice(0,t)){for(const f of s.facts)m.set(f.id,{...m.get(f.id),...f});for(const i of s.gone)m.delete(i);for(const i of s.fight)m.get(i)&&(m.get(i).fight=true);for(const i of s.settle.concat(s.shut))m.get(i)&&(m.get(i).fight=false)}return m}
+  const chambersOf=m=>{const by=new Map();for(const f of m.values())if(f.end){if(!by.has(f.end))by.set(f.end,[]);by.get(f.end).push(f)}return[...by].map(([end,facts])=>({end,facts})).sort((a,b)=>a.end<b.end?1:-1)};
+
+  // the frame and the controls
+  const cv=el('canvas');cv.tabIndex=0;cv.setAttribute('role','application');
+  const cx=cv.getContext('2d'),say=el('p','event'),list=el('div','held'),step=el('input');
+  step.type='range';step.min=1;step.id='step';step.setAttribute('aria-label','Step');
+  const run=button('btn',()=>G.playing?pause():play(),'Play'),back=button('btn quiet',()=>{pause();go(G.t-1)},'←'),next=button('btn quiet',()=>{pause();go(G.t+1)},'→');
+  back.setAttribute('aria-label','Previous step');next.setAttribute('aria-label','Next step');
+  const toggle=(text,does)=>{const b=button('btn quiet',()=>does(),text);b.setAttribute('aria-pressed','false');return b};
+  const fast=toggle('Faster',()=>{G.fast=!G.fast;press()}),round=toggle('In the round',()=>shape(false)),flat=toggle('Flat',()=>shape(true)),peek=toggle('Look in the mouth',()=>gaze(!G.lookTo,true));
+  const press=()=>{fast.setAttribute('aria-pressed',G.fast);round.setAttribute('aria-pressed',!G.flat);flat.setAttribute('aria-pressed',G.flat);peek.setAttribute('aria-pressed',!!G.lookTo);peek.hidden=G.flat};
+  const count=el('span','count'),box=el('div','glass',
+    el('div','dome',cv,el('p','hint','Drag to turn it. Click a chamber or a light to see what it is.')),
+    el('div','beside',el('h2','',name),el('div','tools',run,back,step,next),count,say,el('div','tools',round,flat,peek,fast),list,
+      button('btn quiet',()=>shut(),'Back to the table')));
+  step.oninput=()=>{pause();go(+step.value)};
+  G.box=box;
+  G.shut=shut;G.start=()=>run.focus({preventScroll:true});
+  function shut(){away();pause();G.closed=true;G.watch.disconnect();glass=null;show();const b=document.querySelector('[data-k="button|Play this shell"]');if(b)b.focus({preventScroll:true})}
+  function shape(f){G.flat=f;if(f)G.look=G.lookTo=0;press();wake()}
+  // Unless somebody has turned it themselves, face what there is to see.
+  const turnOf=n=>n>14?Math.max(9,26*14/n):26;
+  function face(){const n=G.rooms?G.rooms.length:0;if(!G.turned)G.to=nearly(G.yaw,n?-Math.PI/2-(112+20-34+Math.min(n,7)*turnOf(n)/2)*Math.PI/180:-2.05)}
+  function gaze(on,mine){G.lookTo=on?1:0;if(on)G.to=nearly(G.yaw,-.56);else face();if(mine)G.moved=true;press();wake()}
+
+  // ---- steps
+  const effect=(s,m)=>{const v=i=>titled(m.get(i)||G.was.get(i)||{value:'?'}),out=[],list=is=>is.map(v).join(' and ');
+    const fresh=s.open.filter(i=>!s.fight.includes(i)&&!s.shut.includes(i));
+    if(fresh.length)out.push('It’s on record now, in the open chamber.');
+    if(s.fight.length)out.push(s.fight.length>1?`They disagree, so ${list(s.fight)} are both kept, in the mouth.`:`That puts ${list(s.fight)} in dispute, so it’s kept in the mouth for now.`);
+    for(const i of s.shut){const f=m.get(i);out.push(`${v(i)} is sealed off behind a new wall${f&&f.by?`, replaced by ${f.by}`:''}.`)}
+    if(s.settle.length)out.push(`That settles it: ${list(s.settle)}.`);
+    if(s.gone.length&&s.said.some(c=>c.same_as&&!c.never))out.push(`${list(s.gone)} ${s.gone.length>1?'are':'is'} the same thing in other words, so there’s one fact now.`);
+    else if(s.gone.length)out.push(`${list(s.gone)} ${s.gone.length>1?'come':'comes'} off the record.`);
+    const low=x=>(x||'').toLowerCase(),backs=c=>!c.never&&!c.ended&&!c.same_as&&[...m.values()].some(f=>!f.end&&low(f.key)===low(c.key)&&low(f.value)===low(c.value)&&low(f.given)===low(c.given));
+    if(!out.length)out.push(s.why?'The rules changed.':s.said.length&&s.said.every(backs)?s.said.every(c=>{const x=G.steps.slice(0,G.t-1).flatMap(o=>o.said).filter(x=>x.who===c.who&&!x.same_as&&low(x.key)===low(c.key)&&low(x.value)===low(c.value)&&low(x.given)===low(c.given)).pop();return x&&!x.never&&!x.ended})?`${s.said.length>1?"They have":s.said[0].who+" has"} said so before. Nothing moves.`:'That’s one more behind it. Nothing moves.':'Nothing moves.');return out.join(' ')};
+  const spoken=c=>`${c.who} ${c.same_as?`says that ${c.key} “${c.same_as}” is the same as “${c.value}”`:c.never?`says it was never true: ${c.key}, ${c.value}`:c.ended?`says this is over: ${c.key}, ${c.value}`:`says ${c.key}: ${c.value}`}${c.given?`, when ${c.given}`:''}.`;
+  function go(t,still0){
+    t=Math.max(1,Math.min(G.steps.length,t));if(!G.steps.length)return;
+    const on=t===G.t+1;G.was=after(on?G.t:t-1);G.t=t;G.now=after(t);G.rooms=chambersOf(G.now);G.picked=null;
+    const s=S();G.g=on&&s.shut.length&&!still.matches&&!still0?0:1;G.came=performance.now();
+    tally();
+    say.replaceChildren(...s.said.slice(0,3).map(c=>el('span','',spoken(c))),s.said.length>3&&el('span','',`And ${s.said.length-3} more.`)||'',el('b','',effect(s,G.now)));
+    say.setAttribute('aria-live',G.playing?'off':'polite');
+    const fights=[...G.now.values()].some(f=>f.fight);peek.setAttribute('aria-disabled',!fights&&!G.lookTo);
+    if(!fights&&G.lookTo||G.lookTo&&!G.moved&&!s.fight.length)gaze(false);
+    if(G.playing&&s.fight.length&&!G.flat){G.moved=false;gaze(true)}else if(!G.lookTo)face();
+    held();cv.setAttribute('aria-label',`The shell of ${name}: ${[...G.now.values()].filter(f=>!f.end).length} true now, ${G.rooms.length} sealed chambers. The left and right arrows turn it, and space plays it.`);wake();
+  }
+  function tally(){const said=S().said[0],n=G.steps.length;step.max=n;step.value=G.t;count.textContent=`Step ${G.t} of ${n}`+(said?`, ${day(said.at)}`:'');
+    back.setAttribute('aria-disabled',G.t<2);next.setAttribute('aria-disabled',G.t>=n);run.textContent=G.playing?'Pause':G.t>=n?'Play again':'Play'}
+  function held(){
+    const had=list.contains(document.activeElement);
+    const p=G.picked,room=p&&p.end&&G.rooms.find(r=>r.end===p.end);
+    const fs=p?room?room.facts:[p]:[...G.now.values()].filter(f=>!f.end);
+    list.replaceChildren(el('h3','',room?`Sealed ${day(room.end)}`:p?'You picked':'True at this step'),
+      ...fs.map(f=>{const b=button('fact '+(f.fight?'disputed':f.end?'past':'now'),()=>toBook(f),el('span','',el('b','',titled(f)),el('small','',f.key+(f.start?`, since ${day(f.start)}`:'')+(f.end?`, until ${day(f.end)}`:'')+(f.by?`, then ${f.by}`:''))));b.title='See where it came from';return b}),
+      ...!p&&G.rooms.length?[el('h3','','Sealed off, newest first'),...G.rooms.map(r=>button('fact past',()=>{pause();G.picked=r.facts[0];held();wake()},el('span','',el('b','',r.facts.map(titled).join(', ')),el('small','','until '+day(r.end)))))]:[],
+      p?button('btn quiet',()=>{G.picked=null;held();wake()},'Show all that’s true'):'');
+    if(had){const b=list.querySelector('button');if(b)b.focus({preventScroll:true})}
+  }
+  function toBook(f){away();const s=data.shells.find(x=>x.name===name);if(!s)return;pause();const hit=factsOf(s).find(x=>x.key===f.key&&x.value===f.value&&x.given===f.given&&(x.start===f.start||!f.start))||factsOf(s).find(x=>x.key===f.key&&x.value===f.value);
+    G.watch.disconnect();G.closed=true;glass=null;if(hit)choose(hit,false);show()}
+  function later(){clearTimeout(G.timer);const s=S();G.timer=setTimeout(()=>{if(G.closed)return;if(G.t>=G.steps.length){if(G.live)return later();pause();return}go(G.t+1);later()},(s.fight.length?4200:s.shut.length?2600:1700)/(G.fast?2.5:1))}
+  function play(){G.playing=1;G.moved=G.turned=false;go(G.t>=G.steps.length&&!G.live?1:G.t,true);later();run.textContent='Pause'}
+  function pause(){clearTimeout(G.timer);G.playing=0;G.live=false;run.textContent=G.t>=G.steps.length?'Play again':'Play'}
+  G.load=async first=>{
+    const steps=D0?(D0.steps||{})[name]||[]:await fetch('steps?shell='+encodeURIComponent(name)).then(r=>r.ok?r.json():[]).catch(()=>[]);
+    if(G.closed||!first&&steps.length===G.steps.length)return;const end=G.t>=G.steps.length;G.steps=steps;step.max=steps.length;
+    if(first){go(G.live||still.matches?steps.length&&(still.matches?steps.length:1):1);if(!still.matches)play()}else if(G.live&&end&&still.matches)go(steps.length);else tally()
+  };
+
+  // ---- drawing
+  const C={pearl:[246,232,204],past:[150,118,186],body:[222,150,92],deep:[43,28,40],dug:[255,210,110],true_:[159,230,210],ink:[42,28,18],fire:[255,146,72],wall:[92,60,84]};
+  const mix=(a,b,k)=>a.map((v,i)=>v+(b[i]-v)*k),rgb=(c,a=1)=>`rgba(${c.map(v=>Math.round(Math.max(0,Math.min(255,v)))).join()},${a})`;
+  let faces=[],lights=[],frame=0;
+  const wake=()=>{if(!frame&&!G.closed)frame=requestAnimationFrame(tick)};
+  function tick(){frame=0;if(G.closed||!cv.isConnected)return;
+    const ms=performance.now(),calm=still.matches,ease=calm?1:.13;
+    G.yaw+=(G.to-G.yaw)*ease;G.look+=(G.lookTo-G.look)*ease;if(G.g<1)G.g=calm?1:Math.min(1,(ms-G.came)/900);
+    paint(ms);
+    if(!calm&&(Math.abs(G.to-G.yaw)>.002||Math.abs(G.lookTo-G.look)>.004||G.g<1||ms-G.came<900||G.look>.05&&[...G.now.values()].some(f=>f.fight)))wake()}
+  const BODY=112,R0=a=>a*Math.PI/180,k3=Math.log(1.62)/360,shrink=a=>Math.exp(-k3*a),TALL=3.3,TUBE=.8,depth=a=>-TALL*(1-shrink(a));
+  const on3=(a,u,m=1)=>{const e=shrink(a),t=R0(a+20),r=e*(1+TUBE*m*Math.cos(u));return[r*Math.cos(t),r*Math.sin(t),depth(a)+e*TUBE*m*Math.sin(u)]};
+  function paint(ms){
+    const W=cv.clientWidth,H=cv.clientHeight,q=Math.min(2,devicePixelRatio||1);if(!W||!G.now)return;
+    if(cv.width!==Math.round(W*q)||cv.height!==Math.round(H*q)){cv.width=Math.round(W*q);cv.height=Math.round(H*q)}
+    cx.setTransform(q,0,0,q,0,0);cx.clearRect(0,0,W,H);faces=[];lights=[];cx.lineJoin=cx.lineCap='round';
+    const open=[...G.now.values()].filter(f=>!f.end);
+    (G.flat?layFlat:inRound)(W,H,ms,open,G.rooms);
+  }
+  // How far round the open facts sit, and how many walls went up since each began.
+  const seat=(i,n,span)=>n>1?span-8-i*(span-26)/(n-1):span*.55;
+  const isNew=f=>S().open.includes(f.id);
+  function light(f,x,y,r,ms){const p=G.picked&&G.picked.id===f.id,c=f.fight?C.fire:C.true_,rr=r*(f.fight&&!still.matches?1+.12*Math.sin(ms/160+f.id):1);
+    const halo=cx.createRadialGradient(x,y,0,x,y,rr*3);halo.addColorStop(0,rgb(c,.55));halo.addColorStop(1,rgb(c,0));cx.fillStyle=halo;cx.beginPath();cx.arc(x,y,rr*3,0,7);cx.fill();
+    cx.beginPath();cx.arc(x,y,rr,0,7);cx.fillStyle=rgb(p?C.dug:mix(c,[255,255,255],.35));cx.fill();cx.lineWidth=p||isNew(f)?3:1.5;cx.strokeStyle=rgb(p||isNew(f)?C.dug:C.deep);cx.stroke();lights.push({f,x,y,r:Math.max(16,rr*1.6),after:faces.length})}
+  function tag(text,x,y,size,al,W){cx.globalAlpha=al;cx.font=`600 ${size}px Georgia,serif`;cx.textAlign='center';cx.textBaseline='middle';const w=cx.measureText(text).width;x=Math.max(w/2+8,Math.min(W-w/2-8,x));cx.lineWidth=4;cx.strokeStyle='#1c100acc';cx.strokeText(text,x,y);cx.fillStyle='#fff4d8';cx.fillText(text,x,y);cx.globalAlpha=1}
+
+  function inRound(W,H,ms,open,rooms){
+    const n=rooms.length,TURN=turnOf(n),g=G.g,end=BODY+Math.max(0,n-1+g)*TURN,low=Math.max(end,330);
+    const sy=Math.sin(G.yaw),cy=Math.cos(G.yaw),st=Math.sin(G.tilt),ct=Math.cos(G.tilt),foot=depth(low)-TUBE*shrink(low);
+    const zoom=Math.min((W-60)*.25,(H-30)/(ct*(TUBE-foot)+st*3)*.95),mid=(TUBE+foot)/2*ct,look=G.look;
+    const Z=zoom*Math.pow(Math.min(W,H)*.4/TUBE/zoom,look),fx=look*Math.cos(R0(20)+G.yaw),fy=mid*(1-look)+look*Math.sin(R0(20)+G.yaw)*st,X0=W/2+Z*.12*(1-look),Y0=H/2;
+    const eye=([x,y,z])=>{const a=x*cy-y*sy,b=x*sy+y*cy,d=b*ct-z*st,f=9/(9+d);return[X0+(a-fx)*Z*f,Y0-((z*ct+b*st)-fy)*Z*f,d]};
+    const front=-(Math.sin(R0(20))*sy-Math.cos(R0(20))*cy)*ct,N=36,items=[],within=[];
+    const ring=a=>Array.from({length:N},(_,j)=>eye(on3(a,j/N*2*Math.PI)));
+    const shade=(c,l)=>rgb(l<.62?c.map(v=>v*(.34+.66*l/.62)):mix(c,[255,250,235],(l-.62)/.38*.5));
+    const tube=(from,to,room,base)=>{const m=Math.max(1,Math.ceil((to-from)/(room?6:3.5)));let A=ring(from);
+      for(let i=0;i<m;i++){const a=from+(to-from)*i/m,b=from+(to-from)*(i+1)/m,B=ring(b);
+        for(let j=0;j<N;j++){const k=(j+1)%N,P=[A[j],A[k],B[k],B[j]],d=(P[0][2]+P[1][2]+P[2][2]+P[3][2])/4;
+          if((P[1][0]-P[0][0])*(P[3][1]-P[0][1])-(P[1][1]-P[0][1])*(P[3][0]-P[0][0])<=0){if(!room&&a<88)(front>.25?within:items).push({d:d+.02,P,c:rgb(mix(C.deep,[120,70,60],Math.max(0,.6-a/120)))});continue}
+          const u=(j+.5)/N*2*Math.PI,t=R0((a+b)/2+20),x=Math.cos(u)*Math.cos(t),y=Math.cos(u)*Math.sin(t),vx=x*cy-y*sy,vy=x*sy+y*cy;
+          const w=room?0:Math.sin(a*.19+Math.sin(u*1.5)*1.1)-.35,dark=room?0:Math.max(0,Math.min(1,w*3.2))*Math.max(0,Math.min(1,(Math.sin(u)+.55)*2.2));
+          items.push({d,P,room,c:shade(dark?mix(base,[158,72,42],dark):base,Math.max(0,Math.min(1,.42+.58*(-.42*vx-.55*vy+.72*Math.sin(u))))),edge:i===0&&room})}
+        A=B}};
+    tube(0,BODY,null,C.pearl);
+    rooms.forEach((r,i)=>{const a=i?BODY+(i-1+g)*TURN:BODY,b=BODY+(i+g)*TURN;if(b-a<.6)return;const p=G.picked&&G.picked.end===r.end;
+      tube(a,b,r,p?C.dug:i===0&&S().shut.length&&r.facts.some(f=>S().shut.includes(f.id))?mix(C.past,C.dug,.35):mix(C.past,[88,74,130],Math.min(1,i/8)));
+      if(i||g>.9){const am=(a+b)/2,fs=r.facts.slice(0,4);fs.forEach((f,j)=>{const u=.12-(j-(fs.length-1)/2)*.5,e=eye(on3(am,u,1.01)),t=R0(am+20),out=((Math.cos(u)*Math.cos(t))*sy+(Math.cos(u)*Math.sin(t))*cy)*ct-Math.sin(u)*st,size=Z*.14*shrink(am);
+        if(out<-.4)items.push({d:e[2]-.7*shrink(am),text:clip(f.value,TURN>20?11:7),x:e[0],y:e[1],size,al:Math.min(1,(-out-.4)*4)})})}});
+    for(let a=n?end:BODY;a<low;a+=7){const A=eye(on3(a,0)),B=eye(on3(a+7,0));items.push({d:(A[2]+B[2])/2,A,B,c:rgb(C.pearl,.22),w:1.2})} // still to come
+    {const M=Array.from({length:60},(_,j)=>eye(on3(0,j/30*Math.PI))),gate=eye(on3(0,0,0))[2];(front>.25?within:items).push({d:eye(on3(88,0,0))[2]+.3,P:ring(88),c:rgb([20,11,16])});
+      if(front>.25)items.push({d:gate,P:M,c:rgb([20,11,16]),within:within.sort((a,b)=>b.d-a.d)});
+      M.forEach((A,j)=>{const B=M[(j+1)%60];items.push({d:front>.25?gate-.01:(A[2]+B[2])/2-.03,A,B,c:'#fff6e2',w:Math.max(2.5,Z*.035)})})}
+    // What is true now: a light on the rim, and a thread down past every wall that went up since it began.
+    open.forEach((f,i)=>{const a=seat(i,open.length,BODY),top=on3(a,0,1.02),walls=rooms.filter(r=>f.start&&r.end>f.start).length,z=Math.min(top[2]-.02,depth(walls?BODY+(walls-1+g)*TURN:6)),c=f.fight?C.fire:C.true_,p=G.picked&&G.picked.id===f.id;
+      const m=Math.max(1,Math.ceil((top[2]-z)/.14));let A=eye(top);for(let j=1;j<=m;j++){const B=eye([top[0],top[1],top[2]+(z-top[2])*j/m]);items.push({d:(A[2]+B[2])/2-.02,A,B,c:rgb(p?C.dug:c,p?1:.55),w:p?2.6:1.4});A=B}
+      const drop=isNew(f)&&!still.matches?Math.max(0,1-(ms-G.came)/700):0,e=eye([top[0],top[1],top[2]+drop*1.6]),t=R0(a+20),out=(Math.cos(t)*sy+Math.sin(t)*cy)*ct;
+      items.push({d:e[2]-.12,f,x:e[0],y:e[1],r:Math.min(.06,1.3/open.length)*Z*(1-look*.5)});
+      if(open.length<9&&look<.4&&out<-.5)items.push({d:e[2]-.6,text:clip(titled(f),24),x:e[0],y:e[1]-Z*.13-4,size:Math.max(13,Z*.1),al:Math.min(1,(-out-.5)*5)})});
+    items.sort((a,b)=>b.d-a.d);
+    const path=P=>{cx.beginPath();P.forEach((p,i)=>i?cx.lineTo(p[0],p[1]):cx.moveTo(p[0],p[1]));cx.closePath()},fill=o=>{path(o.P);cx.fillStyle=cx.strokeStyle=o.c;cx.lineWidth=.8;cx.fill();cx.stroke()};
+    for(const o of items){
+      if(o.within){cx.save();path(o.P);cx.clip();fill(o);o.within.forEach(fill);cx.restore();faces.push(o)}
+      else if(o.P){fill(o);if(o.edge){cx.beginPath();cx.moveTo(o.P[0][0],o.P[0][1]);cx.lineTo(o.P[1][0],o.P[1][1]);cx.strokeStyle=rgb([255,236,200],.75);cx.lineWidth=1.6;cx.stroke()}faces.push(o)}
+      else if(o.f)light(o.f,o.x,o.y,Math.max(4,o.r),ms);
+      else if(o.text)tag(o.text,o.x,o.y,Math.max(11,Math.min(26,o.size)),o.al,W);
+      else{cx.beginPath();cx.moveTo(o.A[0],o.A[1]);cx.lineTo(o.B[0],o.B[1]);cx.strokeStyle=o.c;cx.lineWidth=o.w;cx.stroke()}}
+    if(front>.4&&look>.35)argue(eye(on3(0,0,0)),Z*TUBE,(look-.35)/.65,ms,open,W);
+  }
+  // In the mouth: the first thing that is in dispute, with its rivals face to face.
+  function argue([x,y],R,al,ms,open,W){
+    const f0=G.picked&&G.picked.fight?G.picked:open.find(f=>f.fight&&S().fight.includes(f.id))||open.find(f=>f.fight);if(!f0)return;
+    const all=open.filter(f=>f.fight&&f.key===f0.key&&f.given===f0.given),fs=all.slice(0,3),h=R*1.0/fs.length,size=Math.max(15,Math.min(30,R*.2));
+    cx.save();cx.globalAlpha=al;
+    fs.forEach((f,i)=>{const yy=y+(i-(fs.length-1)/2)*h,flick=still.matches?1:.75+.25*Math.sin(ms/170+i*2);
+      const glow=cx.createRadialGradient(x,yy,0,x,yy,R*.7);glow.addColorStop(0,rgb(C.fire,.5*flick));glow.addColorStop(1,rgb(C.fire,0));cx.fillStyle=glow;cx.beginPath();cx.ellipse(x,yy,R*.8,h*.62,0,0,7);cx.fill();
+      if(i){cx.beginPath();const ym=yy-h/2;for(let k=0;k<=12;k++){const xx=x-R*.5+R*k/12,yk=ym+(k%2?1:-1)*R*.035*flick;k?cx.lineTo(xx,yk):cx.moveTo(xx,yk)}cx.strokeStyle=rgb(C.dug,.9);cx.lineWidth=2.5;cx.stroke()}
+      tag(clip(titled(f),26),x,yy-size*.35,size,al,W);tag(clip(whoSays(f),34),x,yy+size*.65,Math.max(12,size*.55),al,W)});
+    if(all.length>3)tag(`and ${all.length-3} more`,x,y+R*.78,14,al,W);
+    cx.restore();cx.globalAlpha=1}
+  const whoSays=f=>{const w=new Set();for(const s of G.steps.slice(0,G.t))for(const c of s.said)if(c.key.toLowerCase()===f.key.toLowerCase()&&c.value===f.value&&(c.given||'').toLowerCase()===(f.given||'').toLowerCase()&&!c.same_as&&!c.never&&!c.ended)w.add(c.who);return[...w].join(', ')};
+
+  // Laid flat: the same walls on a spiral, three times as wide each time round.
+  function layFlat(W,H,ms,open,rooms){
+    const n=rooms.length,EACH=n>30?Math.max(7,20*30/n):20,grow=Math.log(3)/360,g=G.g,Q=Math.min(W/560,H/540),X=W*.53,Y=H*.53,R=a=>300*Math.exp(-grow*a);
+    const at=(a,r=R(a))=>{const t=R0(a+20);return[X+r*Math.cos(t)*Q,Y-r*Math.sin(t)*Q]};
+    const cell=(a,b)=>{const p=new Path2D(),arc=(a,b,off,first)=>{const m=Math.max(2,Math.ceil(Math.abs(b-a)/5));for(let i=0;i<=m;i++){const x=a+(b-a)*i/m,q=at(x,R(x+off));first&&!i?p.moveTo(...q):p.lineTo(...q)}},wall=(a,out)=>p.quadraticCurveTo(...at(a+11,(R(a)+R(a+360))/2),...at(a,out?R(a):R(a+360)));
+      arc(a,b,0,true);wall(b,false);arc(b,a,360);if(a)wall(a,true);p.closePath();return p};
+    const end=BODY+Math.max(0,n-1+g)*EACH,put=(p,c,line,w,room)=>{cx.fillStyle=c;cx.fill(p);cx.strokeStyle=line;cx.lineWidth=w;cx.stroke(p);faces.push({p,room})};
+    cx.beginPath();for(let a=end;a<=Math.max(end+30,1000);a+=6){const q=at(a);a===end?cx.moveTo(...q):cx.lineTo(...q)}cx.strokeStyle=rgb(C.pearl,.3);cx.lineWidth=1.5;cx.stroke();
+    for(let i=n-1;i>=0;i--){const a=i?BODY+(i-1+g)*EACH:BODY,b=BODY+(i+g)*EACH,r=rooms[i];if(b-a<.6)continue;const p=G.picked&&G.picked.end===r.end;
+      put(cell(a,b),rgb(p?C.dug:mix(C.past,[88,74,130],Math.min(1,i/8))),'#ffeccb',1.6,r);
+      if(i||g>.9){const m=(a+b)/2+4,q=at(m,(R(m)+R(m+360))/2),size=R(m)*.05*Q;if(size>7)tag(clip(r.facts[0].value,8)+(r.facts.length>1?` +${r.facts.length-1}`:''),q[0],q[1],Math.max(11,Math.min(15,size)),1,W)}}
+    put(cell(0,BODY),rgb(mix(C.deep,[120,70,60],.35)),'#fff6e2',3,null);
+    open.forEach((f,i)=>{const a=seat(i,open.length,BODY),drop=isNew(f)&&!still.matches?Math.max(0,1-(ms-G.came)/700):0,[x,y]=at(a,R(a)*(1+drop*.25));light(f,x,y,open.length<12?9:5,ms);
+      if(open.length<12)tag(clip(titled(f),22),...at(a,R(a)*(i%2?.8:.66)),14,1,W)});
+  }
+
+  // ---- hands
+  let down=null;
+  cv.onpointerdown=e=>{down={x:e.clientX,y:e.clientY,yaw:G.to,tilt:G.tilt,far:0};cv.setPointerCapture(e.pointerId)};
+  cv.onpointermove=e=>{if(!down)return;const dx=e.clientX-down.x,dy=e.clientY-down.y;down.far=Math.max(down.far,Math.hypot(dx,dy));if(G.flat||down.far<5)return;G.moved=G.turned=true;G.yaw=G.to=down.yaw-dx*.009;G.tilt=Math.max(-.1,Math.min(1.2,down.tilt+dy*.005));if(G.lookTo){G.lookTo=0;press()}wake()};
+  cv.onpointerup=e=>{const d=down;down=null;if(!d||d.far>=5)return;const b=cv.getBoundingClientRect(),x=e.clientX-b.left,y=e.clientY-b.top;pick(x,y)};
+  cv.onpointercancel=()=>down=null;
+  const inside=(P,x,y)=>{let r=false;for(let i=0,j=P.length-1;i<P.length;j=i++)if((P[i][1]>y)!==(P[j][1]>y)&&x<(P[j][0]-P[i][0])*(y-P[i][1])/(P[j][1]-P[i][1])+P[i][0])r=!r;return r};
+  function pick(x,y){let top=-1;faces.forEach((f,i)=>{if(f.p?cx.isPointInPath(f.p,x*Math.min(2,devicePixelRatio||1),y*Math.min(2,devicePixelRatio||1)):inside(f.P,x,y))top=i});
+    const l=lights.filter(l=>Math.hypot(l.x-x,l.y-y)<l.r&&l.after>top).pop(),room=top>=0&&faces[top].room;pause();
+    G.picked=l?l.f:room?room.facts[0]:null;held();wake()}
+  cv.onkeydown=e=>{const k=e.key;if(k==='ArrowLeft'||k==='ArrowRight'){if(G.flat)return;G.moved=G.turned=true;G.to+=k==='ArrowLeft'?-.3:.3;if(G.lookTo){G.lookTo=0;press()}wake()}else if(k===' '||k==='Enter')G.playing?pause():play();else return;e.preventDefault()};
+  G.watch=new ResizeObserver(wake);G.watch.observe(cv);press();
+  G.wake=wake;
+  return G;
+}
+function putAway(){if(glass){glass.closed=true;clearTimeout(glass.timer);glass.watch.disconnect();glass=null}}
+function openGlass(name,live){if(D0&&!(D0.steps&&D0.steps[name]))return;putAway();if(!live)away();glass=makeGlass(name,live);glass.load(true);show();if(!live)glass.start();if(!live)glass.box.scrollIntoView({block:'nearest',behavior:still.matches?'auto':'smooth'})}
+
+// ---- the desk: ask something, and a new shell grows
+// The question asked from this page: when that was, whether its shell has been opened, and whether they have gone to look at something else.
+let mine=null;
+function desk(){
+  const D=$('desk');if(D0||data.fixed){D.hidden=true;return}D.hidden=false;
+  const w=data.work,busy=data.doing==='asking',here=w&&busy;
+  $('go').textContent=busy?'Looking…':'Find out';$('go').setAttribute('aria-disabled',!!data.doing);const stop=$('halt');if(!busy&&document.activeElement===stop)$('q').focus({preventScroll:true});stop.hidden=!busy;
+  const stage=here&&w.stage||'starting',doing={planning:'Working out what to look for',searching:'Searching the documentation',reading:'Reading',starting:'Starting'}[stage]||stage[0].toUpperCase()+stage.slice(1);
+  const P=$('progress'),known=here&&stage!=='planning'&&stage!=='starting',facts=known?w.pages.reduce((n,p)=>n+p.facts,0):0;
+  const said=busy?doing+(facts?`. ${facts===1?'1 fact':facts+' facts'} so far`:'')+'…':told;
+  if($('stage').textContent!==said)$('stage').textContent=said;
+  P.replaceChildren(...(known?w.pages:[]).map(p=>el('li',p.state,p.title,el('small','',{waiting:'waiting',reading:'being read',failed:'couldn’t be used',read:p.facts===1?'1 fact':`${p.facts} facts`}[p.state]||p.state))));
+}
+// Kept over a reload: what is in the box, or was being worked on.
+const keepDesk=()=>{try{sessionStorage.setItem('nautilus-desk',JSON.stringify({q:$('q').value,pages:$('pages').value,model:(document.querySelector('[name=model]:checked')||{}).value,cut:mine?mine.q:''}))}catch{}};
+let told=''; // how the last question went, for as long as that is news
+// Follow a question for whoever asked it here, unless they have gone to look at something else.
+function follow(before){
+  const w=data.work,there=w&&w.kept&&data.shells.some(s=>s.name===w.name);
+  if(mine&&data.doing==='asking'&&there&&!mine.shown&&!mine.left){mine.shown=true;shell=w.name;fact=null;open=[];asked=false;looking=null;openGlass(shell,true);return}
+  if(before!=='asking'||data.doing)return;
+  if(glass)glass.live=false;
+  told=data.said==='Aborted!'||mine&&mine.halted&&data.said?'Stopped. What it had found is kept.':data.said;
+  if(there&&!data.said){
+    if(mine&&$('q').value.trim()===mine.q)$('q').value='';
+    if(!mine||mine.left)told=`Done. The answer is with the shell “${w.name}”.`;
+    else{putAway();mine=null;shell=null;pick(w.name);const a=document.querySelector('.answer');if(a)a.scrollIntoView({block:'nearest',behavior:still.matches?'auto':'smooth'})}
+  }
+  mine=null;
+}
+async function askIt(){
+  const q=$('q').value.trim();if(!q||data.doing){$('q').focus();return}
+  const model=document.querySelector('[name=model]:checked').value,pages=+$('pages').value;
+  try{localStorage.setItem('nautilus-ask',JSON.stringify({model,pages}))}catch{}
+  mine={q};told='';data.doing='asking';data.about=q;data.work=null;data.said='';desk();
+  const r=await fetch('ask',{method:'POST',headers:{'X-Nautilus-Key':document.body.dataset.key},body:JSON.stringify({question:q,model,pages})}).catch(()=>null);
+  if(!r||!r.ok){data.doing='';data.said=r?(await r.text()).trim():'The app has been closed.';told=data.said;mine=null;show();return}
+  if(mine)mine.turn=(await r.json()).turn;
+}
+$('desk').onsubmit=e=>{e.preventDefault();askIt()};
+$('q').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();askIt()}};
+$('halt').onclick=()=>{if(mine)mine.halted=true;$('stage').textContent='Stopping. What it has found stays.';fetch('stop',{method:'POST',headers:{'X-Nautilus-Key':document.body.dataset.key}}).catch(()=>{})};
+$('pages').oninput=()=>$('npages').textContent=$('pages').value;
+try{const s=JSON.parse(localStorage.getItem('nautilus-ask'))||{};if(s.pages>0&&s.pages<21)$('pages').value=s.pages;const m=[...document.querySelectorAll('[name=model]')].find(x=>x.value===s.model);if(m)m.checked=true}catch{}
+try{const s=JSON.parse(sessionStorage.getItem('nautilus-desk'));sessionStorage.removeItem('nautilus-desk');if(s){$('q').value=s.q;$('pages').value=s.pages;const m=[...document.querySelectorAll('[name=model]')].find(x=>x.value===s.model);if(m)m.checked=true;if(s.cut)told=s.cut===s.q.trim()?'The app was started again before that was answered. Ask again to go on.':`The app was started again before “${s.cut}” was answered.`}}catch{}
+$('npages').textContent=$('pages').value;
+
+// What was asked, and what it came to. Each number leads to the fact it rests on.
+function answer(s,fs){
+  if(at)return null;
+  const failed=s.failed&&el('p','miss',`The last question about this wasn’t answered: ${s.failed}`);
+  const old=s.earlier&&s.answer&&s.answer.length>0&&el('p','miss','This is the answer from before'+(s.answered&&s.answered!==s.question?`, to “${s.answered}”`:'')+'.');
+  if(!s.answer||!s.answer.length)return failed?el('div','card answer',failed):null;
+  const cite=n=>{const r=s.rests[n-1],f=r&&fs.find(f=>f.key.toLowerCase()===r.key.toLowerCase()&&f.value===r.value&&(f.given||'').toLowerCase()===(r.given||'').toLowerCase());if(!f)return null;const b=button('cite',()=>choose(f),`[${n}]`);b.dataset.k='cite|'+n;b.setAttribute('aria-label',`Fact ${n}: ${f.key}, ${f.value}`);return b};
+  const line=a=>[a.text+' ',...a.cites.map(cite),a.worked_out&&el('i','','(worked out, not quoted)')],steps=s.answer.filter(a=>a.part==='steps'),said=s.answer.filter(a=>a.part!=='steps');
+  return el('div','card answer',failed,old,...said.map(a=>el('p','',...line(a))),steps.length>0&&el('ol','',...steps.map(a=>el('li','',...line(a)))),s.missing&&s.missing.length>0&&el('p','miss','Not settled: '+s.missing.join('; ')));
+}
 
 // ---- the room
 function show(){
@@ -384,14 +693,15 @@ function show(){
   const spines=[];
   for(const b of data.books){const eds=editions(b);if(b.editions[0].sha&&!eds.length)continue;
     for(const e of eds.length?eds:b.editions){const c={book:b.id,sha:e.sha},out=onTable.has(id(c)),old=isOld(b,e.sha),found=looking&&!looking.shells&&id(looking)===id(c);
-      const x=button('spine'+(old?' old':'')+(out?' gone':'')+(found?' found':''),()=>{if(shell){const p=places();opened(c);glide(p)}else{open=[c];looking={...c,shells:true};const p=places();show();glide(p)}},
+      const x=button('spine'+(old?' old':'')+(out?' gone':'')+(found?' found':''),()=>{away();if(shell){const p=places();if(glass&&open.some(o=>id(o)===id(c))){putAway();show()}else{putAway();opened(c)}glide(p)}else{open=[c];looking={...c,shells:true};const p=places();show();glide(p)}},
         el('i'),el('i'),el('span','',b.title),found&&el('em','','newer'));
       const h=hash(b.id);x.style.setProperty('--c',cloth[h%cloth.length]);x.style.setProperty('--w',(e.chars?Math.round(26+Math.min(26,Math.sqrt(e.chars)/9)):22)+'px');x.style.setProperty('--h',(e.sha?122+h%30:100+h%18)+'px');x.style.setProperty('--lean',(h%7===0?3.5:h%11===0?-3:0)+'deg');
       x.dataset.copy=id(c);x.dataset.k='spine|'+id(c);x.dataset.cloth=cloth[h%cloth.length];
       x.setAttribute('aria-label',b.title+(copyName(b,e.sha)?', '+copyName(b,e.sha):'')+(old?', old':'')+(out?', on the table':''));x.title=b.title+(copyName(b,e.sha)?' ('+copyName(b,e.sha)+')':'');spines.push(x)}}
   $('books').replaceChildren(...spines);
   [$('shells').scrollLeft,$('books').scrollLeft]=keepScroll;
-  table(s,fs,onTable);
+  if(glass&&glass.name!==shell)putAway();
+  table(s,fs,onTable);desk();
   $('main').classList.toggle('busy',!!data.doing);
   $('chain').className='chain'+(data.broken||data.lost?' bad':'');
   $('chain').textContent=D0?D0.about:data.broken?`The record is broken at event ${data.broken}`:data.lost?(data.lost>1?`${data.lost} lines of the record can’t be read`:'A line of the record can’t be read'):`${data.events} events, chain intact`;
@@ -404,11 +714,12 @@ function show(){
 }
 function table(s,fs,onTable){
   const T=$('table');
+  if(glass&&s){T.style.display='block';if(T.firstChild!==glass.box)T.replaceChildren(glass.box);glass.wake();return}
   if(!s&&!open.length){T.style.display='block';T.replaceChildren(el('div','empty',el('p','',data.shells.length?'Take a shell out of the case.':'The case is empty.'),el('p','',data.shells.length?'Its books will come to the table.':'Ask something with nautilus-live, and it will be here.')));return}
   T.style.display='';
   const left=el('div','stand');
   if(s){
-    const big=el('div','big');big.append(drawShell(s,250));left.append(big);
+    const big=button('big',()=>openGlass(s.name),drawShell(s,250));big.tabIndex=-1;big.setAttribute('aria-hidden','true');big.dataset.k='big';left.append(big,!D0||D0.steps&&D0.steps[s.name]?button('btn',()=>openGlass(s.name),'Play this shell'):'');
     const list=el('div','card facts',el('h2','',s.name),s.question&&el('p','q',s.question));
     for(const k of [...new Set(fs.map(f=>f.key))]){list.append(el('h3','',k));
       for(const f of fs.filter(f=>f.key===k)){
@@ -416,6 +727,7 @@ function table(s,fs,onTable){
         const extra=[f.given&&'when '+f.given,f.state==='past'&&(f.by?`until ${day(f.end)}, then ${f.by}`:`until ${day(f.end)}`),f.state==='never'&&(fs.some(o=>o.key===k&&o.value===f.value&&o.given&&!f.given)?'only in some cases':'never true'),f.state==='disputed'&&'they disagree'].filter(Boolean).join('; ');
         const b=button('fact '+f.state+(same(f,fact)?' on':''),()=>{choose(f);if(innerWidth<=640){const x=document.querySelector('.book');x&&x.scrollIntoView({block:'start',behavior:still.matches?'auto':'smooth'})}},el('span','',el('b','',f.value),extra&&el('small','',extra),stale&&el('small','new','from an old edition'),f.doubted&&el('small','new','not found the last time it was read')));
         b.dataset.k=['fact',f.key,f.value,f.given,f.start].join('|');b.setAttribute('aria-pressed',same(f,fact));list.append(b)}}
+    const said=answer(s,fs);if(said)left.append(said);
     left.append(list);
     const paged=copies(fs).some(c=>c.sha&&bookOf(c.book).url);
     if(paged&&!data.fixed&&!D0&&!at){
@@ -474,7 +786,7 @@ function thread(){
   T.append(svg('path',{d:`M${x1} ${y1}C${x1} ${y1-120} ${x2} ${y2+130} ${x2} ${y2}`}));
 }
 $('books').addEventListener('scroll',thread,{passive:true});addEventListener('resize',thread);
-addEventListener('keydown',e=>{if(e.key!=='Escape')return;if(asked){asked=false;looking=null;show()}else if(open.length){open.pop();show()}else if(shell)pick(shell)});
+addEventListener('keydown',e=>{if(e.key!=='Escape')return;if(glass){glass.shut();return}if(asked){asked=false;looking=null;show()}else if(open.length){open.pop();show()}else if(shell)pick(shell)});
 
 // ---- which day
 function days(){
@@ -485,7 +797,7 @@ function days(){
 }
 let checked=null;
 async function refresh(name,only){
-  checked=only?name:null;data.doing=only?'checking':'reading';data.about=name;data.said='';show();
+  checked=only?name:null;told='';data.doing=only?'checking':'reading';data.about=name;data.said='';show();
   const r=await fetch(`refresh?shell=${encodeURIComponent(name)}&only=${only}`,{method:'POST',headers:{'X-Nautilus-Key':document.body.dataset.key}}).catch(()=>null);
   if(!r||!r.ok){data.doing='';data.said=r?(await r.text()).trim():'The app has been closed.';show()}
 }
@@ -494,7 +806,11 @@ async function look(){
   try{
     const r=D0?null:await fetch('data?seen='+encodeURIComponent(got));
     if(D0||r.status===200){
-      const first=!data;data=D0?D0.data:await r.json();got=data.seen;days();
+      const first=!data,before=data&&data.doing,about=data&&data.about,start=data&&data.start;data=D0?D0.data:await r.json();got=data.seen;
+      if(!first&&data.start!==start){keepDesk();location.reload();return} // the app was started again, and only answers to a page of its own
+      if(mine&&!(data.turn>=mine.turn)){data.doing='asking';data.about=about;data.work=null;got=''}
+      days();
+      if(glass&&!glass.closed)glass.load();if(!first)follow(before);
       if(first){let want='';try{want=decodeURIComponent(location.hash.slice(1))}catch{}if(data.shells.some(s=>s.name===want))pick(want);else show()}
       else if(fact&&shell&&fact.state!=='past'){ // stay with what is true, if that has just moved on
         const s=data.shells.find(x=>x.name===shell),fs=s?factsOf(s):[],was=fs.find(f=>same(f,fact));
