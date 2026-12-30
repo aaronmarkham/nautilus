@@ -52,6 +52,7 @@ type Place struct {
 	Answer   []AnswerRow
 	Rests    []Said // the facts the answer cites, from 1
 	Missing  []string
+	Answered string // the question that Answer is to
 }
 
 // Step is one event in the life of a shell: who said what, and what that did to it.
@@ -84,6 +85,7 @@ type Page struct {
 	Title, URL string
 	Chars      int
 	State      string // waiting, reading, read or failed
+	Now        bool   // chosen for the question being asked now
 	Why        string
 	Facts      int
 	Refused    []Quote
@@ -361,7 +363,7 @@ func (w *World) apply(e Event, now float64) {
 // keepAnswer puts the answer there is aside, for if the next question fails.
 func (p *Place) keepAnswer() {
 	if len(p.Answer) > 0 {
-		p.before = &Place{Answer: p.Answer, Rests: p.Rests, Missing: p.Missing}
+		p.before = &Place{Answer: p.Answer, Rests: p.Rests, Missing: p.Missing, Answered: p.Answered}
 	}
 }
 
@@ -425,7 +427,7 @@ func (w *World) asked(p *Place, e Event, now float64) {
 			question, stage := p.Question, p.Stage
 			p.Question, p.Stage = p.last, ""
 			if p.before != nil {
-				p.Answer, p.Rests, p.Missing = p.before.Answer, p.before.Rests, p.before.Missing
+				p.Answer, p.Rests, p.Missing, p.Answered = p.before.Answer, p.before.Rests, p.before.Missing, p.before.Answered
 			}
 			to = w.place(name)
 			to.keepAnswer()
@@ -450,6 +452,9 @@ func (w *World) asked(p *Place, e Event, now float64) {
 	case "ask_planned":
 		p.Question, p.Stage = clean(e.Question), "searching"
 		p.Answer, p.Rests, p.Missing = nil, nil, nil
+		for _, x := range p.Pages {
+			x.Now = false
+		}
 		for _, k := range e.Keys {
 			p.key(clean(k))
 		}
@@ -457,7 +462,7 @@ func (w *World) asked(p *Place, e Event, now float64) {
 		p.Stage = "reading"
 		for _, l := range e.Pages {
 			x := p.page(clean(l.URL), clean(l.Title))
-			x.State, x.Facts, x.Refused = "waiting", 0, nil
+			x.State, x.Facts, x.Refused, x.Now = "waiting", 0, nil, true
 		}
 	case "page_read":
 		x := at()
@@ -496,7 +501,7 @@ func (w *World) asked(p *Place, e Event, now float64) {
 	case "ask_settling":
 		p.Stage = "settling disagreements"
 	case "ask_answered":
-		p.Failed = ""
+		p.Failed, p.Answered = "", p.Question
 		p.Answer, p.Rests, p.Missing = nil, nil, nil
 		for _, l := range e.Lines {
 			l.Text = clean(l.Text)
@@ -514,6 +519,9 @@ func (w *World) asked(p *Place, e Event, now float64) {
 		p.Stage = ""
 	case "ask_failed":
 		p.Stage, p.Failed = "", clean(e.Why)
+		if p.Failed == "KeyboardInterrupt" {
+			p.Failed = "it was stopped"
+		}
 	}
 }
 

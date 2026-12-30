@@ -16,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 	"unicode"
 )
 
@@ -38,6 +39,7 @@ type Library struct {
 	about string
 	said  string // how that went, if it went wrong
 	turns int    // counts what the log doesn't
+	start string // tells one run of the app from the next
 	lost  int    // lines that can't be read
 }
 
@@ -54,6 +56,7 @@ func (l *Library) serve() (string, error) {
 		return "", err
 	}
 	l.key, l.work.Store = hex.EncodeToString(secret), filepath.Dir(l.Path)
+	l.start = strconv.FormatInt(time.Now().UnixNano(), 36)
 	go http.Serve(at, l)
 	return "http://" + l.host + "/", nil
 }
@@ -144,7 +147,7 @@ func (l *Library) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 func (l *Library) seen() string {
-	return strconv.Itoa(l.chain.N) + "." + strconv.Itoa(l.turns) + "." + strconv.Itoa(l.lost)
+	return l.start + "." + strconv.Itoa(l.chain.N) + "." + strconv.Itoa(l.turns) + "." + strconv.Itoa(l.lost)
 }
 
 var models = map[string]bool{"haiku": true, "sonnet": true, "opus": true}
@@ -259,6 +262,9 @@ func (l *Library) atWork() M {
 	}
 	pages := []M{}
 	for _, x := range p.Pages {
+		if !x.Now { // from another question
+			continue
+		}
 		pages = append(pages, M{"title": x.Title, "state": x.State, "facts": x.Facts, "why": x.Why})
 	}
 	return M{"name": p.Name, "question": p.Question, "stage": p.Stage, "failed": p.Failed, "pages": pages, "kept": len(p.Claims) > 0}
@@ -295,8 +301,13 @@ func (l *Library) catalogue() M {
 		if len(p.Claims) == 0 {
 			continue
 		}
+		// While there is no new answer, the one from before stays, along with what was known about it.
+		from, earlier := p, p.Stage != "" || p.Failed != ""
+		if len(p.Answer) == 0 && p.before != nil {
+			from, earlier = p.before, true
+		}
 		doubted := map[string]bool{}
-		for _, s := range p.Rests {
+		for _, s := range from.Rests {
 			doubted[fold(s.Key)+"\x00"+fold(s.Value)+"\x00"+fold(given(s.Given))] = s.Unconfirmed
 		}
 		keys := []M{}
@@ -349,10 +360,6 @@ func (l *Library) catalogue() M {
 				book(x.URL, x.Title)
 			}
 		}
-		from, earlier := p, false
-		if len(p.Answer) == 0 && p.before != nil {
-			from, earlier = p.before, true
-		}
 		answer := []M{}
 		for _, a := range from.Answer {
 			answer = append(answer, M{"part": a.Part, "text": a.Text, "cites": a.Cites, "worked_out": a.WorkedOut})
@@ -362,11 +369,11 @@ func (l *Library) catalogue() M {
 			rests = append(rests, M{"key": s.Key, "value": s.Value, "given": given(s.Given)})
 		}
 		shells = append(shells, M{"name": name, "question": p.Question, "stage": p.Stage, "answer": answer, "rests": rests,
-			"missing": from.Missing, "failed": p.Failed, "earlier": earlier, "keys": keys})
+			"missing": from.Missing, "failed": p.Failed, "earlier": earlier, "answered": from.Answered, "keys": keys})
 	}
 	stacks := []M{}
 	for _, id := range order {
 		stacks = append(stacks, books[id])
 	}
-	return M{"seen": l.seen(), "events": l.chain.N, "doing": l.doing, "about": clean(l.about), "turn": l.turns, "said": clean(l.said), "fixed": l.Told != nil, "broken": l.chain.Bad, "lost": l.lost, "work": l.atWork(), "shells": shells, "books": stacks}
+	return M{"seen": l.seen(), "start": l.start, "events": l.chain.N, "doing": l.doing, "about": clean(l.about), "turn": l.turns, "said": clean(l.said), "fixed": l.Told != nil, "broken": l.chain.Bad, "lost": l.lost, "work": l.atWork(), "shells": shells, "books": stacks}
 }

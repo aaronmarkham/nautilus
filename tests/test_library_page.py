@@ -309,7 +309,7 @@ def test_a_question_can_be_stopped(tmp_path, visit):
     page.wait_for_function("() => document.querySelector('#stage').textContent.startsWith('Working out')")
     page.locator("#halt").click()
     page.locator("#go", has_text="Find out").wait_for(timeout=15000)
-    assert page.locator("#q").input_value() == Q
+    assert page.locator("#q").input_value() == Q and page.evaluate("document.activeElement.id") == "q"
     assert [e["type"] for e in Nautilus(tmp_path / "s").log.events()][-1] == "ask_failed"
 
 
@@ -478,3 +478,86 @@ def test_a_question_arrives_as_it_was_typed(tmp_path, visit):
         page.reload()
         page.wait_for_selector(".shell")
     assert [e["question"] for e in Nautilus(tmp_path / "s").log.events() if e["type"] == "ask_started"] == typed
+
+
+def test_an_answer_to_another_question_says_so(tmp_path, visit):
+    shell = Nautilus(tmp_path / "s")
+    ask(shell, Q, Reader(FACTS, SETTLED), Docs(DOCS))
+    other = "Does a local schedule do weekends too?"
+    shell.log.add("ask_started", entity="Local schedule", question=other)       # and it's cut off, with no word of that
+    page = visit()
+    page.click(".shell")
+    assert page.locator(".facts .q").inner_text() == other
+    assert f"This is the answer from before, to “{Q}”." in page.locator(".answer").inner_text()
+    shell.log.add("ask_failed", entity="Local schedule", why="KeyboardInterrupt")
+    page.locator(".answer", has_text="wasn’t answered: it was stopped").wait_for()
+    assert f"to “{Q}”." in page.locator(".answer").inner_text() and not page.wrong
+
+
+def test_a_doubt_stays_with_the_answer_from_before(tmp_path, visit):
+    shell = asked(tmp_path, (RULES.replace("A rule can have 5 targets", "Up to 5 targets for a rule"), []))
+    for kind, more in (("ask_started", {"question": Q}), ("ask_planned", {"question": Q, "keys": []}), ("ask_failed", {"why": "usage limit reached"})):
+        shell.log.add(kind, entity="Local schedule", **more)
+    page = visit()
+    page.click(".shell")
+    assert "not found the last time it was read" in page.locator(".facts").inner_text() and "from before" in page.locator(".answer").inner_text()
+
+
+@pytest.mark.parametrize("what", [".fact", ".spine"])
+def test_reading_something_and_typing_the_next_question_are_left_alone(tmp_path, visit, what):
+    Nautilus(tmp_path / "s").observe([Claim("Queue", "size", "1 MB", "2025-01-01", "ann"), Claim("Queue", "size", "2 MB", "2025-01-01", "bob")])
+    page = visit(DOCS, facts=FACTS, rulings=SETTLED, slow=0.7, hash="#Queue")
+    page.locator("#q").fill(Q)
+    page.keyboard.press("Enter")
+    page.locator("#stage", has_text="…").wait_for()
+    page.locator(what).last.click()
+    page.locator("#q").fill("half typed")
+    page.locator("#stage", has_text="Done. The answer is with the shell “Local schedule”.").wait_for(timeout=30000)
+    assert page.locator(".facts h2").inner_text() == "Queue" and page.locator("#q").input_value() == "half typed"
+    assert page.locator(".glass").count() == 0 and not page.wrong
+
+
+def test_a_reload_in_the_middle_still_hears_of_the_answer(tmp_path, visit):
+    page = visit(DOCS, facts=FACTS, rulings=SETTLED, slow=1)
+    page.locator("#q").fill(Q)
+    page.keyboard.press("Enter")
+    page.locator("#stage", has_text="…").wait_for()
+    page.wait_for_timeout(500)
+    page.reload()
+    page.locator("#stage", has_text="Done. The answer is with the shell").wait_for(timeout=30000)
+
+
+def test_a_page_starts_afresh_with_the_app(tmp_path, visit):
+    asked(tmp_path)
+    page = visit()
+    def again(route):
+        got = route.fetch()
+        if got.status != 200:
+            return route.fulfill(response=got)
+        route.fulfill(response=got, json={**got.json(), "start": "another run"})
+    with page.expect_navigation():
+        page.route("**/data?*", again)
+        Nautilus(tmp_path / "s").log.add("ask_started", entity="Local schedule", question="Another?")
+    page.wait_for_selector(".shell")
+
+
+def test_a_book_from_the_shelf_can_be_read_while_a_shell_is_playing(tmp_path, visit):
+    asked(tmp_path)
+    page = visit(hash="#Local%20schedule")
+    page.get_by_role("button", name="Play this shell").click()
+    page.locator(".glass").wait_for()
+    page.locator(".spine").first.click()
+    page.locator(".book").first.wait_for()
+    assert page.locator(".glass").count() == 0 and not page.wrong
+
+
+def test_the_same_voice_again_is_not_one_more(tmp_path, visit):
+    shell = Nautilus(tmp_path / "s")
+    for who, at in (("ann", "2025-01-01"), ("ann", "2025-02-01"), ("bob", "2025-03-01")):
+        shell.observe(Claim("Queue", "size", "1 MB", at, who))
+    page = visit(hash="#Queue")
+    page.get_by_role("button", name="Play this shell").click()
+    said = page.locator(".event b")
+    assert "one more behind it" in said.inner_text()
+    page.get_by_role("button", name="Previous step").click()
+    assert said.inner_text() == "ann has said so before. Nothing moves."
