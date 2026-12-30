@@ -1,4 +1,5 @@
 import json
+import re
 import subprocess
 
 import pytest
@@ -665,3 +666,27 @@ def test_a_person_talking_about_another_value_does_not_silence_a_page(tmp_path, 
     shell.observe(Claim("Local schedule", "targets", "7", "2026-12-05", "ann", **how))
     go("2026-12-05", rules=5, scheduler=10)
     assert targets(shell) == {("5", "", True), ("10", "", True)}
+
+
+@pytest.mark.parametrize("person", [False, True])
+def test_a_condition_on_one_page_leaves_what_others_said_without_it(tmp_path, person):
+    shell, go = limits(tmp_path, {"rules": 10, "scheduler": None if person else 5, "guide": 5})
+    if person:
+        shell.observe(Claim("Local schedule", "targets", "5", "2026-12-01", "ann"))
+    both = [{"given": {"using": "rules"}, "because": "rules allows 10"}, {"given": {"using": "guide"}, "because": "guide allows 5"}]
+
+    class Picks(Reader):    # the ids are numbers in the prompt, so go by the passage
+        def __call__(self, prompt):
+            if "Disagreement about" not in prompt:
+                return super().__call__(prompt)
+            ids = {name: int(re.search(r"Statement (\d+): [^\n]*\nFrom \"" + name, prompt)[1]) for name in ("rules", "guide")}
+            return json.dumps({"rulings": [{**r, "id": ids[n]} for r, n in zip(both, ("rules", "guide"))]})
+    docs = Docs({"rules": "# rules\n\nrules allows 10 targets. New.", "scheduler": "# scheduler\n\n" + ("Nothing to see here." if person else "scheduler allows 5 targets."), "guide": "# guide\n\nguide allows 5 targets."})
+    refresh(shell, "Local schedule", Picks({"rules": [fact("targets", "10", "rules allows 10 targets")]}), docs, today="2026-12-05")
+    assert {(v, g) for v, g, _ in targets(shell)} == {("10", "rules"), ("5", "guide"), ("5", "")}
+    (five,) = [f for f in reconcile(shell.claims("Local schedule"), shell.schema).facts if f.value == "5" and not f.given]
+    assert set(five.observers) == {"ann" if person else "scheduler"} and five.start == "2026-12-01"
+    if person:
+        return
+    go("2026-12-09", rules=10, scheduler=5, guide=20)      # and it can still disagree later
+    assert ("5", "", True) in targets(shell) and ("20", "", True) in targets(shell)
