@@ -293,7 +293,8 @@ def test_a_question_asked_here_becomes_a_shell_with_an_answer(tmp_path, visit):
     assert (tmp_path / "model").read_text().split() == ["model", "haiku"]
     assert page.locator(".answer").inner_text().strip() == "It depends. [1][2][3]"
     page.locator(".cite").first.click()
-    assert page.locator(".fact.on").count() == 1 and page.locator(".text mark").count()
+    page.locator(".text mark").first.wait_for()     # once the page has come
+    assert page.locator(".fact.on").count() == 1
     assert {f["title"] for e in Nautilus(tmp_path / "s").log.events() if e["type"] == "ask_chose" for f in e["pages"]} == {"rules", "scheduler"}
     page.reload()
     page.get_by_text("Settings").click()
