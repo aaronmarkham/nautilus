@@ -145,11 +145,23 @@ func (p *Place) voices(f Fact) (out []Heard) {
 	if f.Canonical != "" {
 		also[fold(f.Canonical)] = true
 	}
+	apart := map[string]bool{} // what other facts go by
+	for _, o := range p.Facts {
+		if fold(o.Key) == fold(f.Key) && o.Given == f.Given && fold(o.Value) != fold(f.Value) {
+			apart[fold(o.Value)] = true
+		}
+	}
 	means := func(h Heard) bool { return also[fold(h.Value)] || h.Canonical != "" && also[fold(h.Canonical)] }
 	for range 3 {
 		for _, h := range p.Claims {
-			if h.SameAs != "" && fold(h.Key) == fold(f.Key) && means(h) {
-				also[fold(clean(h.SameAs))] = true
+			if h.SameAs == "" || h.Never || h.Ended || fold(h.Key) != fold(f.Key) {
+				continue
+			}
+			// Either can be the one it goes by. If both are on record, they were never joined.
+			if other := clean(h.SameAs); means(h) && !apart[fold(other)] {
+				also[fold(other)] = true
+			} else if also[fold(other)] && !apart[fold(h.Value)] {
+				also[fold(h.Value)] = true
 			}
 		}
 	}
@@ -451,7 +463,11 @@ func (w *World) asked(p *Place, e Event, now float64) {
 			if q.Because == "" { // or else it is the same one, read again
 				x.Facts++
 			}
-			w.quotes[q.Claim] = Heard{Title: x.Title, URL: x.URL, Quote: clean(q.Quote), Because: clean(q.Because), Note: clean(q.Note), SHA: w.current[x.URL]}
+			sha := e.SHA
+			if sha == "" { // a log from before that was written down
+				sha = w.current[x.URL]
+			}
+			w.quotes[q.Claim] = Heard{Title: x.Title, URL: x.URL, Quote: clean(q.Quote), Because: clean(q.Because), Note: clean(q.Note), SHA: sha}
 		}
 	case "ask_settling":
 		p.Stage = "settling disagreements"
