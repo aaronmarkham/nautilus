@@ -55,6 +55,8 @@
 - `nautilus.yaml` beside a store changes quorum, freshness and the rest without code, for all keys, a
   pattern or one key. `nautilus rules` shows what is in force. `nautilus-live --feed` takes `--rules`,
   and uses a new temporary store unless you name one with `--store`. `NAUTILUS_STORE` doesn't count there.
+- The library can ask: a question at the desk becomes a new shell, with its answer. And it can play
+  a shell back, in the round or flat, from every event in its log.
 - `nautilus-live --library`: the store in a browser, as shells and the books they came from, with old
   editions beside newer ones.
 - Every claim in the Everest and S3 stories has a page to read and a line from it. A claim fed in with a

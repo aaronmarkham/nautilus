@@ -18,6 +18,7 @@ import (
 type Worker struct {
 	Store string
 	Pages int
+	Model string // which Claude, or "" for the usual one
 
 	mu   sync.Mutex
 	cmd  *exec.Cmd
@@ -42,7 +43,11 @@ func command() ([]string, error) {
 }
 
 func (w *Worker) ask(question string) error {
-	return w.start("ask", "--pages", fmt.Sprint(w.Pages), "--", question)
+	args := []string{"ask", "--pages", fmt.Sprint(w.Pages)}
+	if w.Model != "" {
+		args = append(args, "--model", w.Model)
+	}
+	return w.start(append(args, "--", question)...)
 }
 
 // refresh fetches the pages behind a subject again. Unless it is only a check, it reads those that changed.

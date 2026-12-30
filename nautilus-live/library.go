@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strconv"
+	"strings"
 	"sync"
 )
 
@@ -71,8 +72,13 @@ func (l *Library) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "this is only for this computer", http.StatusForbidden)
 		return
 	}
-	if r.Method == http.MethodPost && r.URL.Path == "/refresh" {
-		l.refresh(w, r)
+	if does := map[string]http.HandlerFunc{"/refresh": l.refresh, "/ask": l.ask, "/stop": l.stop}[r.URL.Path]; does != nil && r.Method == http.MethodPost {
+		// These run things, and cost something, so only the page we served can ask for them.
+		if l.Told != nil || subtle.ConstantTimeCompare([]byte(r.Header.Get("X-Nautilus-Key")), []byte(l.key)) != 1 {
+			http.Error(w, "not from here", http.StatusForbidden)
+			return
+		}
+		does(w, r)
 		return
 	}
 	if r.Method != http.MethodGet {
@@ -100,6 +106,20 @@ func (l *Library) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		h.Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(l.catalogue())
+	case r.URL.Path == "/steps":
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		if err := l.catchUp(); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		p := l.world.Places[r.URL.Query().Get("shell")]
+		if p == nil {
+			http.Error(w, "there is no such shell", http.StatusNotFound)
+			return
+		}
+		h.Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(p.told())
 	case r.URL.Path == "/page":
 		sha := r.URL.Query().Get("sha")
 		if !hexSHA.MatchString(sha) {
@@ -126,12 +146,43 @@ func (l *Library) seen() string {
 	return strconv.Itoa(l.chain.N) + "." + strconv.Itoa(l.turns) + "." + strconv.Itoa(l.lost)
 }
 
-// refresh has the pages behind one shell fetched again. It is the only thing the page can ask for.
-func (l *Library) refresh(w http.ResponseWriter, r *http.Request) {
-	if l.Told != nil || subtle.ConstantTimeCompare([]byte(r.Header.Get("X-Nautilus-Key")), []byte(l.key)) != 1 {
-		http.Error(w, "not from here", http.StatusForbidden)
+var models = map[string]bool{"haiku": true, "sonnet": true, "opus": true}
+
+// ask has a question looked into, as "nautilus ask" does. What comes of it arrives through the log.
+func (l *Library) ask(w http.ResponseWriter, r *http.Request) {
+	var q struct {
+		Question, Model string
+		Pages           int
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 10_000)).Decode(&q); err != nil {
+		http.Error(w, "that wasn't a question", http.StatusBadRequest)
 		return
 	}
+	q.Question = strings.Join(strings.Fields(clean(q.Question)), " ")
+	if n := len([]rune(q.Question)); n == 0 || n > 500 || q.Pages < 1 || q.Pages > 20 || !models[q.Model] {
+		http.Error(w, "a question can be up to 500 characters, with 1 to 20 pages", http.StatusBadRequest)
+		return
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.work.Pages, l.work.Model = q.Pages, q.Model
+	if err := l.work.ask(q.Question); err != nil {
+		http.Error(w, clean(err.Error()), http.StatusConflict)
+		return
+	}
+	l.doing, l.about, l.said = "asking", q.Question, ""
+	l.turns++
+	w.WriteHeader(http.StatusAccepted)
+}
+
+// stop ends whatever is being done. What it has put on record stays.
+func (l *Library) stop(w http.ResponseWriter, r *http.Request) {
+	go l.work.stop()
+	w.WriteHeader(http.StatusAccepted)
+}
+
+// refresh has the pages behind one shell fetched again.
+func (l *Library) refresh(w http.ResponseWriter, r *http.Request) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if err := l.catchUp(); err != nil {
@@ -171,6 +222,39 @@ func (l *Library) catchUp() error {
 }
 
 type M = map[string]any
+
+// told is the life of a shell, a step at a time.
+func (p *Place) told() []M {
+	out := []M{}
+	for _, s := range p.Steps {
+		said, facts := []M{}, []M{}
+		for _, x := range s.Said {
+			said = append(said, M{"who": x.Who, "key": x.Key, "value": x.Value, "given": given(x.Given), "at": x.At,
+				"never": x.Never, "ended": x.Ended, "same_as": x.SameAs})
+		}
+		for _, f := range s.Facts {
+			facts = append(facts, M{"id": f.id, "key": f.Key, "value": f.Value, "given": f.Given, "start": f.Start, "end": f.End, "by": f.By})
+		}
+		out = append(out, M{"ts": s.TS, "why": s.Why, "said": said, "facts": facts, "open": some(s.Open), "shut": some(s.Shut),
+			"gone": some(s.Gone), "fight": some(s.Fight), "settle": some(s.Settle)})
+	}
+	return out
+}
+
+func some(ids []int) []int { return append([]int{}, ids...) }
+
+// work is how far the last question has come.
+func (l *Library) atWork() M {
+	p := l.world.Asking
+	if p == nil {
+		return nil
+	}
+	pages := []M{}
+	for _, x := range p.Pages {
+		pages = append(pages, M{"title": x.Title, "state": x.State, "facts": x.Facts, "why": x.Why})
+	}
+	return M{"name": p.Name, "question": p.Question, "stage": p.Stage, "failed": p.Failed, "pages": pages, "kept": len(p.Claims) > 0}
+}
 
 // catalogue is everything the page shows, apart from the text of the pages.
 func (l *Library) catalogue() M {
@@ -272,5 +356,5 @@ func (l *Library) catalogue() M {
 	for _, id := range order {
 		stacks = append(stacks, books[id])
 	}
-	return M{"seen": l.seen(), "events": l.chain.N, "doing": l.doing, "about": l.about, "said": clean(l.said), "fixed": l.Told != nil, "broken": l.chain.Bad, "lost": l.lost, "shells": shells, "books": stacks}
+	return M{"seen": l.seen(), "events": l.chain.N, "doing": l.doing, "about": l.about, "said": clean(l.said), "fixed": l.Told != nil, "broken": l.chain.Bad, "lost": l.lost, "work": l.atWork(), "shells": shells, "books": stacks}
 }

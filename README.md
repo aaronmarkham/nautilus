@@ -138,6 +138,16 @@ a starter file with every setting explained. Signers and substitutions stay in t
 nautilus-live --library            # or press b in the app
 ```
 
+Ask at the desk, and the answer comes back as a new shell. You watch it grow while Claude reads.
+The settings are how many pages to read and which Claude reads them. It is the same as
+`nautilus ask`, so it looks in the AWS documentation and uses your own account.
+
+*Play this shell* goes through everything that ever happened to it, a claim at a time, in the round
+or flat. When two sources disagree, it looks into the mouth, where both are kept until something
+settles it. Click a chamber or a light to see what it is, and from there go to the page behind it.
+
+![The Everest shell, with its sealed chambers](docs/shell.png)
+
 The shells are what is known and the books are the pages it was read from. Take a shell out of its
 case, and its books come to the table, open at the quoted line. A page that has changed since is an
 old edition, and looks it. The helper on it points out the newer one on the shelf, and puts the two
@@ -149,7 +159,7 @@ newer ones* reads only those that changed, and what they no longer say sinks. `n
 how things stood on an earlier day.
 
 It runs on your computer, for your computer: nothing is loaded from elsewhere or sent anywhere,
-except when you ask for a refresh.
+except when you ask something or have pages fetched again.
 
 **The picture.** Each thing to know is a lane. The rim is what is true now, and what used to be
 true lies further in along its lane. Claims fly in from the pages on the left, and a lane turns

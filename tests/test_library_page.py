@@ -48,7 +48,10 @@ def visit(app, chrome, tmp_path):
     def go(pages=None, width=1300, hash="", **how):
         fake = tmp_path / "fake.py"
         fake.write_text(f"import sys\nsys.path[:0] = [{str(HERE.parent)!r}]\nfrom tests.test_ask import *\nimport nautilus_memory.cli as cli\n"
-                        f"cli.Library = lambda server: Docs({pages!r})\ncli.pick = lambda *a: Reader({how.get('facts')!r})\ncli.main()\n", "utf-8")
+                        f"cli.Library = lambda server: Docs({pages!r})\nread = Reader({how.get('facts')!r}, {how.get('rulings', ())!r})\n"
+                        f"def slow(prompt):\n    import time; time.sleep({how.get('slow', 0)})\n    return read(prompt)\n"
+                        f"def chosen(line, model):\n    print('model', model, file=open({str(tmp_path / 'model')!r}, 'w')); return slow\n"
+                        f"cli.pick = chosen\ncli.main()\n", "utf-8")
         env = {**os.environ, "BROWSER": "true", "NAUTILUS_CMD": f"{sys.executable} {fake}"}
         running.append(subprocess.Popen([str(app), "--library", "--store", str(tmp_path / "s")], stdout=subprocess.PIPE, text=True, env=env))
         url = re.search(r"http://\S+", running[-1].stdout.readline())[0]
@@ -58,7 +61,9 @@ def visit(app, chrome, tmp_path):
         page.wrong = []
         page.on("pageerror", lambda e: page.wrong.append(str(e)))
         page.goto(url + hash)
-        page.wait_for_selector(".shell")
+        page.wait_for_selector("form.desk")
+        if (tmp_path / "s" / "nautilus-log.jsonl").exists():
+            page.wait_for_selector(".shell")
         return page
     yield go
     for c in contexts:
@@ -267,3 +272,83 @@ def test_two_wordings_of_a_value_are_two_sources_of_one_fact(tmp_path, visit):
     data = json.loads(page.evaluate("fetch('data').then(r => r.text())"))
     who = {k["name"]: {v["who"] for f in k["facts"] for v in f["voices"]} for k in data["shells"][0]["keys"]}
     assert who == {"zone": {"ann", "bob"}, "n": {"ann", "cat"}}
+
+
+DOCS = {"rules": RULES, "scheduler": SCHEDULER}
+
+
+def test_a_question_asked_here_becomes_a_shell_with_an_answer(tmp_path, visit):
+    page = visit(DOCS, facts=FACTS, rulings=SETTLED, slow=0.5)
+    assert page.locator(".shell").count() == 0
+    page.get_by_text("Settings").click()
+    page.get_by_label("Haiku").check()
+    page.locator("#pages").evaluate("e => { e.value = 3; e.dispatchEvent(new Event('input')) }")
+    page.locator("#q").fill(Q)
+    page.keyboard.press("Enter")
+    page.locator("#stage", has_text="…").wait_for()
+    page.locator("#progress li", has_text="rules").wait_for(timeout=20000)
+    page.locator(".glass").wait_for(timeout=20000)                          # it grows while you watch
+    page.locator(".answer", has_text="It depends.").wait_for(timeout=30000)
+    assert page.locator("#q").input_value() == "" and page.locator("#halt").is_hidden()
+    assert (tmp_path / "model").read_text().split() == ["model", "haiku"]
+    assert page.locator(".answer").inner_text().strip() == "It depends. [1] [2] [3]"
+    page.locator(".cite").first.click()
+    assert page.locator(".fact.on").count() == 1 and page.locator(".text mark").count()
+    assert {f["title"] for e in Nautilus(tmp_path / "s").log.events() if e["type"] == "ask_chose" for f in e["pages"]} == {"rules", "scheduler"}
+    page.reload()
+    page.get_by_text("Settings").click()
+    assert page.get_by_label("Haiku").is_checked() and page.locator("#npages").inner_text() == "3" and not page.wrong
+
+
+def test_a_question_can_be_stopped(tmp_path, visit):
+    page = visit(DOCS, facts=FACTS, slow=8)
+    page.locator("#q").fill(Q)
+    page.get_by_text("Find out").click()
+    page.wait_for_function("() => document.querySelector('#stage').textContent.startsWith('Working out')")
+    page.locator("#halt").click()
+    page.locator("#go", has_text="Find out").wait_for(timeout=15000)
+    assert page.locator("#q").input_value() == Q
+    assert [e["type"] for e in Nautilus(tmp_path / "s").log.events()][-1] == "ask_failed"
+
+
+def test_only_the_page_itself_can_ask(tmp_path, visit):
+    page = visit(DOCS, facts=FACTS)
+    send = """([path, key, body]) => fetch(path, {method: 'POST', headers: key ? {'X-Nautilus-Key': key} : {}, body}).then(r => r.status)"""
+    key = page.locator("body").get_attribute("data-key")
+    good = json.dumps({"question": "x", "model": "sonnet", "pages": 6})
+    assert [page.evaluate(send, [p, k, good]) for p in ("ask", "stop", "refresh?shell=x") for k in ("", "0" * 32)] == [403] * 6
+    for bad in ("", "{", '{"question": " "}', json.dumps({"question": "x", "model": "--with=sh", "pages": 6}), json.dumps({"question": "x" * 501, "model": "opus", "pages": 6}),
+                json.dumps({"question": "x", "model": "opus", "pages": 21})):
+        assert page.evaluate(send, ["ask", key, bad]) == 400
+    assert not (tmp_path / "s" / "nautilus-log.jsonl").exists()
+
+
+def test_a_shell_can_be_played(tmp_path, visit):
+    shell = asked(tmp_path, (TEN, NEW["rules"]))
+    page = visit()
+    page.click(".shell")
+    page.get_by_role("button", name="Play this shell").click()
+    steps = json.loads(page.evaluate("fetch('steps?shell=Local%20schedule').then(r => r.text())"))
+    assert page.locator(".count").inner_text().startswith(f"Step {len(steps)} of {len(steps)}")     # nothing moves by itself for this visitor
+    facts = {}
+    for s in steps:
+        facts.update({f["id"]: f for f in s["facts"]})
+        for n in s["gone"]:
+            del facts[n]
+    held = shell.dig("Local schedule")
+    assert sorted((f["key"], f["value"], f["end"] or None) for f in facts.values()) == sorted((f.key, f.value, f.end) for x in held for f in x.facts)
+    seen = [page.locator(".event").inner_text()]
+    while page.get_by_label("Previous step").get_attribute("aria-disabled") != "true":
+        page.get_by_label("Previous step").click()
+        seen.append(page.locator(".event").inner_text())
+    assert len(seen) == len(steps) and any("They disagree" in x for x in seen) and any("sealed off" in x for x in seen)
+    drawn = "(() => { const c = document.querySelector('.dome canvas'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) n += d[i] > 0; return n })()"
+    for view in ("In the round", "Flat"):
+        page.get_by_role("button", name=view).click()
+        page.wait_for_timeout(200)
+        assert page.evaluate(drawn) > 5000
+    page.locator(".held .fact").first.click()       # back to the table, with that fact's book
+    assert page.locator(".glass").count() == 0 and page.locator(".fact.on").count() == 1 and page.locator(".book").count()
+    page.get_by_role("button", name="Play this shell").click()
+    page.get_by_text("Back to the table").click()
+    assert page.evaluate("document.activeElement.textContent") == "Play this shell" and not page.wrong

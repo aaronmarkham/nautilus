@@ -18,6 +18,7 @@ type Fact struct {
 	Why, By           string
 	Who               []string
 	fresh             bool // the event at hand has just put it there
+	id                int  // the same for as long as it is on record, whatever it is called
 }
 
 func (f Fact) name() string {
@@ -37,6 +38,9 @@ type Place struct {
 	Beat   float64 // when it last had news, for the glow on its tab
 	Keys   []string
 	Claims []Heard
+	Steps  []Step
+	ids    int
+	was    map[int]Fact // how it stood after the last step
 
 	// From nautilus ask.
 	Question string
@@ -46,6 +50,14 @@ type Place struct {
 	Answer   []AnswerRow
 	Rests    []Said // the facts the answer cites, from 1
 	Missing  []string
+}
+
+// Step is one event in the life of a shell: who said what, and what that did to it.
+type Step struct {
+	TS, Why                         string
+	Said                            []Said
+	Open, Shut, Gone, Fight, Settle []int  // facts, by number. Shut is sealed, and Gone was struck out or redrawn
+	Facts                           []Fact // those that are new here, or were closed or reworded
 }
 
 // Heard is one claim, and the passage it was taken from if there is one.
@@ -218,6 +230,7 @@ type World struct {
 	Gone     map[string]string     // why an address couldn't be fetched the last time
 	again    map[string][]Heard    // claims found on a later edition too
 	current  map[string]string     // what was read last
+	Asking   *Place                // what the last question is about
 }
 
 func newWorld() *World {
@@ -323,6 +336,50 @@ func (w *World) apply(e Event, now float64) {
 	for _, c := range e.Changes {
 		w.change(p, c)
 	}
+	if len(e.Said)+len(e.Changes) > 0 {
+		p.step(e)
+	}
+}
+
+// step notes what an event did, so that the page can play it back without working any of it out.
+func (p *Place) step(e Event) {
+	s := Step{TS: e.TS, Why: clean(e.Because)}
+	for _, x := range e.Said {
+		x.Key, x.Value, x.Who, x.SameAs = clean(x.Key), clean(x.Value), clean(x.Who), clean(x.SameAs)
+		s.Said = append(s.Said, x)
+	}
+	now := make(map[int]Fact, len(p.Facts))
+	for i := range p.Facts {
+		if p.Facts[i].id == 0 {
+			p.ids++
+			p.Facts[i].id = p.ids
+		}
+		f := p.Facts[i]
+		now[f.id] = f
+		old, had := p.was[f.id]
+		if !had || old.End != "" && f.End == "" {
+			s.Open = append(s.Open, f.id)
+		}
+		if f.End != "" && (!had || old.End == "") {
+			s.Shut = append(s.Shut, f.id)
+		}
+		if f.Disputed && !(had && old.Disputed) {
+			s.Fight = append(s.Fight, f.id)
+		} else if had && old.Disputed && !f.Disputed && f.End == "" {
+			s.Settle = append(s.Settle, f.id)
+		}
+		if !had || old.End != f.End || old.Value != f.Value {
+			s.Facts = append(s.Facts, f)
+		}
+	}
+	for id := range p.was {
+		if _, still := now[id]; !still {
+			s.Gone = append(s.Gone, id)
+		}
+	}
+	sort.Ints(s.Gone)
+	p.was = now
+	p.Steps = append(p.Steps, s)
 }
 
 // asked follows a question being worked on.
@@ -335,6 +392,7 @@ func (w *World) asked(p *Place, e Event, now float64) {
 	switch e.Type {
 	case "ask_started":
 		p.Question, p.Stage, p.Failed = clean(e.Question), "planning", ""
+		w.Asking = p
 	case "ask_named": // it was filed under the question until there was a better name
 		name := w.named(e.Name)
 		to := w.Places[name]
@@ -350,6 +408,7 @@ func (w *World) asked(p *Place, e Event, now float64) {
 			to.Name = name
 		} else if to != p {
 			to.Question, to.Stage, to.Failed = p.Question, p.Stage, ""
+			w.Asking = to
 			w.forget(p)
 		}
 	case "ask_planned":
