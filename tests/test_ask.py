@@ -650,3 +650,18 @@ def test_a_person_is_not_overruled_when_nobody_was_behind_what_they_replaced(tmp
     before, claims = now(shell), len(shell.claims("Local schedule"))
     go("2026-12-12", model=lambda: Stops("", {}), rules=None, scheduler=10)
     assert now(shell) == before and len(shell.claims("Local schedule")) == claims
+
+
+def test_a_dropped_value_goes_even_if_another_page_brings_it_back(tmp_path):
+    shell, _ = limits(tmp_path, {"rules": 20, "scheduler": 5, "guide": 10})
+    docs = Docs({"rules": "# rules\n\nrules allows 20 targets.", "scheduler": "# scheduler\n\nscheduler allows 5 targets. New here.", "guide": "# guide\n\nNothing."})
+    refresh(shell, "Local schedule", Reader({"scheduler": [fact("targets", "5", "scheduler allows 5 targets")], "guide": []}), docs, today="2026-12-05")
+    assert {v for v, *_ in targets(shell)} == {"5", "20"}
+
+
+@pytest.mark.parametrize("how", [{"never": True}, {"ended": True}])
+def test_a_person_talking_about_another_value_does_not_silence_a_page(tmp_path, how):
+    shell, go = limits(tmp_path, {"rules": 5, "scheduler": 5})
+    shell.observe(Claim("Local schedule", "targets", "7", "2026-12-05", "ann", **how))
+    go("2026-12-05", rules=5, scheduler=10)
+    assert targets(shell) == {("5", "", True), ("10", "", True)}
