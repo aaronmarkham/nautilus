@@ -635,7 +635,7 @@ function desk(){
   P.replaceChildren(...(known?w.pages:[]).map(p=>el('li',p.state,p.title,el('small','',{waiting:'waiting',reading:'being read',failed:'couldn’t be used',read:p.facts===1?'1 fact':`${p.facts} facts`}[p.state]||p.state))));
 }
 // Kept over a reload: what is in the box, or was being worked on.
-const keepDesk=()=>{try{sessionStorage.setItem('nautilus-desk',JSON.stringify({q:$('q').value,pages:$('pages').value,model:(document.querySelector('[name=model]:checked')||{}).value,cut:!!mine}))}catch{}};
+const keepDesk=()=>{try{sessionStorage.setItem('nautilus-desk',JSON.stringify({q:$('q').value,pages:$('pages').value,model:(document.querySelector('[name=model]:checked')||{}).value,cut:mine?mine.q:''}))}catch{}};
 let told=''; // how the last question went, for as long as that is news
 // Follow a question for whoever asked it here, unless they have gone to look at something else.
 function follow(before){
@@ -665,7 +665,7 @@ $('q').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventD
 $('halt').onclick=()=>{if(mine)mine.halted=true;$('stage').textContent='Stopping. What it has found stays.';fetch('stop',{method:'POST',headers:{'X-Nautilus-Key':document.body.dataset.key}}).catch(()=>{})};
 $('pages').oninput=()=>$('npages').textContent=$('pages').value;
 try{const s=JSON.parse(localStorage.getItem('nautilus-ask'))||{};if(s.pages>0&&s.pages<21)$('pages').value=s.pages;const m=[...document.querySelectorAll('[name=model]')].find(x=>x.value===s.model);if(m)m.checked=true}catch{}
-try{const s=JSON.parse(sessionStorage.getItem('nautilus-desk'));sessionStorage.removeItem('nautilus-desk');if(s){$('q').value=s.q;$('pages').value=s.pages;const m=[...document.querySelectorAll('[name=model]')].find(x=>x.value===s.model);if(m)m.checked=true;if(s.cut)told='The app was started again before that was answered. Ask again to go on.'}}catch{}
+try{const s=JSON.parse(sessionStorage.getItem('nautilus-desk'));sessionStorage.removeItem('nautilus-desk');if(s){$('q').value=s.q;$('pages').value=s.pages;const m=[...document.querySelectorAll('[name=model]')].find(x=>x.value===s.model);if(m)m.checked=true;if(s.cut)told=s.cut===s.q.trim()?'The app was started again before that was answered. Ask again to go on.':`The app was started again before “${s.cut}” was answered.`}}catch{}
 $('npages').textContent=$('pages').value;
 
 // What was asked, and what it came to. Each number leads to the fact it rests on.

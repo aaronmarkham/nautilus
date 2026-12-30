@@ -545,6 +545,24 @@ def test_a_page_starts_afresh_with_the_app(tmp_path, visit):
     assert page.locator("#q").input_value() == "half typed" and page.locator("#npages").text_content() == "12"
 
 
+@pytest.mark.parametrize("box", [Q, "the next one"])
+def test_a_question_that_was_cut_off_is_named(tmp_path, visit, box):
+    page = visit(DOCS, facts=FACTS, slow=8)
+    page.locator("#q").fill(Q)
+    page.keyboard.press("Enter")
+    page.wait_for_function("() => document.querySelector('#stage').textContent.startsWith('Working out')")
+    page.locator("#q").fill(box)
+
+    def again(route):
+        got = route.fetch()
+        route.fulfill(response=got, json={**got.json(), "start": "another run", "doing": ""}) if got.status == 200 else route.fulfill(response=got)
+    with page.expect_navigation():
+        page.route("**/data?*", again)
+        Nautilus(tmp_path / "s").observe(Claim("Queue", "size", "1 MB", "2025-01-01", "ann"))
+    page.locator("#stage", has_text="before that was answered" if box == Q else f"before “{Q}” was answered").wait_for()
+    assert page.locator("#q").input_value() == box
+
+
 def test_a_book_from_the_shelf_can_be_read_while_a_shell_is_playing(tmp_path, visit):
     asked(tmp_path)
     page = visit(hash="#Local%20schedule")
