@@ -291,7 +291,7 @@ def test_a_question_asked_here_becomes_a_shell_with_an_answer(tmp_path, visit):
     page.locator(".answer", has_text="It depends.").wait_for(timeout=30000)
     assert page.locator("#q").input_value() == "" and page.locator("#halt").is_hidden()
     assert (tmp_path / "model").read_text().split() == ["model", "haiku"]
-    assert page.locator(".answer").inner_text().strip() == "It depends. [1] [2] [3]"
+    assert page.locator(".answer").inner_text().strip() == "It depends. [1][2][3]"
     page.locator(".cite").first.click()
     assert page.locator(".fact.on").count() == 1 and page.locator(".text mark").count()
     assert {f["title"] for e in Nautilus(tmp_path / "s").log.events() if e["type"] == "ask_chose" for f in e["pages"]} == {"rules", "scheduler"}
