@@ -690,3 +690,68 @@ def test_a_condition_on_one_page_leaves_what_others_said_without_it(tmp_path, pe
         return
     go("2026-12-09", rules=10, scheduler=5, guide=20)      # and it can still disagree later
     assert ("5", "", True) in targets(shell) and ("20", "", True) in targets(shell)
+
+
+def timed(tmp_path, first, then, rulings, between=lambda shell: None):
+    """Pages that say how long, all read on one day and again on another, when the model gives rulings by page."""
+    class Picks(Reader):
+        def __call__(self, prompt):
+            if prompt.startswith("Pick"):
+                return '{"read": [1, 2, 3]}'
+            if "Disagreement about" not in prompt:
+                return super().__call__(prompt)
+            ids = {name: int(i) for i, name in re.findall(r'Statement (\d+): [^\n]*\nFrom "(\w+)"', prompt)}
+            return json.dumps({"rulings": [{"id": ids[n], **({"same_as": ids[r]} if isinstance(r, str) else {"given": {"using": n}, "because": f"{n} waits"})}
+                                           for n, r in rulings if n in ids] if self.settles else []})
+
+    def read(pages, day, new, settles, act):
+        reader = Picks({n: [fact("targets", v, f"{n} waits {v}")] for n, v in pages.items()})
+        reader.settles = settles
+        docs = Docs({n: f"# {n}\n\n{n} waits {v}." + new * (n in (then or pages)) for n, v in pages.items()})
+        return act(reader, docs, day)
+    shell = Nautilus(tmp_path)
+    read(first, "2026-12-01", "", False, lambda r, d, day: ask(shell, Q, r, d, today=day))
+    between(shell)
+    again = lambda pages, day, settles: read(pages, day, f" As of {day}.", settles, lambda r, d, day: refresh(shell, "Local schedule", r, d, today=day))
+    again({**first, **then}, "2026-12-05", True)
+    have = lambda: {(f.value, f.given[0][1] if f.given else "", f.contested) for f in reconcile(shell.claims("Local schedule"), shell.schema).facts if f.key == "targets" and f.end is None}
+    return shell, again, have
+
+
+def test_another_wording_of_what_a_page_took_back_stays_too(tmp_path):
+    pages = {"rules": "10 minutes", "scheduler": "5 minutes", "guide": "300 seconds"}
+    shell, again, have = timed(tmp_path, pages, {}, [("scheduler", "guide"), ("rules", 1), ("guide", 1)])
+    assert {(g, c) for _, g, c in have()} == {("rules", False), ("guide", False), ("", False)}
+    again({**pages, "guide": "20 minutes"}, "2026-12-09", False)
+    assert sum(c for *_, c in have()) == 2
+
+
+def test_what_was_sunk_only_by_a_statement_taken_back_is_said_again(tmp_path):
+    pages = dict.fromkeys(("rules", "scheduler", "guide"), "20 minutes")
+    _, _, have = timed(tmp_path, pages, {"guide": "5 minutes"}, [("scheduler", 1)])
+    assert have() == {("20 minutes", "scheduler", False), ("20 minutes", "", True), ("5 minutes", "", True)}
+
+
+def test_a_denial_still_counts_when_a_statement_is_put_back(tmp_path):
+    pages = {"rules": "10 minutes", "scheduler": "5 minutes", "guide": "5 minutes"}
+    deny = lambda shell: shell.observe(Claim("Local schedule", "targets", "5 minutes", "2026-12-01", "ann", never=True, source="https://a.example/b"))
+    shell, _, have = timed(tmp_path, pages, {}, [("rules", 1), ("guide", 1)], deny)
+    assert have() == {("10 minutes", "rules", False), ("5 minutes", "guide", False)}
+    assert any("ann" in s.struck_by for s in shell.struck("Local schedule"))
+
+
+def test_a_line_from_an_old_edition_is_not_asked_about_again(tmp_path):
+    asked = []
+
+    class Listens(Reader):
+        def __call__(self, prompt):
+            asked.append(prompt)
+            return super().__call__(prompt)
+    shell, go = limits(tmp_path, {"rules": 5, "scheduler": 5})
+    go("2026-12-02", rules=10)
+    go("2026-12-03", scheduler=20)
+    asked.clear()
+    docs = Docs({"rules": "# rules\n\nrules allows 10 targets.", "scheduler": "# scheduler\n\nscheduler allows 5 targets. New."})
+    refresh(shell, "Local schedule", Listens({"scheduler": [fact("targets", "5", "scheduler allows 5 targets")]}), docs, today="2026-12-04")
+    (settling,) = [p for p in asked if "Disagreement about" in p]
+    assert set(re.findall(r'Statement \d+: (\d+)\nFrom "(\w+)"', settling)) == {("10", "rules"), ("5", "scheduler")}

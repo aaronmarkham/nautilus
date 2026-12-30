@@ -50,6 +50,7 @@ type Event struct {
 	Pages    []Link      `json:"pages"`
 	Quotes   []Quote     `json:"quotes"`
 	Refused  []Quote     `json:"refused"`
+	Again    bool        `json:"again"` // these were counted when they were first read
 	Lines    []AnswerRow `json:"lines"`
 	Facts    []Said      `json:"facts"`
 	Raw      map[string]any
