@@ -1,12 +1,13 @@
 import json
 import re
 import subprocess
+from dataclasses import replace
 
 import pytest
 from click.testing import CliRunner
 
-from nautilus_memory import Claim, Nautilus
-from nautilus_memory.ask import AskFailed, Library, around, ask, claude, command, fitted, on_page, pick, plain, refresh, reply, sections
+from nautilus_memory import Attribute, Claim, Nautilus, Schema
+from nautilus_memory.ask import AskFailed, Library, Page, _cut, _overruled, around, ask, claude, command, fitted, on_page, pick, plain, refresh, reply, sections
 from nautilus_memory.cli import main
 from nautilus_memory.reconcile import reconcile
 
@@ -704,15 +705,21 @@ def timed(tmp_path, first, then, rulings, between=lambda shell: None):
             return json.dumps({"rulings": [{"id": ids[n], **({"same_as": ids[r]} if isinstance(r, str) else {"given": {"using": n}, "because": f"{n} waits"})}
                                            for n, r in rulings if n in ids] if self.settles else []})
 
-    def read(pages, day, new, settles, act):
+    more = {}
+
+    def read(pages, day, new, settles, act, changed=None):
         reader = Picks({n: [fact("targets", v, f"{n} waits {v}")] for n, v in pages.items()})
         reader.settles = settles
-        docs = Docs({n: f"# {n}\n\n{n} waits {v}." + new * (n in (then or pages)) for n, v in pages.items()})
+        for n in pages:
+            more.setdefault(n, "")
+        for n in changed or then or pages:
+            more[n] = more.get(n, "") + new
+        docs = Docs({n: f"# {n}\n\n{n} waits {v}." + more[n] for n, v in pages.items()})
         return act(reader, docs, day)
     shell = Nautilus(tmp_path)
     read(first, "2026-12-01", "", False, lambda r, d, day: ask(shell, Q, r, d, today=day))
     between(shell)
-    again = lambda pages, day, settles: read(pages, day, f" As of {day}.", settles, lambda r, d, day: refresh(shell, "Local schedule", r, d, today=day))
+    again = lambda pages, day, settles, *only: read(pages, day, f" As of {day}.", settles, lambda r, d, day: refresh(shell, "Local schedule", r, d, today=day), only)
     again({**first, **then}, "2026-12-05", True)
     have = lambda: {(f.value, f.given[0][1] if f.given else "", f.contested) for f in reconcile(shell.claims("Local schedule"), shell.schema).facts if f.key == "targets" and f.end is None}
     return shell, again, have
@@ -777,3 +784,50 @@ def test_a_very_long_quote_is_still_found_on_its_page(tmp_path):
     ask(shell, Q, Reader({"rules": [fact("targets", "5", long)]}), docs, today="2026-12-01")
     ((_, quote),) = [(e, q["quote"]) for e in shell.log.events() if e["type"] == "facts_quoted" for q in e["quotes"]]
     assert len(quote) <= 400 and on_page(plain(quote), plain(long))
+
+
+def test_a_value_that_was_ended_is_not_a_pages_last_word(tmp_path):
+    pages = dict.fromkeys(("other", "rules", "scheduler", "guide"), "5 minutes")
+    then = {"rules": "10 minutes", "scheduler": "10 minutes", "guide": "20 minutes"}
+    rulings = [("other", 1)]
+    _, again, have = timed(tmp_path, pages, then, rulings)
+    rulings[:] = [("scheduler", 1)]
+    again({**pages, **then}, "2026-12-09", True, "scheduler")
+    assert {("10 minutes", "", True), ("20 minutes", "", True), ("10 minutes", "scheduler", False)} <= have()
+
+
+@pytest.mark.parametrize("quote", ["Example: " + '{"MaxTargets":5,"Statement":[' + '"abc",' * 90 + "1]}", "See https://a/" + "bcd/" * 120])
+def test_a_long_quote_without_spaces_keeps_most_of_itself(quote):
+    assert 390 < len(_cut(quote)) <= 400 and quote.startswith(_cut(quote))
+
+
+@pytest.mark.parametrize("who", ["scheduler", "ann"])
+def test_what_was_struck_only_through_other_pages_is_said_again(tmp_path, who):
+    """A later value can make an older correction cover more than it did, and with it what another page says."""
+    shell = Nautilus(tmp_path, Schema({"targets": Attribute("one", quorum=1)}))
+    five = Claim("Local schedule", "targets", "5", "2026-12-04", "rules", source="https://docs.example/rules").stamped()
+    shell.log.add("facts_quoted", entity="Local schedule", url=five.source, title="rules", quotes=[{"claim": five.id, "quote": "rules allows 5"}])
+    shell.observe([replace(five, at="2026-12-01", observer="other", source="https://docs.example/other"), five])
+    taken = replace(five, at="2026-12-01", observer="other", source="https://docs.example/other", never=True, observed_at=None)
+    shell.observe([taken, replace(taken, observer=who, source=f"https://docs.example/{who}")])
+    assert not [f for f in shell.surface("Local schedule").facts]
+    pages = [Page(n, f"https://docs.example/{n}", f"# {n}\n\n{n} allows 5 targets.") for n in ("rules", "other", "scheduler")]
+    over = _overruled(type("Run", (), {"shell": shell, "entity": "Local schedule"}), shell.claims("Local schedule"), pages)
+    assert [(p.title, c.value) for p, c, _ in over] == ([("rules", "5")] if who == "scheduler" else [])       # a person's word is left alone
+
+
+def test_an_old_value_under_another_old_value_goes_too(tmp_path):
+    five, ten, twenty = "5 minutes", "600 seconds", "20 minutes"
+    days = [(twenty, "10 minutes", five, "300 seconds"), (twenty, five, five, five), (twenty, five, twenty, five),
+            (twenty, ten, twenty, five), ("300 seconds", "300 seconds", twenty, twenty)]
+    names = ("rules", "scheduler", "guide", "other")
+    rulings = [[], [("rules", 1)], [("guide", 1)], [], [("rules", 1)]]
+    now_ = []
+    was = dict(zip(names, days[0]))
+    _, again, have = timed(tmp_path, was, dict(zip(names, days[1])), now_)
+    for i, day in enumerate(days[2:], 2):
+        now_[:] = rulings[i]
+        said = dict(zip(names, day))
+        again(said, f"2026-12-{4 + 2 * i:02}", True, *[n for n in names if said[n] != was[n]])
+        was = said
+    assert "600 seconds" not in {v for v, *_ in have()}
