@@ -11,8 +11,8 @@ from pathlib import Path
 import pytest
 
 from nautilus_memory import Attribute, Claim, Nautilus, Schema
-from nautilus_memory.ask import ask, refresh
-from tests.test_ask import FACTS, Q, RULES, SCHEDULER, SETTLED, Docs, Reader, fact
+from nautilus_memory.ask import AskFailed, ask, refresh
+from tests.test_ask import FACTS, Q, RULES, SCHEDULER, SETTLED, Docs, Reader, Stops, fact
 
 sync_playwright = pytest.importorskip("playwright.sync_api").sync_playwright
 HERE = Path(__file__).resolve().parent
@@ -51,11 +51,11 @@ def visit(app, chrome, tmp_path):
                         f"cli.Library = lambda server: Docs({pages!r})\nread = Reader({how.get('facts')!r}, {how.get('rulings', ())!r})\n"
                         f"def slow(prompt):\n    import time; time.sleep({how.get('slow', 0)})\n    return read(prompt)\n"
                         f"def chosen(line, model):\n    print('model', model, file=open({str(tmp_path / 'model')!r}, 'w')); return slow\n"
-                        f"cli.pick = chosen\ncli.main()\n", "utf-8")
+                        f"cli.pick = chosen\nopen({str(tmp_path / 'argv')!r}, 'w').write(repr(sys.argv))\ncli.main()\n", "utf-8")
         env = {**os.environ, "BROWSER": "true", "NAUTILUS_CMD": f"{sys.executable} {fake}"}
         running.append(subprocess.Popen([str(app), "--library", "--store", str(tmp_path / "s")], stdout=subprocess.PIPE, text=True, env=env))
         url = re.search(r"http://\S+", running[-1].stdout.readline())[0]
-        contexts.append(chrome.new_context(viewport={"width": width, "height": 900}, reduced_motion="reduce",
+        contexts.append(chrome.new_context(viewport={"width": width, "height": 900}, reduced_motion=how.get("motion", "reduce"),
                                              timezone_id=how.get("timezone", "UTC")))
         page = contexts[-1].new_page()
         page.wrong = []
@@ -291,6 +291,7 @@ def test_a_question_asked_here_becomes_a_shell_with_an_answer(tmp_path, visit):
     page.locator(".answer", has_text="It depends.").wait_for(timeout=30000)
     assert page.locator("#q").input_value() == "" and page.locator("#halt").is_hidden()
     assert (tmp_path / "model").read_text().split() == ["model", "haiku"]
+    assert "'--pages', '3'" in (tmp_path / "argv").read_text()
     assert page.locator(".answer").inner_text().strip() == "It depends. [1][2][3]"
     page.locator(".cite").first.click()
     page.locator(".text mark").first.wait_for()     # once the page has come
@@ -329,6 +330,7 @@ def test_a_shell_can_be_played(tmp_path, visit):
     page = visit()
     page.click(".shell")
     page.get_by_role("button", name="Play this shell").click()
+    page.locator(".count", has_text="Step").wait_for()
     steps = json.loads(page.evaluate("fetch('steps?shell=Local%20schedule').then(r => r.text())"))
     assert page.locator(".count").inner_text().startswith(f"Step {len(steps)} of {len(steps)}")     # nothing moves by itself for this visitor
     facts = {}
@@ -353,3 +355,126 @@ def test_a_shell_can_be_played(tmp_path, visit):
     page.get_by_role("button", name="Play this shell").click()
     page.get_by_text("Back to the table").click()
     assert page.evaluate("document.activeElement.textContent") == "Play this shell" and not page.wrong
+
+
+def test_it_plays_and_a_chamber_can_be_picked(tmp_path, visit):
+    asked(tmp_path, (TEN, NEW["rules"]))
+    page = visit(motion="no-preference")
+    page.click(".shell")
+    page.get_by_role("button", name="Play this shell").click()
+    assert page.evaluate("document.activeElement.textContent") in ("Play", "Pause")
+    page.locator(".count", has_text="Step 3 of").wait_for(timeout=15000)      # by itself
+    page.get_by_role("button", name="Pause").click()
+    page.locator("#step").evaluate("e => { e.value = e.max; e.dispatchEvent(new Event('input')) }")
+    page.get_by_role("button", name="Flat").click()
+    page.wait_for_timeout(1500)
+    page.locator(".dome").scroll_into_view_if_needed()
+    spot = page.evaluate("""() => { const c = document.querySelector('.dome canvas'), x = c.getContext('2d'), d = x.getImageData(0, 0, c.width, c.height).data, b = c.getBoundingClientRect(), hits = [];
+        for (let i = 0; i < d.length; i += 4) if (Math.abs(d[i] - 150) < 3 && Math.abs(d[i + 1] - 118) < 3 && Math.abs(d[i + 2] - 186) < 3) hits.push(i / 4);
+        const n = hits[hits.length >> 1]; return [b.left + n % c.width * b.width / c.width, b.top + Math.floor(n / c.width) * b.height / c.height] }""")
+    page.mouse.click(*spot)
+    page.locator(".held h3", has_text="Sealed 1").wait_for()
+    assert page.locator(".held .fact").all_inner_texts()[0].startswith("5")
+    # News about something else leaves it picked, and the focus where it was.
+    page.locator(".held .fact").first.focus()
+    Nautilus(tmp_path / "s").observe(Claim("Something else", "k", "v", "2026-01-01", "ann"))
+    page.get_by_text("Something else").wait_for()
+    assert page.locator(".held .fact").count() == 1 and page.evaluate("document.activeElement.className").startswith("fact")
+    page.get_by_text("Show all that’s true").click()
+    page.locator(".held .fact.past").first.focus()      # and by keyboard
+    page.keyboard.press("Enter")
+    assert page.locator(".held .fact").count() == 1
+    page.keyboard.press("Escape")
+    assert page.locator(".glass").count() == 0 and page.locator(".book").count() and not page.wrong
+
+
+def test_a_shell_grows_while_it_is_read_for_anyone(tmp_path, visit):
+    page = visit(DOCS, facts=FACTS, slow=3)
+    page.locator("#q").fill(Q)
+    page.keyboard.press("Enter")
+    page.locator(".count", has_text="Step").wait_for(timeout=30000)
+    first = int(page.locator(".count").inner_text().split()[1])
+    Nautilus(tmp_path / "s").observe(Claim("Local schedule", "retries", "3", "2026-12-29", "ann"))
+    page.wait_for_function("n => { const [, at, , of] = document.querySelector('.count')?.textContent.split(/[ ,]/) || []; return +at > n && at === of }",
+                           arg=first, timeout=8000)
+
+
+def test_the_player_says_what_a_claim_did(tmp_path, visit):
+    shell = Nautilus(tmp_path / "s", Schema({k: Attribute("one", quorum=2) for k in ("size", "use")}))
+    say = lambda key, value, who, at="2025-01-01", **kw: shell.observe(Claim("Queue", key, value, at, who, observed_at=at, **kw))  # noqa: E731
+    page = None
+
+    def play():
+        page.reload()       # it comes back with the same shell out
+        page.wait_for_selector(".shell")
+        if page.locator(".stand").count() == 0:
+            page.click(".shell")
+        page.get_by_role("button", name="Play this shell").click()
+        page.locator(".count", has_text="Step").wait_for()
+        return page.locator(".event").inner_text()
+    for who, how, words in (("ann", {}, "on record now"), ("bob", {}, "one more behind it"), ("dan", {"never": True}, "Nothing moves.")):
+        say("size", "1 MB", who, **how)
+        page = page or visit()
+        got = play()
+        assert words in got and ("one more behind" in got) == (who == "bob"), got
+    say("size", "1 MB", "cat", "2025-02-01", given={"using": "batch"})
+    say("size", "5 MB", "eve", "2025-02-01")
+    assert "in dispute" in play() or "They disagree" in play()
+    # The words in the mouth are drawn, so listen to what is written.
+    page.evaluate("() => { window.wrote = []; const f = CanvasRenderingContext2D.prototype.fillText; CanvasRenderingContext2D.prototype.fillText = function (s, ...a) { window.wrote.push(s); return f.call(this, s, ...a) } }")
+    page.get_by_role("button", name="Look in the mouth").click()
+    page.wait_for_function("() => window.wrote.includes('eve')")
+    assert "ann, bob" in page.evaluate("window.wrote") and not any("cat" in w for w in page.evaluate("window.wrote"))
+
+
+def test_looking_at_something_else_is_left_alone(tmp_path, visit):
+    Nautilus(tmp_path / "s").observe(Claim("Queue", "size", "1 MB", "2025-01-01", "ann"))
+    page = visit(DOCS, facts=FACTS, rulings=SETTLED, slow=1.2)
+    page.locator("#q").fill(Q)
+    page.keyboard.press("Enter")
+    page.locator(".glass").wait_for(timeout=20000)
+    page.locator(".shell", has_text="Queue").click()
+    # Somebody asks something in the terminal, too.
+    Nautilus(tmp_path / "s").log.add("ask_started", entity="Queue", question="What is a queue?")
+    page.locator("#stage", has_text="Done. The answer is with the shell “Local schedule”.").wait_for(timeout=30000)
+    assert page.locator(".facts h2").inner_text() == "Queue" and page.locator(".glass").count() == 0
+
+
+@pytest.mark.parametrize("title", ["Queue limits", "Harbour"])
+def test_asking_by_the_name_of_a_shell_leaves_that_shell(tmp_path, visit, title):
+    shell = Nautilus(tmp_path / "s")
+    for name in ("Queue", "Harbour"):
+        shell.observe(Claim(name, "size", "256 KB", "2025-01-01", "ann"))
+
+    class Named(Reader):
+        def __call__(self, prompt):
+            return super().__call__(prompt).replace("Local schedule", title)
+    ask(shell, "Queue", Named(FACTS, SETTLED), Docs(DOCS))
+    page = visit()
+    assert page.locator(".shell .plate").all_inner_texts() == ["Queue", "Harbour"] + ([title] if title != "Harbour" else [])
+    page.locator(".shell", has=page.get_by_text("Queue", exact=True)).click()
+    assert "256 KB" in page.locator(".facts").inner_text() and page.locator(".answer").count() == 0
+
+
+def test_an_answer_stays_until_there_is_a_new_one(tmp_path, visit):
+    shell = Nautilus(tmp_path / "s")
+    ask(shell, Q, Reader(FACTS, SETTLED), Docs(DOCS))
+    with pytest.raises(AskFailed):
+        ask(shell, Q, Stops("Answer", FACTS, SETTLED), Docs(DOCS))
+    page = visit()
+    page.click(".shell")
+    said = page.locator(".answer").inner_text()
+    assert "It depends." in said and "wasn’t answered: usage limit reached" in said and "from before" in said
+
+
+def test_a_question_arrives_as_it_was_typed(tmp_path, visit):
+    page = visit(DOCS, facts=FACTS)
+    typed = ["मैं सुबह 9 बजे कैसे चलाऊँ?", "ฉันจะรันมันตอนเช้าได้อย่างไร", "cafe\u0301 at 9?"]
+    for q in typed:
+        page.locator("#q").fill(q)
+        page.keyboard.press("Enter")
+        page.locator(".answer").wait_for(timeout=30000)
+        page.wait_for_function("() => document.querySelector('#go').textContent === 'Find out'")
+        page.reload()
+        page.wait_for_selector(".shell")
+    assert [e["question"] for e in Nautilus(tmp_path / "s").log.events() if e["type"] == "ask_started"] == typed

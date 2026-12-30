@@ -409,7 +409,7 @@ function glide(before){
       {duration:620,easing:'cubic-bezier(.4,0,.2,1)',delay:60*[...e.parentNode.children].indexOf(e),fill:'backwards'}).finished.finally(()=>{g.remove();e.style.visibility=''});
   }
 }
-function pick(name){const b=places();shell=shell===name?null:name;fact=null;open=[];asked=false;looking=null;
+function pick(name){if(mine)mine.left=true;const b=places();shell=shell===name?null:name;fact=null;open=[];asked=false;looking=null;
   if(shell){const s=data.shells.find(x=>x.name===shell),fs=factsOf(s);choose(fs.find(f=>f.state==='disputed')||fs.find(f=>f.state==='now')||fs[0],false)}
   show();glide(b);if(!D0)history.replaceState(null,'',shell?'#'+encodeURIComponent(shell):'#')}
 function choose(f,draw=true){
@@ -435,7 +435,7 @@ function makeGlass(name,live){
   const chambersOf=m=>{const by=new Map();for(const f of m.values())if(f.end){if(!by.has(f.end))by.set(f.end,[]);by.get(f.end).push(f)}return[...by].map(([end,facts])=>({end,facts})).sort((a,b)=>a.end<b.end?1:-1)};
 
   // the frame and the controls
-  const cv=el('canvas');cv.tabIndex=0;cv.setAttribute('role','img');
+  const cv=el('canvas');cv.tabIndex=0;cv.setAttribute('role','application');
   const cx=cv.getContext('2d'),say=el('p','event'),list=el('div','held'),step=el('input');
   step.type='range';step.min=1;step.id='step';step.setAttribute('aria-label','Step');
   const run=button('btn',()=>G.playing?pause():play(),'Play'),back=button('btn quiet',()=>{pause();go(G.t-1)},'←'),next=button('btn quiet',()=>{pause();go(G.t+1)},'→');
@@ -449,7 +449,8 @@ function makeGlass(name,live){
       button('btn quiet',()=>shut(),'Back to the table')));
   step.oninput=()=>{pause();go(+step.value)};
   G.box=box;
-  function shut(){pause();G.closed=true;G.watch.disconnect();glass=null;show();const b=document.querySelector('[data-k="button|Play this shell"]');if(b)b.focus({preventScroll:true})}
+  G.shut=shut;G.start=()=>run.focus({preventScroll:true});
+  function shut(){if(mine)mine.left=true;pause();G.closed=true;G.watch.disconnect();glass=null;show();const b=document.querySelector('[data-k="button|Play this shell"]');if(b)b.focus({preventScroll:true})}
   function shape(f){G.flat=f;if(f)G.look=G.lookTo=0;press();wake()}
   // Unless somebody has turned it themselves, face what there is to see.
   const turnOf=n=>n>14?Math.max(9,26*14/n):26;
@@ -460,44 +461,47 @@ function makeGlass(name,live){
   const effect=(s,m)=>{const v=i=>titled(m.get(i)||G.was.get(i)||{value:'?'}),out=[],list=is=>is.map(v).join(' and ');
     const fresh=s.open.filter(i=>!s.fight.includes(i)&&!s.shut.includes(i));
     if(fresh.length)out.push('It’s on record now, in the open chamber.');
-    if(s.fight.length)out.push(`They disagree, so ${list(s.fight)} are both kept, in the mouth.`);
+    if(s.fight.length)out.push(s.fight.length>1?`They disagree, so ${list(s.fight)} are both kept, in the mouth.`:`That puts ${list(s.fight)} in dispute, so it’s kept in the mouth for now.`);
     for(const i of s.shut){const f=m.get(i);out.push(`${v(i)} is sealed off behind a new wall${f&&f.by?`, replaced by ${f.by}`:''}.`)}
     if(s.settle.length)out.push(`That settles it: ${list(s.settle)}.`);
     if(s.gone.length&&s.said.some(c=>c.same_as&&!c.never))out.push(`${list(s.gone)} ${s.gone.length>1?'are':'is'} the same thing in other words, so there’s one fact now.`);
     else if(s.gone.length)out.push(`${list(s.gone)} ${s.gone.length>1?'come':'comes'} off the record.`);
-    if(!out.length)out.push(s.why?'The rules changed.':'That’s one more behind it. Nothing moves.');return out.join(' ')};
+    const low=x=>(x||'').toLowerCase(),backs=c=>!c.never&&!c.ended&&!c.same_as&&[...m.values()].some(f=>!f.end&&low(f.key)===low(c.key)&&low(f.value)===low(c.value)&&low(f.given)===low(c.given));
+    if(!out.length)out.push(s.why?'The rules changed.':s.said.length&&s.said.every(backs)?'That’s one more behind it. Nothing moves.':'Nothing moves.');return out.join(' ')};
   const spoken=c=>`${c.who} ${c.same_as?`says that ${c.key} “${c.same_as}” is the same as “${c.value}”`:c.never?`says it was never true: ${c.key}, ${c.value}`:c.ended?`says this is over: ${c.key}, ${c.value}`:`says ${c.key}: ${c.value}`}${c.given?`, when ${c.given}`:''}.`;
   function go(t,still0){
     t=Math.max(1,Math.min(G.steps.length,t));if(!G.steps.length)return;
     const on=t===G.t+1;G.was=after(on?G.t:t-1);G.t=t;G.now=after(t);G.rooms=chambersOf(G.now);G.picked=null;
     const s=S();G.g=on&&s.shut.length&&!still.matches&&!still0?0:1;G.came=performance.now();
-    step.max=G.steps.length;step.value=t;const said=s.said[0];
-    count.textContent=`Step ${t} of ${G.steps.length}`+(said?`, ${day(said.at)}`:'');
+    tally();
     say.replaceChildren(...s.said.slice(0,3).map(c=>el('span','',spoken(c))),s.said.length>3&&el('span','',`And ${s.said.length-3} more.`)||'',el('b','',effect(s,G.now)));
     say.setAttribute('aria-live',G.playing?'off':'polite');
-    back.setAttribute('aria-disabled',t<2);next.setAttribute('aria-disabled',t>=G.steps.length);
-    run.textContent=G.playing?'Pause':t>=G.steps.length?'Play again':'Play';
     const fights=[...G.now.values()].some(f=>f.fight);peek.setAttribute('aria-disabled',!fights&&!G.lookTo);
     if(!fights&&G.lookTo||G.lookTo&&!G.moved&&!s.fight.length)gaze(false);
     if(G.playing&&s.fight.length&&!G.flat){G.moved=false;gaze(true)}else if(!G.lookTo)face();
-    held();cv.setAttribute('aria-label',`The shell of ${name}: ${[...G.now.values()].filter(f=>!f.end).length} true now, ${G.rooms.length} sealed chambers`);wake();
+    held();cv.setAttribute('aria-label',`The shell of ${name}: ${[...G.now.values()].filter(f=>!f.end).length} true now, ${G.rooms.length} sealed chambers. The left and right arrows turn it, and space plays it.`);wake();
   }
+  function tally(){const said=S().said[0],n=G.steps.length;step.max=n;step.value=G.t;count.textContent=`Step ${G.t} of ${n}`+(said?`, ${day(said.at)}`:'');
+    back.setAttribute('aria-disabled',G.t<2);next.setAttribute('aria-disabled',G.t>=n);run.textContent=G.playing?'Pause':G.t>=n?'Play again':'Play'}
   function held(){
+    const had=list.contains(document.activeElement);
     const p=G.picked,room=p&&p.end&&G.rooms.find(r=>r.end===p.end);
     const fs=p?room?room.facts:[p]:[...G.now.values()].filter(f=>!f.end);
     list.replaceChildren(el('h3','',room?`Sealed ${day(room.end)}`:p?'You picked':'True at this step'),
       ...fs.map(f=>{const b=button('fact '+(f.fight?'disputed':f.end?'past':'now'),()=>toBook(f),el('span','',el('b','',titled(f)),el('small','',f.key+(f.start?`, since ${day(f.start)}`:'')+(f.end?`, until ${day(f.end)}`:'')+(f.by?`, then ${f.by}`:''))));b.title='See where it came from';return b}),
+      ...!p&&G.rooms.length?[el('h3','','Sealed off, newest first'),...G.rooms.map(r=>button('fact past',()=>{pause();G.picked=r.facts[0];held();wake()},el('span','',el('b','',r.facts.map(titled).join(', ')),el('small','','until '+day(r.end)))))]:[],
       p?button('btn quiet',()=>{G.picked=null;held();wake()},'Show all that’s true'):'');
+    if(had){const b=list.querySelector('button');if(b)b.focus({preventScroll:true})}
   }
-  function toBook(f){const s=data.shells.find(x=>x.name===name);if(!s)return;pause();const hit=factsOf(s).find(x=>x.key===f.key&&x.value===f.value&&x.given===f.given&&(x.start===f.start||!f.start))||factsOf(s).find(x=>x.key===f.key&&x.value===f.value);
+  function toBook(f){if(mine)mine.left=true;const s=data.shells.find(x=>x.name===name);if(!s)return;pause();const hit=factsOf(s).find(x=>x.key===f.key&&x.value===f.value&&x.given===f.given&&(x.start===f.start||!f.start))||factsOf(s).find(x=>x.key===f.key&&x.value===f.value);
     G.watch.disconnect();G.closed=true;glass=null;if(hit)choose(hit,false);show()}
-  function later(){clearTimeout(G.playing);const s=S();G.playing=setTimeout(()=>{if(G.closed)return;if(G.t>=G.steps.length){if(G.live)return later();pause();return}go(G.t+1);later()},(s.fight.length?4200:s.shut.length?2600:1700)/(G.fast?2.5:1))}
+  function later(){clearTimeout(G.timer);const s=S();G.timer=setTimeout(()=>{if(G.closed)return;if(G.t>=G.steps.length){if(G.live)return later();pause();return}go(G.t+1);later()},(s.fight.length?4200:s.shut.length?2600:1700)/(G.fast?2.5:1))}
   function play(){G.playing=1;G.moved=G.turned=false;go(G.t>=G.steps.length&&!G.live?1:G.t,true);later();run.textContent='Pause'}
-  function pause(){clearTimeout(G.playing);G.playing=0;G.live=false;run.textContent=G.t>=G.steps.length?'Play again':'Play'}
+  function pause(){clearTimeout(G.timer);G.playing=0;G.live=false;run.textContent=G.t>=G.steps.length?'Play again':'Play'}
   G.load=async first=>{
     const steps=D0?(D0.steps||{})[name]||[]:await fetch('steps?shell='+encodeURIComponent(name)).then(r=>r.ok?r.json():[]).catch(()=>[]);
-    if(G.closed)return;const end=G.t>=G.steps.length;G.steps=steps;step.max=steps.length;
-    if(first){go(G.live||still.matches?steps.length&&(still.matches?steps.length:1):1);if(!still.matches)play()}else if(steps.length){go(Math.max(1,G.t),true);if(end&&G.live&&G.playing)later()}
+    if(G.closed||!first&&steps.length===G.steps.length)return;const end=G.t>=G.steps.length;G.steps=steps;step.max=steps.length;
+    if(first){go(G.live||still.matches?steps.length&&(still.matches?steps.length:1):1);if(!still.matches)play()}else if(G.live&&end&&still.matches)go(steps.length);else tally()
   };
 
   // ---- drawing
@@ -578,8 +582,9 @@ function makeGlass(name,live){
       const glow=cx.createRadialGradient(x,yy,0,x,yy,R*.7);glow.addColorStop(0,rgb(C.fire,.5*flick));glow.addColorStop(1,rgb(C.fire,0));cx.fillStyle=glow;cx.beginPath();cx.ellipse(x,yy,R*.8,h*.62,0,0,7);cx.fill();
       if(i){cx.beginPath();const ym=yy-h/2;for(let k=0;k<=12;k++){const xx=x-R*.5+R*k/12,yk=ym+(k%2?1:-1)*R*.035*flick;k?cx.lineTo(xx,yk):cx.moveTo(xx,yk)}cx.strokeStyle=rgb(C.dug,.9);cx.lineWidth=2.5;cx.stroke()}
       tag(clip(titled(f),26),x,yy-size*.35,size,al,W);tag(clip(whoSays(f),34),x,yy+size*.65,Math.max(12,size*.55),al,W)});
+    if(all.length>3)tag(`and ${all.length-3} more`,x,y+R*.78,14,al,W);
     cx.restore();cx.globalAlpha=1}
-  const whoSays=f=>{const w=new Set();for(const s of G.steps.slice(0,G.t))for(const c of s.said)if(c.key.toLowerCase()===f.key.toLowerCase()&&c.value===f.value&&!c.never&&!c.ended)w.add(c.who);return[...w].join(', ')};
+  const whoSays=f=>{const w=new Set();for(const s of G.steps.slice(0,G.t))for(const c of s.said)if(c.key.toLowerCase()===f.key.toLowerCase()&&c.value===f.value&&(c.given||'').toLowerCase()===(f.given||'').toLowerCase()&&!c.same_as&&!c.never&&!c.ended)w.add(c.who);return[...w].join(', ')};
 
   // Laid flat: the same walls on a spiral, three times as wide each time round.
   function layFlat(W,H,ms,open,rooms){
@@ -612,50 +617,61 @@ function makeGlass(name,live){
   G.wake=wake;
   return G;
 }
-function openGlass(name,live){if(glass){glass.closed=true;clearTimeout(glass.playing);glass.watch.disconnect()}glass=makeGlass(name,live);glass.load(true);show();if(!live)glass.box.scrollIntoView({block:'nearest',behavior:still.matches?'auto':'smooth'})}
+function putAway(){if(glass){glass.closed=true;clearTimeout(glass.timer);glass.watch.disconnect();glass=null}}
+function openGlass(name,live){if(D0&&!(D0.steps&&D0.steps[name]))return;putAway();glass=makeGlass(name,live);glass.load(true);show();if(!live)glass.start();if(!live)glass.box.scrollIntoView({block:'nearest',behavior:still.matches?'auto':'smooth'})}
 
 // ---- the desk: ask something, and a new shell grows
-let mineToSee='';
+// The question asked from this page: when that was, whether its shell has been opened, and whether they have gone to look at something else.
+let mine=null;
 function desk(){
   const D=$('desk');if(D0||data.fixed){D.hidden=true;return}D.hidden=false;
-  const w=data.work,busy=data.doing==='asking',mine=w&&busy&&w.question===data.about;
+  const w=data.work,busy=data.doing==='asking',here=w&&busy;
   $('go').textContent=busy?'Looking…':'Find out';$('go').setAttribute('aria-disabled',!!data.doing);$('halt').hidden=!busy;
-  const stage=mine&&w.stage||'starting',doing={planning:'Working out what to look for',searching:'Searching the documentation',reading:'Reading',starting:'Starting'}[stage]||stage[0].toUpperCase()+stage.slice(1);
-  const P=$('progress'),facts=mine?w.pages.reduce((n,p)=>n+p.facts,0):0;
-  const said=busy?doing+(facts?`. ${facts===1?'1 fact':facts+' facts'} so far`:'')+'…':data.asked&&data.said||'';
+  const stage=here&&w.stage||'starting',doing={planning:'Working out what to look for',searching:'Searching the documentation',reading:'Reading',starting:'Starting'}[stage]||stage[0].toUpperCase()+stage.slice(1);
+  const P=$('progress'),facts=here?w.pages.reduce((n,p)=>n+p.facts,0):0;
+  const said=busy?doing+(facts?`. ${facts===1?'1 fact':facts+' facts'} so far`:'')+'…':told;
   if($('stage').textContent!==said)$('stage').textContent=said;
-  P.replaceChildren(...(mine&&stage!=='planning'?w.pages:[]).map(p=>el('li',p.state,p.title,el('small','',{waiting:'waiting',reading:'being read',failed:'couldn’t be used',read:p.facts===1?'1 fact':`${p.facts} facts`}[p.state]||p.state))));
+  P.replaceChildren(...(here&&stage!=='planning'?w.pages:[]).map(p=>el('li',p.state,p.title,el('small','',{waiting:'waiting',reading:'being read',failed:'couldn’t be used',read:p.facts===1?'1 fact':`${p.facts} facts`}[p.state]||p.state))));
 }
+let told=''; // how the last question went, for as long as that is news
 // Follow a question for whoever asked it here, unless they have gone to look at something else.
 function follow(before){
-  if(data.work&&data.doing==='asking'&&data.about===mineToSee&&data.work.kept&&data.shells.some(s=>s.name===data.work.name)&&!(glass&&glass.name===data.work.name)){
-    shell=data.work.name;fact=null;open=[];asked=false;looking=null;openGlass(shell,true);return}
-  if(before==='asking'&&!data.doing){
-    data.asked=true;if(mineToSee&&data.work&&data.work.kept&&!data.said){const n=data.work.name;if(glass&&glass.name===n){glass.closed=true;clearTimeout(glass.playing);glass.watch.disconnect();glass=null}
-      shell=null;pick(n);$('q').value='';const a=document.querySelector('.answer');if(a)a.scrollIntoView({block:'nearest',behavior:still.matches?'auto':'smooth'})}
-    mineToSee=''}
+  const w=data.work,there=w&&w.kept&&data.shells.some(s=>s.name===w.name);
+  if(mine&&data.doing==='asking'&&there&&!mine.shown&&!mine.left){mine.shown=true;shell=w.name;fact=null;open=[];asked=false;looking=null;openGlass(shell,true);return}
+  if(before!=='asking'||data.doing)return;
+  if(glass)glass.live=false;
+  told=data.said==='Aborted!'||mine&&mine.halted&&data.said?'Stopped. What it had found is kept.':data.said;
+  if(mine&&there&&!data.said){
+    $('q').value='';
+    if(mine.left)told=`Done. The answer is with the shell “${w.name}”.`;
+    else{putAway();mine=null;shell=null;pick(w.name);const a=document.querySelector('.answer');if(a)a.scrollIntoView({block:'nearest',behavior:still.matches?'auto':'smooth'})}
+  }
+  mine=null;
 }
 async function askIt(){
   const q=$('q').value.trim();if(!q||data.doing){$('q').focus();return}
   const model=document.querySelector('[name=model]:checked').value,pages=+$('pages').value;
   try{localStorage.setItem('nautilus-ask',JSON.stringify({model,pages}))}catch{}
-  mineToSee=q.replace(/\s+/g,' ');data.doing='asking';data.about=mineToSee;data.said='';data.asked=false;desk();
+  mine={};told='';data.doing='asking';data.about=q;data.work=null;data.said='';desk();
   const r=await fetch('ask',{method:'POST',headers:{'X-Nautilus-Key':document.body.dataset.key},body:JSON.stringify({question:q,model,pages})}).catch(()=>null);
-  if(!r||!r.ok){data.doing='';data.said=r?(await r.text()).trim():'The app has been closed.';data.asked=true;mineToSee='';show()}
+  if(!r||!r.ok){data.doing='';data.said=r?(await r.text()).trim():'The app has been closed.';told=data.said;mine=null;show();return}
+  if(mine)mine.turn=(await r.json()).turn;
 }
 $('desk').onsubmit=e=>{e.preventDefault();askIt()};
 $('q').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();askIt()}};
-$('halt').onclick=()=>{$('stage').textContent='Stopping. What it has found stays.';fetch('stop',{method:'POST',headers:{'X-Nautilus-Key':document.body.dataset.key}}).catch(()=>{})};
+$('halt').onclick=()=>{if(mine)mine.halted=true;$('stage').textContent='Stopping. What it has found stays.';fetch('stop',{method:'POST',headers:{'X-Nautilus-Key':document.body.dataset.key}}).catch(()=>{})};
 $('pages').oninput=()=>$('npages').textContent=$('pages').value;
 try{const s=JSON.parse(localStorage.getItem('nautilus-ask'))||{};if(s.pages>0&&s.pages<21)$('pages').value=s.pages;const m=[...document.querySelectorAll('[name=model]')].find(x=>x.value===s.model);if(m)m.checked=true}catch{}
 $('npages').textContent=$('pages').value;
 
 // What was asked, and what it came to. Each number leads to the fact it rests on.
 function answer(s,fs){
-  if(!s.answer||!s.answer.length||at)return null;
+  if(at)return null;
+  const failed=s.failed&&el('p','miss',`The last question about this wasn’t answered: ${s.failed}`+(s.earlier&&s.answer.length?' This is the answer from before.':''));
+  if(!s.answer||!s.answer.length)return failed?el('div','card answer',failed):null;
   const cite=n=>{const r=s.rests[n-1],f=r&&fs.find(f=>f.key.toLowerCase()===r.key.toLowerCase()&&f.value===r.value&&(f.given||'').toLowerCase()===(r.given||'').toLowerCase());if(!f)return null;const b=button('cite',()=>choose(f),`[${n}]`);b.dataset.k='cite|'+n;b.setAttribute('aria-label',`Fact ${n}: ${f.key}, ${f.value}`);return b};
   const line=a=>[a.text+' ',...a.cites.map(cite),a.worked_out&&el('i','','(worked out, not quoted)')],steps=s.answer.filter(a=>a.part==='steps'),said=s.answer.filter(a=>a.part!=='steps');
-  return el('div','card answer',...said.map(a=>el('p','',...line(a))),steps.length>0&&el('ol','',...steps.map(a=>el('li','',...line(a)))),s.missing&&s.missing.length>0&&el('p','miss','Not settled: '+s.missing.join('; ')));
+  return el('div','card answer',failed,...said.map(a=>el('p','',...line(a))),steps.length>0&&el('ol','',...steps.map(a=>el('li','',...line(a)))),s.missing&&s.missing.length>0&&el('p','miss','Not settled: '+s.missing.join('; ')));
 }
 
 // ---- the room
@@ -679,7 +695,7 @@ function show(){
       x.setAttribute('aria-label',b.title+(copyName(b,e.sha)?', '+copyName(b,e.sha):'')+(old?', old':'')+(out?', on the table':''));x.title=b.title+(copyName(b,e.sha)?' ('+copyName(b,e.sha)+')':'');spines.push(x)}}
   $('books').replaceChildren(...spines);
   [$('shells').scrollLeft,$('books').scrollLeft]=keepScroll;
-  if(glass&&glass.name!==shell){glass.closed=true;clearTimeout(glass.playing);glass.watch.disconnect();glass=null}
+  if(glass&&glass.name!==shell)putAway();
   table(s,fs,onTable);desk();
   $('main').classList.toggle('busy',!!data.doing);
   $('chain').className='chain'+(data.broken||data.lost?' bad':'');
@@ -765,7 +781,7 @@ function thread(){
   T.append(svg('path',{d:`M${x1} ${y1}C${x1} ${y1-120} ${x2} ${y2+130} ${x2} ${y2}`}));
 }
 $('books').addEventListener('scroll',thread,{passive:true});addEventListener('resize',thread);
-addEventListener('keydown',e=>{if(e.key!=='Escape')return;if(asked){asked=false;looking=null;show()}else if(open.length){open.pop();show()}else if(shell)pick(shell)});
+addEventListener('keydown',e=>{if(e.key!=='Escape')return;if(glass){glass.shut();return}if(asked){asked=false;looking=null;show()}else if(open.length){open.pop();show()}else if(shell)pick(shell)});
 
 // ---- which day
 function days(){
@@ -776,7 +792,7 @@ function days(){
 }
 let checked=null;
 async function refresh(name,only){
-  checked=only?name:null;data.doing=only?'checking':'reading';data.about=name;data.said='';show();
+  checked=only?name:null;told='';data.doing=only?'checking':'reading';data.about=name;data.said='';show();
   const r=await fetch(`refresh?shell=${encodeURIComponent(name)}&only=${only}`,{method:'POST',headers:{'X-Nautilus-Key':document.body.dataset.key}}).catch(()=>null);
   if(!r||!r.ok){data.doing='';data.said=r?(await r.text()).trim():'The app has been closed.';show()}
 }
@@ -785,7 +801,9 @@ async function look(){
   try{
     const r=D0?null:await fetch('data?seen='+encodeURIComponent(got));
     if(D0||r.status===200){
-      const first=!data,before=data&&data.doing;const kept=data&&data.asked;data=D0?D0.data:await r.json();got=data.seen;if(kept&&!data.doing)data.asked=true;days();
+      const first=!data,before=data&&data.doing,about=data&&data.about;data=D0?D0.data:await r.json();got=data.seen;
+      if(mine&&!(data.turn>=mine.turn)){data.doing='asking';data.about=about;data.work=null;got=''}
+      days();
       if(glass&&!glass.closed)glass.load();if(!first)follow(before);
       if(first){let want='';try{want=decodeURIComponent(location.hash.slice(1))}catch{}if(data.shells.some(s=>s.name===want))pick(want);else show()}
       else if(fact&&shell&&fact.state!=='past'){ // stay with what is true, if that has just moved on

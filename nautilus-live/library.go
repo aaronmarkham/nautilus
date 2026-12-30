@@ -16,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"unicode"
 )
 
 //go:embed library.html
@@ -158,7 +159,13 @@ func (l *Library) ask(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "that wasn't a question", http.StatusBadRequest)
 		return
 	}
-	q.Question = strings.Join(strings.Fields(clean(q.Question)), " ")
+	// Not clean: that is for a terminal, and would take the vowels out of Hindi or Thai.
+	q.Question = strings.Join(strings.Fields(strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return ' '
+		}
+		return r
+	}, strings.ToValidUTF8(q.Question, ""))), " ")
 	if n := len([]rune(q.Question)); n == 0 || n > 500 || q.Pages < 1 || q.Pages > 20 || !models[q.Model] {
 		http.Error(w, "a question can be up to 500 characters, with 1 to 20 pages", http.StatusBadRequest)
 		return
@@ -173,6 +180,7 @@ func (l *Library) ask(w http.ResponseWriter, r *http.Request) {
 	l.doing, l.about, l.said = "asking", q.Question, ""
 	l.turns++
 	w.WriteHeader(http.StatusAccepted)
+	json.NewEncoder(w).Encode(M{"turn": l.turns}) // what the page knew before that says nothing about this
 }
 
 // stop ends whatever is being done. What it has put on record stays.
@@ -243,9 +251,9 @@ func (p *Place) told() []M {
 
 func some(ids []int) []int { return append([]int{}, ids...) }
 
-// work is how far the last question has come.
+// atWork is how far the question that was asked here has come. Others can be asked elsewhere meanwhile.
 func (l *Library) atWork() M {
-	p := l.world.Asking
+	p := l.world.questions[clean(l.about)]
 	if p == nil {
 		return nil
 	}
@@ -341,20 +349,24 @@ func (l *Library) catalogue() M {
 				book(x.URL, x.Title)
 			}
 		}
+		from, earlier := p, false
+		if len(p.Answer) == 0 && p.before != nil {
+			from, earlier = p.before, true
+		}
 		answer := []M{}
-		for _, a := range p.Answer {
+		for _, a := range from.Answer {
 			answer = append(answer, M{"part": a.Part, "text": a.Text, "cites": a.Cites, "worked_out": a.WorkedOut})
 		}
 		rests := []M{}
-		for _, s := range p.Rests {
+		for _, s := range from.Rests {
 			rests = append(rests, M{"key": s.Key, "value": s.Value, "given": given(s.Given)})
 		}
 		shells = append(shells, M{"name": name, "question": p.Question, "stage": p.Stage, "answer": answer, "rests": rests,
-			"missing": p.Missing, "keys": keys})
+			"missing": from.Missing, "failed": p.Failed, "earlier": earlier, "keys": keys})
 	}
 	stacks := []M{}
 	for _, id := range order {
 		stacks = append(stacks, books[id])
 	}
-	return M{"seen": l.seen(), "events": l.chain.N, "doing": l.doing, "about": l.about, "said": clean(l.said), "fixed": l.Told != nil, "broken": l.chain.Bad, "lost": l.lost, "work": l.atWork(), "shells": shells, "books": stacks}
+	return M{"seen": l.seen(), "events": l.chain.N, "doing": l.doing, "about": clean(l.about), "turn": l.turns, "said": clean(l.said), "fixed": l.Told != nil, "broken": l.chain.Bad, "lost": l.lost, "work": l.atWork(), "shells": shells, "books": stacks}
 }

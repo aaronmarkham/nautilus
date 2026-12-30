@@ -37,10 +37,12 @@ type Place struct {
 	Said   int
 	Beat   float64 // when it last had news, for the glow on its tab
 	Keys   []string
+	last   string // the question before this one
 	Claims []Heard
 	Steps  []Step
 	ids    int
 	was    map[int]Fact // how it stood after the last step
+	before *Place       // the answer from before, until there is a new one
 
 	// From nautilus ask.
 	Question string
@@ -233,24 +235,24 @@ type Agent struct {
 
 // World is what the log adds up to. It decides nothing: Nautilus has decided already.
 type World struct {
-	Places   map[string]*Place
-	Order    []string
-	Agents   map[string]*Agent
-	Names    []string
-	Sealed   int
-	Struck   int
-	quotes   map[string]Heard
-	Editions map[string][]Edition  // of each address, oldest first
-	Seen     map[string][]Sighting // what was at each address, whenever that was something else than before
-	Gone     map[string]string     // why an address couldn't be fetched the last time
-	again    map[string][]Heard    // claims found on a later edition too
-	current  map[string]string     // what was read last
-	Asking   *Place                // what the last question is about
+	Places    map[string]*Place
+	Order     []string
+	Agents    map[string]*Agent
+	Names     []string
+	Sealed    int
+	Struck    int
+	quotes    map[string]Heard
+	Editions  map[string][]Edition  // of each address, oldest first
+	Seen      map[string][]Sighting // what was at each address, whenever that was something else than before
+	Gone      map[string]string     // why an address couldn't be fetched the last time
+	again     map[string][]Heard    // claims found on a later edition too
+	current   map[string]string     // what was read last
+	questions map[string]*Place     // what each question is about
 }
 
 func newWorld() *World {
 	return &World{Places: map[string]*Place{}, Agents: map[string]*Agent{}, quotes: map[string]Heard{}, Editions: map[string][]Edition{},
-		Seen: map[string][]Sighting{}, Gone: map[string]string{}, again: map[string][]Heard{}, current: map[string]string{}}
+		Seen: map[string][]Sighting{}, Gone: map[string]string{}, questions: map[string]*Place{}, again: map[string][]Heard{}, current: map[string]string{}}
 }
 
 func (w *World) place(name string) *Place {
@@ -356,6 +358,13 @@ func (w *World) apply(e Event, now float64) {
 	}
 }
 
+// keepAnswer puts the answer there is aside, for if the next question fails.
+func (p *Place) keepAnswer() {
+	if len(p.Answer) > 0 {
+		p.before = &Place{Answer: p.Answer, Rests: p.Rests, Missing: p.Missing}
+	}
+}
+
 // step notes what an event did, so that the page can play it back without working any of it out.
 func (p *Place) step(e Event) {
 	s := Step{TS: e.TS, Why: clean(e.Because)}
@@ -406,12 +415,23 @@ func (w *World) asked(p *Place, e Event, now float64) {
 	}
 	switch e.Type {
 	case "ask_started":
-		p.Question, p.Stage, p.Failed = clean(e.Question), "planning", ""
-		w.Asking = p
+		p.keepAnswer()
+		p.last, p.Question, p.Stage, p.Failed = p.Question, clean(e.Question), "planning", ""
+		w.questions[p.Question] = p
 	case "ask_named": // it was filed under the question until there was a better name
 		name := w.named(e.Name)
 		to := w.Places[name]
-		if to == nil {
+		if to != p && len(p.Claims) > 0 { // the question is also what something on record is called, so leave that as it was
+			question, stage := p.Question, p.Stage
+			p.Question, p.Stage = p.last, ""
+			if p.before != nil {
+				p.Answer, p.Rests, p.Missing = p.before.Answer, p.before.Rests, p.before.Missing
+			}
+			to = w.place(name)
+			to.keepAnswer()
+			to.Question, to.Stage, to.Failed = question, stage, ""
+			w.questions[question] = to
+		} else if to == nil {
 			to = p
 			delete(w.Places, p.Name)
 			w.Places[name] = to
@@ -422,8 +442,9 @@ func (w *World) asked(p *Place, e Event, now float64) {
 			}
 			to.Name = name
 		} else if to != p {
+			to.keepAnswer()
 			to.Question, to.Stage, to.Failed = p.Question, p.Stage, ""
-			w.Asking = to
+			w.questions[p.Question] = to
 			w.forget(p)
 		}
 	case "ask_planned":
