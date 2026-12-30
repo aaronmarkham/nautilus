@@ -36,6 +36,7 @@ type Library struct {
 	about string
 	said  string // how that went, if it went wrong
 	turns int    // counts what the log doesn't
+	lost  int    // lines that can't be read
 }
 
 func (l *Library) serve() (string, error) {
@@ -121,7 +122,9 @@ func (l *Library) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (l *Library) seen() string { return strconv.Itoa(l.chain.N) + "." + strconv.Itoa(l.turns) }
+func (l *Library) seen() string {
+	return strconv.Itoa(l.chain.N) + "." + strconv.Itoa(l.turns) + "." + strconv.Itoa(l.lost)
+}
 
 // refresh has the pages behind one shell fetched again. It is the only thing the page can ask for.
 func (l *Library) refresh(w http.ResponseWriter, r *http.Request) {
@@ -152,12 +155,14 @@ func (l *Library) refresh(w http.ResponseWriter, r *http.Request) {
 func (l *Library) catchUp() error {
 	if l.tail == nil {
 		l.tail, l.world, l.chain = &Tail{Path: l.Path, Told: l.Told}, newWorld(), Chain{}
+		l.lost = 0
 	}
-	events, _, err := l.tail.read()
+	events, bad, err := l.tail.read()
 	if err == errRewritten {
 		l.tail = nil
 		return l.catchUp()
 	}
+	l.lost += bad
 	for _, e := range events {
 		l.chain.add(e)
 		l.world.apply(e, 0)
@@ -184,7 +189,11 @@ func (l *Library) catalogue() M {
 			if len(editions) == 0 { // somebody who said something, and no page
 				editions = append(editions, M{"sha": "", "read": "", "chars": 0})
 			}
-			books[id] = M{"id": id, "url": url, "title": title, "editions": editions}
+			seen := []M{}
+			for _, s := range l.world.Seen[url] {
+				seen = append(seen, M{"sha": s.SHA, "read": s.Read})
+			}
+			books[id] = M{"id": id, "url": url, "title": title, "editions": editions, "seen": seen, "gone": l.world.Gone[url]}
 			order = append(order, id)
 		}
 		return id
@@ -216,6 +225,14 @@ func (l *Library) catalogue() M {
 					}
 					voices = append(voices, M{"book": book(h.URL, title), "sha": h.SHA, "who": h.Who, "at": h.At, "value": h.Value,
 						"quote": h.Quote, "because": h.Because, "note": h.Note, "never": h.Never, "ended": h.Ended})
+					had := map[string]bool{h.SHA: true}
+					for _, x := range l.world.again[h.Claim] {
+						if !had[x.SHA] {
+							had[x.SHA] = true
+							voices = append(voices, M{"book": book(h.URL, title), "sha": x.SHA, "who": h.Who, "at": x.At, "value": h.Value,
+								"quote": x.Quote, "because": h.Because, "note": h.Note, "never": false, "ended": false})
+						}
+					}
 				}
 				facts = append(facts, M{"value": f.Value, "given": f.Given, "state": state, "start": f.Start, "end": f.End, "by": f.By,
 					"doubted": doubted[fold(f.Key)+"\x00"+fold(f.Value)+"\x00"+fold(f.Given)], "voices": voices})
@@ -255,5 +272,5 @@ func (l *Library) catalogue() M {
 	for _, id := range order {
 		stacks = append(stacks, books[id])
 	}
-	return M{"seen": l.seen(), "events": l.chain.N, "doing": l.doing, "about": l.about, "said": clean(l.said), "fixed": l.Told != nil, "broken": l.chain.Bad, "shells": shells, "books": stacks}
+	return M{"seen": l.seen(), "events": l.chain.N, "doing": l.doing, "about": l.about, "said": clean(l.said), "fixed": l.Told != nil, "broken": l.chain.Bad, "lost": l.lost, "shells": shells, "books": stacks}
 }

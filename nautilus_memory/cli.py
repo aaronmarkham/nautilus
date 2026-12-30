@@ -410,6 +410,7 @@ _ASKED = {  # what nautilus ask says about its work
     "page_failed": lambda e: f"could not use {e['title']}: {e['why']}",
     "facts_quoted": lambda e: f"{len(e['quotes'])} facts quoted from {e['title']}"
                               + (f", {len(e['refused'])} refused" if e.get("refused") else ""),
+    "facts_found": lambda e: f"{len(e['quotes'])} facts found on {e['title']} again",
     "ask_settling": lambda e: f"pages disagree about {', '.join(e['keys'])}",
     "ask_answered": lambda e: "answered: " + " ".join(line["text"] for line in e["lines"]),
     "ask_failed": lambda e: f"stopped: {e['why']}",

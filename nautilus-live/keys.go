@@ -122,12 +122,13 @@ func (v *View) press(k string, work *Worker, tail *Tail) bool {
 		}
 	case "b":
 		if v.Library == "" {
-			url, err := (&Library{Path: v.Path, Told: tail.Told}).serve()
+			shelves := &Library{Path: v.Path, Told: tail.Told}
+			url, err := shelves.serve()
 			if err != nil {
 				v.Note = clean(err.Error())
 				return false
 			}
-			v.Library = url
+			v.Library, v.shelves = url, shelves
 		}
 		v.Note = "The library is at " + v.Library
 		browse(v.Library)
@@ -138,7 +139,7 @@ func (v *View) press(k string, work *Worker, tail *Tail) bool {
 	case "r":
 		tail.off, tail.rest = 0, nil
 		again := newView(v.Path)
-		again.Library = v.Library
+		again.Library, again.shelves = v.Library, v.shelves
 		again.Pace, again.Steady, again.Running, again.over = v.Pace, v.Steady, v.Running, !v.Running
 		if v.Steady {
 			again.Note = v.Note

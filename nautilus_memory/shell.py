@@ -322,7 +322,7 @@ class Nautilus:
         old = self._top(entity)
         timeline, top = self._rebuild(entity)
         changed = changes(before, timeline)
-        heard = [said(c, timeline.verdicts.get(c.id)) for c in new]
+        heard = [said(c, timeline.verdicts.get(c.id), self.schema.canonical(c.key, c.value)) for c in new]
         if changed:
             self.log.add("shard_superseded" if old else "shard_created", entity=timeline.entity,
                          **({"old_shard_id": old, "new_shard_id": top} if old else {"shard_id": top}),

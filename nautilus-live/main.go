@@ -64,6 +64,9 @@ func main() {
 	if *rules != "" && *feed == "" {
 		fail(errors.New("-rules goes with -feed. For a store you have, put the file in it as nautilus.yaml"))
 	}
+	if *library && *feed != "" {
+		fail(errors.New("-library shows what is on record. Feed the claims first, then open it with -library -store, or press b while they come in"))
+	}
 	if *store == "" && *feed == "" {
 		*store = os.Getenv("NAUTILUS_STORE")
 	}
@@ -187,6 +190,9 @@ func run(v *View, tail *Tail, work *Worker, colour int) error {
 		fmt.Print("\x1b[0m\x1b[?25h\x1b[?1049l")
 		restore()
 		work.stop()
+		if v.shelves != nil {
+			v.shelves.work.stop()
+		}
 	}()
 	keys, stop := make(chan string, 64), interrupted()
 	go func() {
@@ -234,6 +240,7 @@ func run(v *View, tail *Tail, work *Worker, colour int) error {
 				news, bad, err := tail.read()
 				if errors.Is(err, errRewritten) {
 					again := newView(v.Path)
+					again.Library, again.shelves = v.Library, v.shelves
 					again.Pace, again.Note, again.Running = v.Pace, errRewritten.Error(), v.Running
 					*v = *again
 				} else if err != nil {

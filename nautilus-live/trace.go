@@ -41,6 +41,7 @@ type Event struct {
 	Chars    int         `json:"chars"`
 	Changed  bool        `json:"changed"`
 	SHA      string      `json:"sha256"`
+	At       string      `json:"at"`
 	Seconds  int         `json:"seconds"`
 	Keys     []string    `json:"keys"`
 	Missing  []string    `json:"missing"`
@@ -73,6 +74,8 @@ type Said struct {
 	Given       map[string]string `json:"given"`
 	At          string            `json:"at"`
 	Who         string            `json:"who"`
+	Source      string            `json:"source"`
+	Canonical   string            `json:"canonical"` // what the value counts as, if that isn't plain to see
 	Never       bool              `json:"never"`
 	Ended       bool              `json:"ended"`
 	Verdict     string            `json:"verdict"`
@@ -83,6 +86,7 @@ type Change struct {
 	What       string            `json:"what"`
 	Key        string            `json:"key"`
 	Value      string            `json:"value"`
+	Canonical  string            `json:"canonical"`
 	Given      map[string]string `json:"given"`
 	Since      *string           `json:"since"`
 	At         string            `json:"at"`

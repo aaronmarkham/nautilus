@@ -162,6 +162,7 @@ main{position:relative;display:flex;flex-direction:column;flex:1}
 .table{padding:20px 16px 30px}.table>.in{grid-template-columns:minmax(220px,34%) minmax(0,1fr);gap:18px}.stand .big svg{width:170px;height:140px}.card{padding:14px}
 .shells,.books{min-height:160px}.leaf{height:min(560px,76vh)}.bar .chain{margin-left:0}
 .fact{padding:9px 6px}}
+@media(max-width:400px){.when{flex-wrap:wrap}.when input{order:3;flex:1 0 100%}}
 @media(max-width:640px){.table>.in{grid-template-columns:minmax(0,1fr)}.stand .big{display:none}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
@@ -194,14 +195,18 @@ const el=(tag,cls,...kids)=>{const e=document.createElement(tag);if(cls)e.classN
 const button=(cls,does,...kids)=>{const b=el('button',cls,...kids);b.type='button';b.onclick=does;return b};
 const hash=s=>{let h=2166136261;for(const c of s)h=Math.imul(h^c.codePointAt(0),16777619);return h>>>0};
 const cloth=['#b5503a','#33698c','#4f7f49','#7a5a94','#b97a2a','#2f7f7a','#a84c66','#4d5fa3','#8a8a35','#7a4f33'];
-const day=iso=>{const d=new Date(iso.length<=10?iso+'T12:00:00':iso);return isNaN(d)||iso.length<8?iso:d.toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'})};
+// The stories in the demo count their steps from 1 where others have a year.
+const day=iso=>{if(/^00\d\d$/.test(iso))return'step '+ +iso;const d=new Date(iso.length<=10?iso+'T12:00:00':iso);return isNaN(d)||iso.length<8?iso:d.toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'})};
 const D0=window.NAUTILUS; // a copy that needs no server, if there is one
 let data=null, at=null, shell=null, fact=null, open=[], asked=false, looking=null, words={};
 
 // ---- what is what
+// Pages are stamped in UTC, and claims with the day it was here.
+const local=iso=>{const d=new Date(iso);return isNaN(d)?iso.slice(0,10):[d.getFullYear(),d.getMonth()+1,d.getDate()].map(n=>String(n).padStart(2,'0')).join('-')};
 const bookOf=id=>data.books.find(b=>b.id===id);
-const editions=b=>b.editions.filter(e=>!at||!e.read||e.read.slice(0,10)<=at);
-const newest=b=>{const e=editions(b);return e[e.length-1]};
+const editions=b=>b.editions.filter(e=>!at||!e.read||local(e.read)<=at);
+// What was there last. A page can go back to what it was before, and then that is the newest.
+const newest=b=>{const e=(b.seen&&b.seen.length?b.seen:b.editions).filter(e=>!at||!e.read||local(e.read)<=at);return e[e.length-1]};
 const isOld=(b,sha)=>{const n=newest(b);return !!(sha&&n&&n.sha!==sha)};
 const nth=n=>n+(['th','st','nd','rd'][n%100>10&&n%100<14?0:n%10]||'th');
 const copyName=(b,sha)=>{const e=b.editions,i=e.findIndex(x=>x.sha===sha);return e.length>1&&i>=0?nth(i+1)+' edition':''};
@@ -216,8 +221,10 @@ function stateAt(f){
 }
 const factsOf=s=>s.keys.flatMap(k=>k.facts.map(f=>({...f,key:k.name,state:stateAt(f)}))).filter(f=>f.state);
 const same=(a,b)=>a&&b&&a.key===b.key&&a.value===b.value&&a.given===b.given&&a.start===b.start;
-const copies=(fs)=>{const m=new Map();for(const f of fs)for(const v of f.voices)if(!v.never&&(!at||!v.at||v.at<=at)){const k=v.book+'|'+v.sha;if(!m.has(k))m.set(k,{book:v.book,sha:v.sha})}return[...m.values()]};
+const copies=(fs)=>{const m=new Map();for(const f of fs)for(const v of f.voices)if(!v.never&&!v.ended&&(!at||!v.at||v.at<=at)){const k=v.book+'|'+v.sha;if(!m.has(k))m.set(k,{book:v.book,sha:v.sha})}return[...m.values()].sort((a,b)=>isOld(bookOf(a.book),a.sha)-isOld(bookOf(b.book),b.sha))};
 const id=c=>c.book+'|'+c.sha;
+// Whether one of its pages has moved on, and nobody has looked for it on the newer edition yet.
+const behind=f=>{const cs=copies([f]);return cs.some(c=>isOld(bookOf(c.book),c.sha)&&!cs.some(o=>o.book===c.book&&!isOld(bookOf(o.book),o.sha)))};
 
 // ---- drawings
 const NS='http://www.w3.org/2000/svg';
@@ -270,15 +277,19 @@ function blocks(text){
   return out.filter(b=>b.text&&!/^[|\s:-]+$/.test(b.text));
 }
 // Mark a passage wherever it runs, over several blocks if it has to. Returns the first mark.
+// Only letters and digits are compared: what else there is gets lost on the way here in different ways.
+const letters=s=>[...s].flatMap(c=>[...c.normalize('NFKD').toLowerCase()].filter(x=>/[\p{L}\p{N}]/u.test(x)));
+const unlinked=s=>s.replace(/!?\[([^\]]*)\]\([^)\s]*\)/g,'$1');
 function mark(nodes,quote,cls){
-  const want=bare(quote).replace(/ /g,'');if(want.length<4)return null;
   let all='';const spots=[];
-  nodes.forEach((n,i)=>{const t=n.textContent;for(let j=0;j<t.length;j++){const c=t[j].toLowerCase();if(/[\s[\]*_`\\]/.test(c))continue;all+=c[0];spots.push([i,j])}});
-  const from=all.indexOf(want);if(from<0)return null;
+  nodes.forEach((n,i)=>{let j=0;for(const c of n.textContent){for(const x of letters(c)){all+=x;for(let k=0;k<x.length;k++)spots.push([i,j,c.length])}j+=c.length}});
+  // Something in <angle brackets> is a tag in a paragraph, and part of it in code.
+  let want,from=-1;for(const q of [unlinked(quote),clean(quote)]){want=letters(q).join('');if(want.length>3&&(from=all.indexOf(want))>=0)break}
+  if(from<0)return null;
   const a=spots[from],b=spots[from+want.length-1];let first=null;
   for(let i=b[0];i>=a[0];i--){
     if(nodes[i].querySelector('mark'))continue;
-    const t=nodes[i].textContent,x=i===a[0]?a[1]:0,y=i===b[0]?b[1]+1:t.length,m=el('mark',cls,t.slice(x,y));
+    const t=nodes[i].textContent,x=i===a[0]?a[1]:0,y=i===b[0]?b[1]+b[2]:t.length,m=el('mark',cls,t.slice(x,y));
     nodes[i].replaceChildren(t.slice(0,x),m,t.slice(y));first=m;
   }
   return first;
@@ -295,19 +306,19 @@ async function pageText(sha){
   }
   return words[sha];
 }
-async function fill(box,c,quote,because,gone){
+async function fill(box,c,quote,because,gone,here){
   const p=c.sha?await pageText(c.sha):{text:null};
   if(p.altered)box.before(el('p','gonenote','This copy has been altered since it was read: it no longer fits its hash.'));
   if(p.text==null){
     // Nothing but the lines somebody took from it, or what they said: for the fact in hand, or else all of them.
     const from=vs=>vs.filter(v=>v.book===c.book&&v.sha===c.sha&&(!at||!v.at||v.at<=at)),mine=fact?from(fact.voices):[];
     const all=mine.length?mine:from(data.shells.filter(s=>!shell||s.name===shell).flatMap(s=>s.keys.flatMap(k=>k.facts.flatMap(f=>f.voices.map(v=>({...v,key:k.name,value:v.value||f.value}))))));
-    const seen=new Map();for(const v of all){const k=v.quote||[v.key,v.value,v.at].join('|'),x=seen.get(k);if(x){if(!x.names.includes(v.who))x.names.push(v.who)}else seen.set(k,{...v,names:[v.who]})}
+    const seen=new Map();for(const v of all){const k=[v.quote||[v.key,v.value,v.at].join('|'),v.never,v.ended].join('|'),x=seen.get(k);if(x){if(!x.names.includes(v.who))x.names.push(v.who)}else seen.set(k,{...v,names:[v.who]})}
     const said=[...seen.values()],lines=said.some(v=>v.quote),url=bookOf(c.book).url;
     box.replaceChildren(...(said.length?said:[{value:'',quote,names:[]}]).flatMap(v=>v.quote?
-        [el('p','big',el('mark','','“'+v.quote+'”')),v.note&&el('p','',v.note),v.names.length&&el('p','who',v.names.join(' and ')+(v.never?', taking it back':v.at?`, ${day(v.at)}`:''))].filter(Boolean)
-        :[el('p','big',v.key||mine.length?`${v.key||fact.key}: ${v.value||fact.value}`+(v.at?`, ${day(v.at)}`:''):'')]),
-      el('p','kept',lines?(said.length>1?'Only these lines were kept':'Only this line was kept')+(url?'. The page itself is at the link above.':', not the page.'):c.sha?'No copy of this page was kept.':'Nobody kept a page for this. It is what they said.'));
+        [el('p','big',el('mark','','“'+v.quote+'”')),v.note&&el('p','',v.note),v.names.length&&el('p','who',v.names.join(' and ')+(v.never?', taking it back':v.ended?', saying that this is over':v.at?`, ${day(v.at)}`:''))].filter(Boolean)
+        :v.key||mine.length?[el('p','big',`${v.key||fact.key}: ${v.never?'never ':v.ended?'no longer ':''}${v.value||fact.value}`),el('p','who',v.names.join(' and ')+(v.at?`, ${day(v.at)}`:''))]:[]),
+      el('p','kept',lines?(said.length>1?'Only these lines were kept':'Only this line was kept')+(url?'. The page itself is at the link above.':', not the page.'):c.sha?'No copy of this page was kept.':url?'This is where it was said to come from. No line was quoted.':'Nobody kept a page for this. It is what they said.'));
     return;
   }
   const nodes=blocks(p.text).map(b=>el({h:'h3',pre:'pre',p:'p'}[b.kind],'',b.text));
@@ -315,9 +326,9 @@ async function fill(box,c,quote,because,gone){
   let m=quote&&mark(nodes,quote,'');
   if(because)mark(nodes,because,'because');
   if(quote&&!m){
-    gone.hidden=false;const n=nearest(nodes,quote);
+    gone.hidden=false;const n=here?null:nearest(nodes,quote);
     if(n){const t=n.textContent;m=el('mark','near',t);n.replaceChildren(m)}
-    gone.textContent=n?'That line isn’t in this edition any more. This is the closest to it.':'That line isn’t in this edition any more.';
+    gone.textContent=here?'The line was quoted from this page, but it couldn’t be marked: “'+quote+'”':n?'That line isn’t in this edition any more. This is the closest to it.':'That line isn’t in this edition any more.';
   }
   if(m)box.scrollTop=m.getBoundingClientRect().top-box.getBoundingClientRect().top-box.clientHeight*.3;
 }
@@ -351,24 +362,29 @@ function show(){
   const s=data.shells.find(x=>x.name===shell)||null;if(!s)shell=null;
   const fs=s?factsOf(s):[];if(fact)fact=fs.find(f=>same(f,fact))||null;
   const onTable=new Map((s?copies(fs):[]).map(c=>[id(c),c]));for(const c of open)onTable.set(id(c),c);
-  const keepScroll=[$('shells').scrollLeft,$('books').scrollLeft];
+  const had=document.activeElement&&document.activeElement.closest('[data-k]'),keep=had&&had.dataset.k,pile=document.querySelector('.pile');
+  const keepScroll=[$('shells').scrollLeft,$('books').scrollLeft,pile?pile.scrollLeft:0],reading=[...document.querySelectorAll('.book .text')].map(x=>[x,x.scrollTop]);
   $('shells').replaceChildren(...data.shells.filter(x=>factsOf(x).length).map(x=>{
     const n=factsOf(x).length,b=button('shell'+(x.name===shell?' out':'')+(looking&&looking.shells&&copies(factsOf(x)).some(c=>c.book===looking.book)?' uses':''),()=>pick(x.name),drawShell(x,Math.min(150,96+n*5)),el('span','plate',x.name));
-    b.setAttribute('aria-pressed',x.name===shell);b.title=x.name===shell?'Put it back':'Take it to the table';return b}));
+    b.dataset.k='shell|'+x.name;b.setAttribute('aria-pressed',x.name===shell);b.title=x.name===shell?'Put it back':'Take it to the table';return b}));
   const spines=[];
   for(const b of data.books){const eds=editions(b);if(b.editions[0].sha&&!eds.length)continue;
     for(const e of eds.length?eds:b.editions){const c={book:b.id,sha:e.sha},out=onTable.has(id(c)),old=isOld(b,e.sha),found=looking&&!looking.shells&&id(looking)===id(c);
       const x=button('spine'+(old?' old':'')+(out?' gone':'')+(found?' found':''),()=>{if(shell){const p=places();opened(c);glide(p)}else{open=[c];looking={...c,shells:true};const p=places();show();glide(p)}},
         el('i'),el('i'),el('span','',b.title),found&&el('em','','newer'));
       const h=hash(b.id);x.style.setProperty('--c',cloth[h%cloth.length]);x.style.setProperty('--w',(e.chars?Math.round(26+Math.min(26,Math.sqrt(e.chars)/9)):22)+'px');x.style.setProperty('--h',(e.sha?122+h%30:100+h%18)+'px');x.style.setProperty('--lean',(h%7===0?3.5:h%11===0?-3:0)+'deg');
-      x.dataset.copy=id(c);x.dataset.cloth=cloth[h%cloth.length];
+      x.dataset.copy=id(c);x.dataset.k='spine|'+id(c);x.dataset.cloth=cloth[h%cloth.length];
       x.setAttribute('aria-label',b.title+(copyName(b,e.sha)?', '+copyName(b,e.sha):'')+(old?', old':'')+(out?', on the table':''));x.title=b.title+(copyName(b,e.sha)?' ('+copyName(b,e.sha)+')':'');spines.push(x)}}
   $('books').replaceChildren(...spines);
   [$('shells').scrollLeft,$('books').scrollLeft]=keepScroll;
   table(s,fs,onTable);
   $('main').classList.toggle('busy',!!data.doing);
-  $('chain').className='chain'+(data.broken?' bad':'');
-  $('chain').textContent=D0?D0.about:data.broken?`The record is broken at event ${data.broken}`:`${data.events} events, chain intact`;
+  $('chain').className='chain'+(data.broken||data.lost?' bad':'');
+  $('chain').textContent=D0?D0.about:data.broken?`The record is broken at event ${data.broken}`:data.lost?(data.lost>1?`${data.lost} lines of the record can’t be read`:'A line of the record can’t be read'):`${data.events} events, chain intact`;
+  // Whoever is using the keyboard, or reading, stays where they were.
+  const now=document.querySelector('.pile');if(now)now.scrollLeft=keepScroll[2];
+  for(const[x,y]of reading)if(x.isConnected)x.scrollTop=y;
+  if(keep){const find=k=>document.querySelector(`[data-k="${CSS.escape(k)}"]`),to=find(keep)||find(keep.replace(/^[a-z]+/,'cover'))||find('shell|'+(shell||''));if(to&&document.activeElement!==to)to.focus({preventScroll:true})}
   thread();
 }
 function table(s,fs,onTable){
@@ -384,22 +400,24 @@ function table(s,fs,onTable){
         const stale=f.state!=='past'&&f.state!=='never'&&copies([f]).length&&copies([f]).every(c=>isOld(bookOf(c.book),c.sha));
         const extra=[f.given&&'when '+f.given,f.state==='past'&&(f.by?`until ${day(f.end)}, then ${f.by}`:`until ${day(f.end)}`),f.state==='never'&&(fs.some(o=>o.key===k&&o.value===f.value&&o.given&&!f.given)?'only in some cases':'never true'),f.state==='disputed'&&'they disagree'].filter(Boolean).join('; ');
         const b=button('fact '+f.state+(same(f,fact)?' on':''),()=>{choose(f);if(innerWidth<=640){const x=document.querySelector('.book');x&&x.scrollIntoView({block:'start',behavior:still.matches?'auto':'smooth'})}},el('span','',el('b','',f.value),extra&&el('small','',extra),stale&&el('small','new','from an old edition'),f.doubted&&el('small','new','not found the last time it was read')));
-        b.setAttribute('aria-pressed',same(f,fact));list.append(b)}}
+        b.dataset.k=['fact',f.key,f.value,f.given,f.start].join('|');b.setAttribute('aria-pressed',same(f,fact));list.append(b)}}
     left.append(list);
     const paged=copies(fs).some(c=>c.sha&&bookOf(c.book).url);
     if(paged&&!data.fixed&&!D0&&!at){
-      const mine=data.about===s.name,busy=!!data.doing,anyOld=copies(fs.filter(f=>f.state==='now'||f.state==='disputed')).some(c=>isOld(bookOf(c.book),c.sha));
-      const go=(only,text,quiet)=>{const b=button('btn'+(quiet?' quiet':''),()=>refresh(s.name,only),text);b.disabled=busy;return b};
+      const mine=data.about===s.name,busy=!!data.doing,anyOld=fs.some(f=>(f.state==='now'||f.state==='disputed')&&!f.doubted&&behind(f));
+      const go=(only,text,quiet)=>{const b=button('btn'+(quiet?' quiet':''),()=>refresh(s.name,only),text);b.dataset.k='go|'+only;b.disabled=busy;return b};
       left.append(el('div','tools',go('check',busy&&mine&&data.doing==='checking'?'Checking…':'Check for newer editions',anyOld),anyOld&&go('',busy&&mine&&data.doing==='reading'?'Reading…':'Read the newer ones')));
       if(mine&&data.said)left.append(el('p','note',data.said));
-      else if(mine&&!busy&&checked===s.name&&!anyOld)left.append(el('p','note','Every page is the same as when it was read.'));
+      const lost=[...new Set(copies(fs).filter(c=>c.sha&&bookOf(c.book).gone).map(c=>bookOf(c.book).title))];
+      if(lost.length&&!busy)left.append(el('p','note',`Couldn’t fetch ${lost.join(' or ')} the last time, so ${lost.length>1?'they':'it'} may have changed.`));
+      else if(mine&&!busy&&!data.said&&checked===s.name&&!anyOld)left.append(el('p','note','Every page is the same as when it was read.'));
     }
     left.append(button('btn quiet',()=>pick(s.name),'Put it all back'));
   }else left.append(button('btn quiet',()=>{open=[];looking=null;show()},'Put it back'));
   const right=el('div',''), used=fact?new Set(copies([fact]).map(id)):null;
   const pile=el('div','pile');
   for(const c of onTable.values()){const b=bookOf(c.book),old=isOld(b,c.sha),x=button('cover'+(old?' old':'')+(open.some(o=>id(o)===id(c))?' on':used&&!used.has(id(c))?' dim':''),()=>opened(c),el('b','',b.title),el('small','',old?'old edition':copyName(b,c.sha)||(c.sha?'':b.url?'a line from it':'said it')));
-    x.dataset.copy=id(c);x.dataset.cloth=cloth[hash(b.id)%cloth.length];x.style.setProperty('--c',x.dataset.cloth);x.setAttribute('aria-pressed',open.some(o=>id(o)===id(c)));pile.append(x)}
+    x.dataset.copy=id(c);x.dataset.k='cover|'+id(c);x.dataset.cloth=cloth[hash(b.id)%cloth.length];x.style.setProperty('--c',x.dataset.cloth);x.setAttribute('aria-pressed',open.some(o=>id(o)===id(c)));pile.append(x)}
   const spread=el('div','open');
   for(const c of open)spread.append(book(c,fs));
   right.append(pile,spread);T.replaceChildren(left,right);
@@ -409,24 +427,27 @@ function book(c,fs){
   // The passage for the fact in hand, or in another edition the same passage to compare.
   const all=fact?[...fact.voices,...fs.filter(f=>f.key===fact.key).flatMap(f=>f.voices)]:fs.flatMap(f=>f.voices);
   const v=all.find(v=>v.book===c.book&&v.sha===c.sha&&v.quote&&!v.never)||all.find(v=>v.book===c.book&&v.quote&&!v.never)||{};
-  const name=copyName(b,c.sha),when=readOn(b,c.sha),h=el('header','',el('h2','',b.title));
+  const name=copyName(b,c.sha),when=readOn(b,c.sha),now=newest(b)||{};
+  const what=JSON.stringify([id(c),c.sha?'':[fact,data.events],v.quote,v.because,v.sha===c.sha,old,asked,name,when,now.sha,now.read,open.map(id),at]);
+  const was=[...document.querySelectorAll('.book')].find(x=>x.what===what);if(was)return was; // a page being read isn't put down
+  const h=el('header','',el('h2','',b.title));
   if(b.url){const a=el('a','',b.url.replace(/^https:\/\//,''));if(/^https:\/\//.test(b.url)){a.href=b.url;a.target='_blank';a.rel='noopener noreferrer'}h.append(el('p','',a))}
   if(when)h.append(el('p','',`${name?name+', ':''}read ${day(when)}`));
   if(old)h.append(el('span','stamp','Old edition'));
-  const shut=button('shut',()=>opened(c),'×');shut.setAttribute('aria-label','Close this book');
-  const e=el('article','book'+(old?' old':''),el('div','leaf',h,gone,box),shut);e.dataset.copy=id(c);e.style.setProperty('--c',cloth[hash(b.id)%cloth.length]);
+  const shut=button('shut',()=>opened(c),'×');shut.setAttribute('aria-label','Close this book');shut.dataset.k='shut|'+id(c);
+  const e=el('article','book'+(old?' old':''),el('div','leaf',h,gone,box),shut);e.what=what;e.dataset.copy=id(c);e.style.setProperty('--c',cloth[hash(b.id)%cloth.length]);
   if(old){
     const n=newest(b),nc={book:b.id,sha:n.sha},there=open.some(o=>id(o)===id(nc)),H=el('div','helper');
     const lit=on=>{looking=on?nc:null;for(const x of document.querySelectorAll('.spine'))x.classList.toggle('found',!!on&&x.dataset.copy===id(nc));thread()};
     const t=button('',()=>{asked=!asked;looking=asked?nc:null;show();if(asked){const f=document.querySelector('.bubble .btn');f&&f.focus({preventScroll:true})}},face());
-    t.setAttribute('aria-label','There is a newer edition of this');t.setAttribute('aria-expanded',asked);t.onmouseenter=()=>{if(!asked)lit(true)};t.onmouseleave=()=>{if(!asked)lit(false)};
+    t.setAttribute('aria-label','There is a newer edition of this');t.setAttribute('aria-expanded',asked);t.dataset.k='helper|'+id(c);t.onmouseenter=()=>{if(!asked)lit(true)};t.onmouseleave=()=>{if(!asked)lit(false)};
     H.append(t);
     if(asked)H.append(el('div','bubble',el('p','',`This is the page as it was on ${day(when)}. A newer one came in on ${day(n.read)}. `+(there?'You have it open beside this one.':'It’s over there on the shelf.')),
       el('div','tools',!there&&button('btn',()=>{const p=places();asked=false;looking=null;open=[c,nc];show();glide(p);const x=document.querySelectorAll('.book')[1];x&&x.scrollIntoView({block:'nearest',behavior:still.matches?'auto':'smooth'})},'Bring it here'),
         !there&&button('btn quiet',()=>{const x=[...document.querySelectorAll('.spine')].find(x=>x.dataset.copy===id(nc));x&&x.scrollIntoView({block:'center',inline:'center',behavior:still.matches?'auto':'smooth'});setTimeout(thread,450)},'Show me where'))));
     e.append(H);
   }
-  requestAnimationFrame(()=>fill(box,c,v.quote,v.sha===c.sha?v.because:'',gone));
+  requestAnimationFrame(()=>fill(box,c,v.quote,v.sha===c.sha?v.because:'',gone,v.sha===c.sha));
   return e;
 }
 // A dotted line from the helper to the newer edition.
@@ -442,7 +463,7 @@ addEventListener('keydown',e=>{if(e.key!=='Escape')return;if(asked){asked=false;
 
 // ---- which day
 function days(){
-  const all=[...new Set([...data.shells.flatMap(s=>s.keys.flatMap(k=>k.facts.flatMap(f=>[f.start,f.end]))),...data.books.flatMap(b=>b.editions.map(e=>e.read.slice(0,10)))].filter(long))].sort();
+  const all=[...new Set([...data.shells.flatMap(s=>s.keys.flatMap(k=>k.facts.flatMap(f=>[f.start,f.end]))),...data.books.flatMap(b=>(b.seen&&b.seen.length?b.seen:b.editions).map(e=>e.read&&local(e.read)))].filter(x=>x&&long(x)))].sort();
   $('when').hidden=all.length<2;const r=$('day');r.max=all.length;if(at===null)r.value=all.length;
   const name=()=>{$('dayname').textContent=at?day(at):'today';r.setAttribute('aria-valuetext',$('dayname').textContent)};name();
   r.oninput=()=>{at=all[+r.value]||null;name();open=[];asked=false;looking=null;const s=data.shells.find(x=>x.name===shell);if(s){const fs=factsOf(s);if(!fs.length)shell=null;else choose(fs.find(f=>fact&&f.key===fact.key&&f.state!=='past')||fs[0],false)}show()};
@@ -459,7 +480,7 @@ async function look(){
     const r=D0?null:await fetch('data?seen='+encodeURIComponent(got));
     if(D0||r.status===200){
       const first=!data;data=D0?D0.data:await r.json();got=data.seen;days();
-      if(first){const want=decodeURIComponent(location.hash.slice(1));if(data.shells.some(s=>s.name===want))pick(want);else show()}
+      if(first){let want='';try{want=decodeURIComponent(location.hash.slice(1))}catch{}if(data.shells.some(s=>s.name===want))pick(want);else show()}
       else if(fact&&shell&&fact.state!=='past'){ // stay with what is true, if that has just moved on
         const s=data.shells.find(x=>x.name===shell),fs=s?factsOf(s):[],was=fs.find(f=>same(f,fact));
         if(was&&was.state==='past'){const f=fs.find(f=>f.key===fact.key&&f.state!=='past'&&f.state!=='never');if(f)choose(f,false)}show()}

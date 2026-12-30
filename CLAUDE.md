@@ -35,4 +35,5 @@ Rules that must keep holding, each with a test:
   against its address, and only counts if this store trusts who signed it.
 - Bump `RULES` in `reconcile.py` if the same claims would give different layers.
 
-Run `python -m pytest tests/`. Work in feature branches with PRs, not on main.
+Run `python -m pytest tests/`. `tests/test_library_page.py` drives the library in Chrome: it needs Go, Chrome and
+`pip install playwright`, and is skipped without them. Work in feature branches with PRs, not on main.

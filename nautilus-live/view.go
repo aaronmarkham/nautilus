@@ -38,7 +38,8 @@ type View struct {
 	Text    []rune // so far
 	Running bool   // a question is being worked on by us
 	Library string // where the library is open, if it is
-	over    bool   // it has ended, and what it logged is still coming in
+	shelves *Library
+	over    bool // it has ended, and what it logged is still coming in
 }
 
 var tabs = []string{"Answer", "Facts", "Pages"}

@@ -395,6 +395,7 @@ class _Run:
     entity: str = ""
     quotes: dict[tuple, tuple[Page, str]] = field(default_factory=dict)   # (observer, key, value, given) -> where
     doubtful: set[tuple] = field(default_factory=set)   # facts from before that no page showed this time
+    settled: list[tuple[Claim, tuple, str, str]] = field(default_factory=list)  # see _settled
 
     def log(self, kind: str, **fields: Any) -> None:
         self.shell.log.add(kind, by="nautilus-ask", entity=self.entity, **fields)
@@ -485,10 +486,11 @@ def _work(run: _Run, pages: int) -> Answer:
             page = found.setdefault(h["url"], {"title": _title(h["title"]), "score": 0.0, "context": h.get("context", "")})
             page["score"] += 1 / (rank + 3)     # near the top, or found by several searches
     if known:       # what was read last time is read again, or a change there would go unnoticed
+        titles, _ = _readings(run.shell, known)
         for c in run.shell.claims(known):
             if c.source and c.source.startswith("https://"):
-                page = found.setdefault(c.source, {"title": c.observer, "score": 0, "context": ""})
-                page["title"] = c.observer      # the same voice as before
+                page = found.setdefault(c.source, {"title": c.source.rstrip("/").split("/")[-1], "score": 0, "context": ""})
+                page["title"] = titles.get(c.source, page["title"])     # the same voice as before
                 page["score"] += 100
     if not found:
         raise AskFailed("no pages were found")
@@ -546,6 +548,32 @@ def _study(run: _Run, shelf: list[Page], keys: dict[str, bool]) -> dict[str, Pag
     return studied
 
 
+def _readings(shell: Nautilus, name: str) -> tuple[dict[str, str], dict[str, str]]:
+    """What each page read about a subject is called, and its hash the last time a reading of it was finished.
+
+    One that was stopped, by the model or by whoever asked, doesn't count: its facts, or the answer
+    that should rest on them, never made it onto the record.
+    """
+    titles: dict[str, str] = {}
+    done: dict[str, str] = {}
+    reading: dict[str, str] = {}
+    quoted: set[str] = set()
+    for e in shell.log.events():
+        if text(e.get("entity") or "") != text(name):
+            continue
+        if e["type"] in ("ask_started", "ask_failed"):
+            reading, quoted = {}, set()
+        elif e["type"] == "page_read":
+            titles[e["url"]] = e["title"]
+            reading[e["url"]] = e["sha256"]
+        elif e["type"] == "facts_quoted":
+            quoted.add(e.get("url") or "")
+        elif e["type"] == "ask_finished":
+            done.update({url: sha for url, sha in reading.items() if url in quoted})
+            reading, quoted = {}, set()
+    return titles, done
+
+
 def refresh(shell: Nautilus, name: str, model: Model | None = None, library: Any = None,
             tell: Callable[[str], None] = lambda line: None, today: str | None = None) -> list[Page]:
     """Fetch the pages behind a subject again, and return those that have changed since they were read.
@@ -559,8 +587,8 @@ def refresh(shell: Nautilus, name: str, model: Model | None = None, library: Any
     claims, log = shell.claims(name), shell.log.events()
     run = _Run(shell, model or (lambda prompt: ""), library, "", tell, today or date.today().isoformat(), claims[0].entity)
     ours = [e for e in log if text(e.get("entity") or "") == text(name)]
-    was = {e["url"]: e["sha256"] for e in ours if e["type"] == "page_read"}
-    sources = {c.source: c.observer for c in claims if c.source in was}
+    titles, was = _readings(shell, name)
+    sources = {url: titles[url] for url in dict.fromkeys(c.source for c in claims) if url in titles}
     if not sources:
         raise AskFailed(f"{run.entity} didn't come from pages, so there is nothing to fetch")
     run.question = next((e["question"] for e in reversed(ours) if e["type"] == "ask_planned"), run.entity)
@@ -569,24 +597,29 @@ def refresh(shell: Nautilus, name: str, model: Model | None = None, library: Any
         run.library = library() if callable(library) else library or Library()
     except (requests.RequestException, OSError) as e:
         raise AskFailed(str(e)) from e
-    changed, same = [], []
+    changed, same, failed = [], [], None
     for url, title in sources.items():
         try:
             page = Page(title, url, run.library.read(url))
         except (AskFailed, requests.RequestException, ValueError, KeyError, IndexError) as e:
             run.log("page_checked", url=url, title=title, why=str(e)[:200])
             tell(f"Couldn't fetch {title}: {e}")
+            failed = e
             continue
         sha = _keep(shell, page.text)
-        (same if sha == was[url] else changed).append(page)
-        run.log("page_checked", url=url, title=title, chars=len(page.text), sha256=sha, changed=sha != was[url])
-        tell(f"{title}: {'there is a newer edition' if sha != was[url] else 'the same as before'}")
+        (same if sha == was.get(url) else changed).append(page)
+        run.log("page_checked", url=url, title=title, chars=len(page.text), sha256=sha, changed=sha != was.get(url))
+        tell(f"{title}: {'the same as before' if sha == was.get(url) else 'there is a newer edition' if url in was else 'it was never read to the end'}")
+    if not changed and not same:
+        raise AskFailed(f"none of the pages could be fetched, so they may have changed: {failed}")
     if model is None or not changed:
         return changed
     run.log("ask_started", question=run.question)
     try:
         run.log("ask_chose", pages=[{"title": p.title, "url": p.url} for p in changed])
         keys = {c.key: shell.schema.attribute(c.key).holds == "one" for c in claims}
+        run.settled = _settled(run, claims)
+        held = {(text(o), text(f.key), f.canonical, f.given) for f in _facts(run) for o in f.observers}
         studied = _study(run, changed, keys)
         # What the other pages said still stands, quotes and all.
         quotes = _quoted(run)
@@ -595,6 +628,7 @@ def refresh(shell: Nautilus, name: str, model: Model | None = None, library: Any
             for c in claims:
                 if c.source == p.url and c.id in quotes and not c.never and not c.ended:
                     run.quotes.setdefault(_spot(c), (p, quotes[c.id]))
+        _still(run, claims, same, quotes, held)
         _reread(run, claims, studied)
         _settle(run)
         _answer(run, changed + same)
@@ -603,6 +637,38 @@ def refresh(shell: Nautilus, name: str, model: Model | None = None, library: Any
         raise
     run.log("ask_finished", seconds=round(time.monotonic() - begun))
     return changed
+
+
+def _still(run: _Run, claims: list[Claim], same: list[Page], quotes: dict[str, str], held: set[tuple]) -> None:
+    """Have the pages that haven't changed say again what a changed one now says otherwise.
+
+    They were fetched today and still say it. Going by the dates, the changed page would win just
+    for having been read later, when really the two disagree.
+    """
+    schema = run.shell.schema
+    canonical = lambda c: schema.canonical(c.key, c.value)
+    new = [c for c in run.shell.claims(run.entity) if c.at == run.today and not c.never and not c.ended and _spot(c) in run.quotes]
+    for p in same:
+        again = {_spot(c): (replace(c, at=run.today, observed_at=None).stamped(), quotes[c.id]) for c in claims
+                 if c.source == p.url and c.id in quotes and c.at != run.today and not (c.never or c.ended or c.same_as)
+                 and (text(c.observer), text(c.key), canonical(c), c.given) in held
+                 and schema.attribute(c.key).holds == "one"
+                 and any(n.source != p.url and (text(n.key), n.given) == (text(c.key), c.given) and canonical(n) != canonical(c) for n in new)}
+        if again:
+            run.log("facts_quoted", url=p.url, title=p.title, quotes=[{"claim": c.id, "quote": q} for c, q in again.values()])
+            run.shell.observe([c for c, _ in again.values()])
+
+
+def _settled(run: _Run, claims: list[Claim]) -> list[tuple[Claim, tuple, str, str]]:
+    """What pages said without a condition and then turned out to say with one: the full claim, the
+    condition it had at first, and the passages behind it."""
+    said = {q["claim"]: q for e in run.shell.log.events() if e["type"] == "facts_quoted" for q in e["quotes"]}
+    canonical = run.shell.schema.canonical
+    bare = {(text(c.observer), text(c.key), canonical(c.key, c.value), c.given) for c in claims if c.never and not c.same_as}
+    return [(c, given, said[c.id]["quote"], said[c.id]["because"]) for c in claims
+            if not c.never and not c.ended and said.get(c.id, {}).get("because")
+            for who, key, value, given in bare
+            if (who, key, value) == (text(c.observer), text(c.key), canonical(c.key, c.value)) and set(given) < set(c.given)]
 
 
 def _quoted(run: _Run) -> dict[str, str]:
@@ -677,8 +743,13 @@ def _take(run: _Run, page: Page, found: dict[str, Any]) -> None:
         if not on_page(plain(quote), body):
             refused.append({"key": key[:80], "value": value[:200], "quote": quote[:300]})
             continue
-        quoted.append((Claim(run.entity, _own(run, key[:80]), value[:300], run.today, page.title, source=page.url,
-                             given=_given(f.get("given"))).stamped(), quote[:400]))
+        c = Claim(run.entity, _own(run, key[:80]), value[:300], run.today, page.title, source=page.url, given=_given(f.get("given")))
+        # Read by itself, a page has nothing to clash with, so what it depends on would be missed again.
+        full = {s.given for s, given, was, because in run.settled
+                if (text(s.observer), text(s.key), given) == (text(c.observer), text(c.key), c.given)
+                and run.shell.schema.canonical(s.key, s.value) == run.shell.schema.canonical(c.key, c.value)
+                and on_page(plain(was), body) and on_page(plain(because), body)}
+        quoted += [(replace(c, given=given).stamped(), quote[:400]) for given in sorted(full) or [c.given]]
     _declare(run.shell, {c.key: False for c, _ in quoted})    # nobody said there is only one
     run.log("facts_quoted", url=page.url, title=page.title, refused=refused or None,
             quotes=[{"claim": c.id, "quote": q} for c, q in quoted])
@@ -704,6 +775,7 @@ def _reread(run: _Run, before: list[Claim], studied: dict[str, Page]) -> None:
     now = {(who, *spot(key, value, given)) for who, key, value, given in run.quotes}
     replaced = {(who, key, given) for who, key, _, given in now if schema.attribute(key).holds == "one"}
     found = {s[1:] for s in now}
+    still: dict[str, list[dict[str, str]]] = {}
     gone: dict[tuple, Claim] = {}
     for c in before:
         s = spot(c.key, c.value, c.given)
@@ -713,10 +785,14 @@ def _reread(run: _Run, before: list[Claim], studied: dict[str, Page]) -> None:
         body = plain(page.text) if page else ""
         if page and on_page(plain(was[c.id]), body):
             found.add(s)
+            still.setdefault(page.url, []).append({"claim": c.id, "quote": was[c.id]})
         elif page and (text(c.observer), text(c.key), c.given) not in replaced and not _in(plain(c.value), body):
             gone[(text(c.observer), *s)] = c
         else:
             run.doubtful.add(s)
+    for url, quotes in still.items():   # nothing new to put on record, but the page as it is now says it too
+        run.log("facts_found", url=url, title=studied[url].title, at=run.today, quotes=quotes,
+                sha256=hashlib.sha256(studied[url].text.encode()).hexdigest())
     for f in _facts(run):   # only what is still on record can stop being true
         for (who, *s), c in gone.items():
             if (text(f.key), f.canonical, f.given) == tuple(s) and who in map(text, f.observers):

@@ -370,8 +370,76 @@ def test_a_refresh_of_something_that_did_not_come_from_pages(tmp_path):
         with pytest.raises(AskFailed, match=why):
             refresh(shell, name, None, Docs({}))
     ask(shell, Q, Reader(FACTS), Docs({"rules": RULES}))
-    assert refresh(shell, "Local schedule", None, Docs({"rules": None})) == []
+    with pytest.raises(AskFailed, match="none of the pages could be fetched, so they may have changed: not_found"):
+        refresh(shell, "Local schedule", None, Docs({"rules": None}))
     assert "not_found" in shell.log.events()[-1]["why"]
+
+
+@pytest.mark.parametrize("stop", ["You are taking", "Answer"])
+def test_a_refresh_that_was_stopped_is_finished_by_the_next(tmp_path, stop):
+    class Stops(Reader):
+        def __call__(self, prompt):
+            if prompt.startswith(stop):
+                raise AskFailed("usage limit reached")
+            return super().__call__(prompt)
+    shell, docs = Nautilus(tmp_path), Docs({"rules": RULES})
+    ask(shell, Q, Reader(FACTS), docs, today="2026-12-28")
+    docs.pages["rules"] = RULES.replace("5 targets", "10 targets")
+    new = {"rules": [FACTS["rules"][0], fact("targets", "10", "A rule can have 10 targets")]}
+    with pytest.raises(AskFailed, match="usage limit"):
+        refresh(shell, "Local schedule", Stops(new), docs, today="2027-01-01")
+    assert len(refresh(shell, "Local schedule", Reader(new), docs, today="2027-01-02")) == 1
+    assert {v for k, v, *_ in now(shell) if k == "targets"} == {"10"}
+    last = [e for e in shell.log.events() if e["type"] == "ask_answered"][-1]
+    assert "10" in {f["value"] for f in last["facts"]} and "5" not in {f["value"] for f in last["facts"]}
+    assert refresh(shell, "Local schedule", Reader({}), docs) == []
+
+
+def test_a_refresh_keeps_the_condition_a_fact_was_found_to_have(tmp_path):
+    shell, docs = Nautilus(tmp_path), Docs({"rules": RULES, "scheduler": SCHEDULER})
+    ask(shell, Q, Reader(FACTS, SETTLED), docs, today="2026-12-28")
+    docs.pages["rules"] = RULES.replace("5 targets", "10 targets")
+    new = {"rules": [FACTS["rules"][0], fact("targets", "10", "A rule can have 10 targets")]}
+    refresh(shell, "Local schedule", Reader(new), docs, today="2027-01-01")
+    assert now(shell) == {("time zone", "UTC", "rules", False), ("time zone", "the one you pick", "scheduler", False),
+                          ("targets", "10", "", False)}
+    # The passage the condition came from is gone, so what the page says is taken as it stands.
+    docs.pages["rules"] = docs.pages["rules"].replace("# Rules (old)", "# Something else")
+    refresh(shell, "Local schedule", Reader(new, SETTLED[1:]), docs, today="2027-01-02")
+    assert ("time zone", "UTC", "", True) in now(shell) or ("time zone", "UTC", "", False) in now(shell)
+
+
+def test_new_facts_from_a_page_are_not_said_by_somebody_who_cited_it(tmp_path):
+    shell, docs = Nautilus(tmp_path), Docs({"rules": RULES})
+    ask(shell, Q, Reader(FACTS), docs)
+    shell.observe(Claim("Local schedule", "note", "check this", "2026-12-29", "ann", source="https://docs.example/rules"))
+    docs.pages["rules"] = RULES.replace("5 targets", "10 targets")
+    new = {"rules": [FACTS["rules"][0], fact("targets", "10", "A rule can have 10 targets")]}
+    refresh(shell, "Local schedule", Reader(new), docs, today="2027-01-01")
+    ask(shell, Q, Reader(new), docs, today="2027-01-02")
+    assert {c.observer for c in shell.claims("Local schedule") if c.key != "note"} == {"rules"}
+
+
+def test_what_a_changed_page_no_longer_says_sinks_and_the_rest_is_left_alone(tmp_path):
+    shell, docs = Nautilus(tmp_path), Docs({"rules": RULES, "scheduler": SCHEDULER})
+    ask(shell, Q, Reader(FACTS, SETTLED), docs, today="2026-12-28")
+    docs.pages["rules"] = RULES.replace("A rule can have 5 targets.", "Rules are grand.")
+    refresh(shell, "Local schedule", Reader({"rules": []}), docs, today="2027-01-01")
+    assert now(shell) == {("time zone", "UTC", "rules", False), ("time zone", "the one you pick", "scheduler", False)}
+    found = [e for e in shell.log.events() if e["type"] == "facts_found"]
+    assert "Rules use the UTC time zone" in {q["quote"] for e in found if e["title"] == "rules" for q in e["quotes"]}
+
+
+def test_a_changed_page_can_disagree_with_one_that_did_not_change(tmp_path):
+    shell, docs = Nautilus(tmp_path), Docs({"rules": RULES, "scheduler": SCHEDULER + "Scheduler can have 5 targets."})
+    facts = {**FACTS, "scheduler": [FACTS["scheduler"][0], fact("targets", "5", "Scheduler can have 5 targets")]}
+    ask(shell, Q, Reader(facts, SETTLED), docs, today="2026-12-28")
+    docs.pages["rules"] = RULES.replace("5 targets", "10 targets")
+    new = {"rules": [fact("targets", "10", "A rule can have 10 targets")]}
+    settle = [{"id": "5", "given": {"using": "Scheduler"}, "because": "Scheduler can have"},
+              {"id": "10", "given": {"using": "rules"}, "because": "A rule can have"}]
+    refresh(shell, "Local schedule", Reader(new, settle), docs, today="2027-01-01")
+    assert {x for x in now(shell) if x[0] == "targets"} == {("targets", "5", "scheduler", False), ("targets", "10", "rules", False)}
 
 
 def test_asking_again_does_not_copy_a_rules_file_into_the_schema(tmp_path):
